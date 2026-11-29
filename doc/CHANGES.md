@@ -18,6 +18,10 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## 29 November-2026
+
+gds2palace 0.13.0 released, with the changes of 23 to 28 November.
+
 ## 28 November-2026
 
 ### Fixes
