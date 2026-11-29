@@ -18,42 +18,14 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## 29 November-2026
+## 22 to 29 November-2026
 
-gds2palace 0.13.0 released, with the changes of 23 to 28 November.
-
-## 28 November-2026
-
-### Fixes
-
-- Where shapes are merged when the layout is read (via arrays with `merge_polygon_size`, derived layers), a hole of the merged shape could come out filled: the geometry library (gdstk 1.0.2) returned it as a separate polygon in some unions of many shapes, and that polygon became metal. Found on a Metal1 plane with a cut-out around transistors. The same fix is in gds2openEMS and gds_prepare_for_EM 1.9.1.
-- Thermal models with the iterative solver (the default): the solver now stops at a tolerance of 1e-10 instead of 1e-7. With 1e-7, the heat flow through the constant-temperature boundaries could add up to a few percent less than the input power (0.4 % on an interposer model), and the temperatures were slightly low. The run time is the same.
-
-## 27 November-2026
-
-### Changed behaviour
-
-- Thermal models: two heat sources or constant-temperature boundaries on the same GDS layer now stop the model setup with a message. Before, only the first one was built and the other was left out without notice. Each heat source and each boundary needs its own GDS layer.
-
-## 26 November-2026
+gds2palace 0.12.1 and 0.13.0, released together on 29 November.
 
 ### New
 
 **Ready-made container image for Palace 0.20.0**  
 `apptainer pull palace_0200.sif oras://ghcr.io/volkermuehlhaus/palace_0200:latest` downloads Palace 0.20.0, for all Intel processors since 2013 and all AMD processors since 2017. The install scripts for Linux and Windows (WSL) now install this image. The Palace 0.18.1 image is still available (`--palace-version 0181`). See `doc/building-palace-apptainer.md`.
-
-### Changed behaviour
-
-- A misspelled attribute in a stackup file, e.g. `DataType="20"` instead of `Datatype="20"`, now gives a warning that names the attribute and the closest known one. Before, it was ignored without a message, and the layer was read from the wrong datatype.
-- The SG13G2 stackups `SG13G2_FEM_200um.xml` and `SG13G2_FEM_200um_passi3D.xml` have a minimum of 25 µm for `total_thickness`. A smaller value stops the model setup with a message. The models are the same as before.
-- The Palace log is shorter: `config.json` now has `"Verbose": 2` instead of 3. With Palace 0.20, level 3 printed a long report of the direct solver for every solve. The log still shows the progress, the iterations of every solve and all warnings. For the old output, set `"Verbose": 3` in `config.json`.
-- A mesh with zero-volume elements now stops the model build for Palace models too, with the location of these elements, and no mesh file is written. Before, this was only a warning for Palace models, and Palace then failed with a message that did not point to the mesh ("STRUMPACK factorization failed" or "requires a finite, nonzero real operator diagonal"). The message now also names layers with a larger mesh size from `refined_cellsize_override`. Typical cause: a mesh size of several µm at shapes with much smaller steps or gaps. Use a finer mesh there.
-
-## 25 November-2026
-
-gds2palace 0.13.0
-
-### New
 
 **Overlapping materials with Priority**  
 Dielectric blocks in the stackup may now overlap, e.g. mold compound drawn over a die. `Priority` sets which material is used where they overlap: the higher number wins. Existing stackups give the same models as before. See "Priority: overlapping volumes" in `doc/XML_stackup_format/XML_stackup_format.md`, with examples.
@@ -69,16 +41,6 @@ A stackup variable such as the chip thickness can have a minimum and maximum, or
 
 Stackup files that use these new features are marked `schemaVersion="3.2"`. Older gds2palace versions print a warning and ignore the new features.
 
-### Changed behaviour
-
-- `read_gds()` prints a note when the layout has shapes on the layer number of a stackup layer that are not read, e.g. fill shapes on another datatype. `purposelist` can be left out for datatype 0.
-
-## 23 November-2026
-
-gds2palace 0.13.0
-
-### New
-
 **Thermal simulation: heat flux and temperature gradient**  
 `settings['heat_flux_output'] = True` also writes the heat flux (W/m²) and the temperature gradient (K/m) to the result file, e.g. to show the heat flow as arrows. The result file gets about 50 % larger.
 
@@ -87,17 +49,30 @@ Every thermal model now writes `thermal_heatflow.dat`: the heat flow through eac
 
 ### Changed behaviour
 
+- Thermal models: two heat sources or constant-temperature boundaries on the same GDS layer now stop the model setup with a message. Before, only the first one was built and the other was left out without notice. Each heat source and each boundary needs its own GDS layer.
+- A misspelled attribute in a stackup file, e.g. `DataType="20"` instead of `Datatype="20"`, now gives a warning that names the attribute and the closest known one. Before, it was ignored without a message, and the layer was read from the wrong datatype.
+- The SG13G2 stackups `SG13G2_FEM_200um.xml` and `SG13G2_FEM_200um_passi3D.xml` have a minimum of 25 µm for `total_thickness`. A smaller value stops the model setup with a message. The models are the same as before.
+- The Palace log is shorter: `config.json` now has `"Verbose": 2` instead of 3. With Palace 0.20, level 3 printed a long report of the direct solver for every solve. The log still shows the progress, the iterations of every solve and all warnings. For the old output, set `"Verbose": 3` in `config.json`.
+- A mesh with zero-volume elements now stops the model build for Palace models too, with the location of these elements, and no mesh file is written. Before, this was only a warning for Palace models, and Palace then failed with a message that did not point to the mesh ("STRUMPACK factorization failed" or "requires a finite, nonzero real operator diagonal"). The message now also names layers with a larger mesh size from `refined_cellsize_override`. Typical cause: a mesh size of several µm at shapes with much smaller steps or gaps. Use a finer mesh there.
+- `read_gds()` prints a note when the layout has shapes on the layer number of a stackup layer that are not read, e.g. fill shapes on another datatype. `purposelist` can be left out for datatype 0.
 - Thermal simulation: two metal or via bodies may now touch, e.g. a contact passing through resistor poly; heat flows across the shared face. A resistor's unheated poly heads can be drawn on `HEAT_RESISTOR` (see "Heat source targets" in `XML_stackup/latest/IHP/README.md`). EM models still stop with "touches another conductor layer".
 - When gmsh has to use its second 3D meshing method (HXT), the message now says that this can take several minutes for models with thin layers of large area. It is not a hang.
+- Thermal models solve more reliably: the default solver setting was changed, and models that stopped because the solver did not converge now run. If one still fails, set `settings['iterative'] = False` (0.12.1).
+- Elmer EM: `settings['order'] = 3` runs as order 2, with a warning; before, it ran as order 1 without a message. The new `doc/EM_model_limitations_Elmer.md` lists the differences between Elmer and Palace models (0.12.1).
+- Stackup reader, stricter checks: a layer with equal `Zmin` and `Zmax` is a sheet, also when the numbers are written differently (`"0.4"` and `"0.40"`); a negative `<Substrate Offset>` shifts the layers down instead of being ignored; two layers with the same name, or two table points at the same temperature, stop with an error (0.12.1).
 
 ### Fixes
 
+- Where shapes are merged when the layout is read (via arrays with `merge_polygon_size`, derived layers), a hole of the merged shape could come out filled: the geometry library (gdstk 1.0.2) returned it as a separate polygon in some unions of many shapes, and that polygon became metal. Found on a Metal1 plane with a cut-out around transistors. The same fix is in gds2openEMS and gds_prepare_for_EM 1.9.1.
+- Thermal models with the iterative solver (the default): the solver now stops at a tolerance of 1e-10 instead of 1e-7. With 1e-7, the heat flow through the constant-temperature boundaries could add up to a few percent less than the input power (0.4 % on an interposer model), and the temperatures were slightly low. The run time is the same.
 - Thermal simulation: a constant-temperature boundary drawn as several polygons used only the last polygon.
 - Thermal simulation with MPI (`ELMER_MPI_THREADS` above 1): there was one result file per process and no `thermal_results.dat`. There is one file again.
+- Creating an Elmer model crashed when `ElmerGrid` was not found. Now the model files are written, and a note gives the command for the mesh conversion (0.12.1).
+- Thermal example: `BACKSIDEGND` in `SG13_interposer_thermal_typicalvalues.xml` had its Zmax below its Zmin. The temperatures don't change (0.12.1).
 
 ## 22 November-2026
 
-gds2palace 0.11.1, 0.12.0 and 0.12.1
+gds2palace 0.11.1 and 0.12.0
 
 ### New
 
@@ -111,15 +86,10 @@ A via port drawn as a box instead of a line becomes a tube port: the four side w
 
 - A via port shape whose short side is more than 10 % of its long side is now a tube port; before, it gave one sheet along its edge. Via ports drawn as lines are unchanged. `combine_snp` doesn't de-embed tube ports (0.12.0).
 - Port walls: the calibration standards are solved at ten frequencies instead of four. A shifted reference plane is more accurate, mainly at low frequency. The standards take longer to solve, and results of models with port walls change slightly (0.11.1).
-- Thermal models solve more reliably: the default solver setting was changed, and models that stopped because the solver did not converge now run. If one still fails, set `settings['iterative'] = False` (0.12.1).
-- Elmer EM: `settings['order'] = 3` runs as order 2, with a warning; before, it ran as order 1 without a message. The new `doc/EM_model_limitations_Elmer.md` lists the differences between Elmer and Palace models (0.12.1).
-- Stackup reader, stricter checks: a layer with equal `Zmin` and `Zmax` is a sheet, also when the numbers are written differently (`"0.4"` and `"0.40"`); a negative `<Substrate Offset>` shifts the layers down instead of being ignored; two layers with the same name, or two table points at the same temperature, stop with an error (0.12.1).
 
 ### Fixes
 
 - A model without air on all four sides (`air_around` 0 on xmin, xmax, ymin and ymax) lost the air above or below the stack (0.11.1).
-- Creating an Elmer model crashed when `ElmerGrid` was not found. Now the model files are written, and a note gives the command for the mesh conversion (0.12.1).
-- Thermal example: `BACKSIDEGND` in `SG13_interposer_thermal_typicalvalues.xml` had its Zmax below its Zmin. The temperatures don't change (0.12.1).
 
 ## 19 November-2026
 
