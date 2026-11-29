@@ -2,7 +2,7 @@
 
 Volker Mühlhaus,volker@muehlhaus.com
 ---
-Document version: 2026-11-13
+Document version: 2026-11-26
 
 ## Contents
 [What's New](#whats-new)  
@@ -51,6 +51,7 @@ Document version: 2026-11-13
 &ensp;[Using setupThermal instead of writing Python code](#using-setupthermal-instead-of-writing-python-code)  
 [Appendix](#appendix)  
 &ensp;[Understanding volumes and surfaces created from GDSII](#understanding-volumes-and-surfaces-created-from-gdsii)  
+&ensp;[Overlapping volumes: Priority](#overlapping-volumes-priority)  
 &ensp;[Mapping of Volumes and Surfaces to Palace materials](#mapping-of-volumes-and-surfaces-to-palace-materials)  
 &ensp;[Extended XML stackup format](#extended-xml-stackup-format)  
 &ensp;[Software versions used in this document](#software-versions-used-in-this-document)  
@@ -62,6 +63,10 @@ Document version: 2026-11-13
 
 This chapter gives a brief overview of major features added since the previous edition of this guide. For the complete, dated change log, see [`CHANGES.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md) in the repository.
 
+- **Priority for overlapping volumes** (gds2palace 0.13.0). `Priority` on a `<Dielectric>` or `<Layer>` in the stackup decides which volume fills an overlap, so dielectric boxes may overlap, e.g. mold compound around a die. See "Overlapping volumes: Priority" in the Appendix.
+- **Datatype per stackup layer** (gds2palace 0.13.0). A `<Layer>` in the stackup can name the GDS datatype it is read from, so a metal and a keepout can share one GDS layer number, and a script can't read the wrong datatype. See "Datatype" in [`XML_stackup_format.md`](../XML_stackup_format/XML_stackup_format.md).
+- **Allowed values for stackup Variables** (gds2palace 0.13.0). A `<Variable>` can have `Min`/`Max` or a `List` of allowed values and a `Description`; a value or an override outside stops the model setup with an error. See "Extended XML stackup format" in the Appendix.
+- **Thermal conductivity per direction** (gds2palace 0.13.0). `ThermalConductivity.xy` and `ThermalConductivity.z` give a material one thermal conductivity along the wafer and another one through it. See "Stackup XML: thermal material properties" in chapter "Using gds2palace with Elmer FEM for thermal simulation".
 - **settings['conductor_model']** chooses the conductor model in one setting: `'surface'` (default, surface impedance), `'solve_inside'` (conductors meshed as volumes) or `'solve_inside_skin'` (volumes with thin layers along their faces for the skin effect). With the surface model, the peak Q of coils on TopMetal1/TopMetal2 with 2-8 µm traces is 18-30 % too high; for Q and loss, use `'solve_inside'` while designing and `'solve_inside_skin'` for final numbers. See "Choosing the conductor model" in chapter "Conductor loss modelling".
 - `conductor_model` replaces **settings['filled_metals']**. Scripts that set it still work: `True` is the same as `'solve_inside'`, `False` the same as `'surface'`.
 - **settings['z_thickness_factor'] was removed.** Scripts that still set it get a warning, and the full metal thickness is used on all conductor faces. Use `conductor_model` for accurate conductor loss.
@@ -107,6 +112,10 @@ An installation script for Linux is available, which
 
 See <https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/scripts/install_linux>
 
+For Windows there is an installation script too. It installs gds2palace and setupEM on Windows and the AWS Palace solver in WSL (Windows Subsystem for Linux), and sets up setupEM to send its simulations there. See <https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/scripts/install_windows>
+
+gds2palace is one of several tools for EM simulation of IHP SG13G2 layouts: a KLayout plug-in, the user interface setupEM, a workflow for openEMS, layout clean-up, result plots and circuit models. For an overview, see <https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/toolchain_overview.md>
+
 ### Manual installation
 
 It is recommended to install gds2palace into a Python virtual environment. In this document, we assume Linux environment and install to a virtual environment `palace` that is located in the user’s home directory at `~/venv/palace` 
@@ -120,14 +129,17 @@ python3 -m venv ~/venv/palace
 
 ### Recommended installation of gds2palace as Python module 
 
-The easiest method to install the gds2palace Python workflow is to use the preconfigured package which automatically installs all dependencies (gdstk, gmsh, scikit-rf). We activate the virtual environment and install to there:  
+The easiest method to install the gds2palace Python workflow is to use the preconfigured package which automatically installs all dependencies (gdstk, gmsh, numpy, shapely). We activate the virtual environment and install to there:  
 
 ```
 source ~/venv/palace/bin/activate
 pip install --upgrade gds2palace
+pip install scikit-rf
 ```
 
-That’s all we need to do for installing the gds2palace Python module. If you install gds2palace this way, you only need the gds2palace repository to download the examples and XML stackup files and documentation.  
+scikit-rf is not installed with gds2palace. It is needed by the scripts that postprocess the Palace results (`combine_snp`, `palace_summary.py`), so install it in the same venv.
+
+That’s all we need to do for installing the gds2palace Python module. The latest IHP stackup files ship with the package: `utilities.get_stackup_path('SG13G2_FEM_200um.xml')` returns the full path of one, and `utilities.get_stackup_path()` without an argument prints the folder and the available files. If you install gds2palace this way, you only need the gds2palace repository for the examples, the legacy stackup files and the documentation.  
 
 To run a model script using gds2palace, you then activate the venv first:
 
@@ -147,6 +159,8 @@ In this case, Python module dependencies must be installed manually:
 source ~/venv/palace/bin/activate
 pip install gdstk
 pip install gmsh
+pip install numpy
+pip install "shapely>=2.0"
 pip install scikit-rf
 ```
 
@@ -171,10 +185,10 @@ To actually simulate the model created by gds2palace, you need to have AWS Palac
 
 For development of gds2palace, Palace was installed using the Singularity/Apptainer installation method. This was rather simple and straightforward, even with no knowledge about container usage. A step-by-step guide can be found here: [building-palace-apptainer.md](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/building-palace-apptainer.md)
 
-A pre-built container image for Palace 0.18.1 is also available, if you'd rather not build anything yourself. It runs on all Intel processors since 2013 and all AMD processors since 2017. To download it into your current directory:  
+A pre-built container image for Palace 0.20.0 is also available, if you'd rather not build anything yourself. It runs on all Intel processors since 2013 and all AMD processors since 2017. To download it into your current directory:  
 
 ```
-$ apptainer pull palace_0181.sif oras://ghcr.io/volkermuehlhaus/palace_0181:latest
+$ apptainer pull palace_0200.sif oras://ghcr.io/volkermuehlhaus/palace_0200:latest
 ```
 
 ### Installing the Palace solver using spack package manager 
@@ -275,7 +289,7 @@ To get the full S-parameter file, all ports must be defined with non-zero voltag
 
 **SEVERAL SHAPES ON ONE PORT LAYER** : Each shape becomes one element of the same port, and the elements are in parallel (a Palace multielement lumped port; the port impedance stays the given Z0). This is useful for a terminal that is spread over several strips, e.g. the source fingers of a multi-finger transistor: draw one line per finger on the same port layer. Multielement ports are supported for Palace only, not for Elmer.  
 
-**Composite ports** (multiple EM ports grouped into one port in the final output file) are not yet supported by this workflow. All ports with non-zero voltage are simulated one after another, resulting in n-port S-parameters.  
+**Separate ports are not combined**: the workflow doesn't merge several ports into one port of the output file, e.g. two single-ended ports into one differential port. All ports with non-zero voltage are simulated one after another, resulting in n-port S-parameters; combine them afterwards in the circuit simulator or with scikit-rf. A single terminal spread over several shapes is one port: draw the shapes on the same port layer (see above).  
 
 ### Running the model code to create Palace input files 
 
@@ -319,27 +333,42 @@ When you are done with inspection of the model (which is optional, no user actio
 {
     "Problem": {
         "Type": "Driven",
-        "Verbose": 3,
+        "Verbose": 2,
         "Output": "output/palace_line_viaport"
     },
     "Model": {
         "Mesh": "palace_line_viaport.msh",
         "L0": 1e-06,
-        "Refinement": {}
+        "Refinement": { ... }
     },
     "Solver": {
-        "Driven": {
-            "MinFreq": 0.1,
-            "MaxFreq": 100.0,
-            "FreqStep": 2.5,
-            "SaveStep": 0,
-            "AdaptiveTol": 0.01
-        },
         "Linear": {
             "Type": "Default",
             "KSPType": "GMRES",
             "Tol": 1e-06,
             "MaxIts": 400,
+            "ComplexCoarseSolve": true,
+            "EstimatorTol": 0.01
+        },
+        "Order": 2,
+        "Device": "CPU",
+        "Driven": {
+            "Samples": [
+                {
+                    "Type": "Linear",
+                    "MinFreq": 2.5,
+                    "MaxFreq": 100.0,
+                    "FreqStep": 2.5,
+                    "SaveStep": 0
+                },
+                {
+                    "Type": "Point",
+                    "Freq": [0.01, 0.02],
+                    "SaveStep": 0
+                }
+            ],
+            "AdaptiveTol": 0.02
+        }
             ...
 ```
 
@@ -362,12 +391,12 @@ This starts a script *run_palace* where you can define in detail how to run Pala
 
 For workflow development and test, Palace was installed into an apptainer container, as documented in the Palace documentation in chapter “**Build using Singularity/Apptainer**”.  
 
-The script *run_palace* was then configured to start Palace inside the palace_014.sif container, which is located in the user’s home directory, and passes one command line argument (the config.json file). The additional parameter _-np 16_ tells palace to run using 16 threads. This will partition the simulation domain into 8 pieces, each running in a separate process, and the combine results into one output directory.  
+The script *run_palace* was then configured to start Palace inside the palace.sif container, which is located in the user’s home directory, and passes one command line argument (the config.json file). The additional parameter _-np 8_ tells Palace to run 8 MPI processes. This partitions the simulation domain into 8 pieces, each solved in a separate process, and the results are combined into one output directory.  
 
 
 ```bash
 #!/bin/bash
-apptainer exec ~/palace_014.sif palace -np 16 $1
+apptainer exec ~/palace.sif palace -np 8 $1
 ```
 
 
@@ -387,13 +416,15 @@ To do that conversion, the run_sim script where we started simulation with “ru
 
 *combine_snp*  is a script that searches for Palace s-parameter files (port-S.csv) and converts them to Touchstone file format. If the model was simulated for selected port excitations only, missing rows in the S-parameter file will be padded with zeros. 
 
-It should be noted that Palace frequency domain simulation cannot go down to 0 Hz, and the workflow script will replace any 0 Hz start frequency by a low value like 1 GHz. 
+It should be noted that Palace frequency domain simulation cannot go down to 0 Hz. For a 0 Hz start frequency, the workflow script starts the sweep at fstep instead and adds two single frequency points, 10 MHz and 20 MHz, as in the config file above. On a mesh with a refined cell size below 0.5 µm, these two points move up in proportion (e.g. 50 and 100 MHz at 0.1 µm), because there the solver fails at lower frequencies. 
 
 If simulation results include such low frequency data, combine_snp will create an additional S-Parameter file with suffix “_dc”, with a DC value extrapolated from the EM simulated data.[^combine-snp] Always check that DC extrapolated dataset carefully before use! 
 
 
 ![Output files after combine_snp: Touchstone file and DC-extrapolated Touchstone file](./images/gds2palace_workflow_userguide.pdf-0012-06.png)
 
+
+Two result scripts ship with the pip package (both need scikit-rf): `python -m gds2palace.scripts.combine_extend_snp [folder]` does what `combine_snp` does, and `python -m gds2palace.scripts.palace_summary [folder]` prints the degrees of freedom, solve time, peak RAM and adaptive mesh refinement error of every Palace run below a folder (`--plot` adds a convergence chart for runs with adaptive mesh refinement, needs matplotlib). In a clone of the repository, they are `scripts/combine_extend_snp.py` and `scripts/palace_summary.py`; both have `--help`.
 
 This ends our quick tour of using the gds2palace workflow. There are many additional settings available, which will be described in detail in the next chapters. 
 
@@ -438,18 +469,34 @@ Merging turns the gaps between the vias into solid via material, so the merged p
 
 This correction only knows about merging done here, by merge_polygon_size. If the via arrays were already merged before, e.g. with gds_prepare_for_EM, they arrive as solid polygons with fill factor 1.0, and their conductivity is not corrected.  
 
+#### Reading the layout: gds_reader.read_gds()
+
+The model script reads the layout with `gds_reader.read_gds()`. It reads only the layer numbers in its layer list, so the port layers (`simulation_ports.portlayers`) and, for thermal models, the marker layers (`thermal_objects.layers`) must be added to that list first. A stackup layer with a `Datatype` in the XML stackup is read from that GDS datatype, whatever `purposelist` says (gds2palace 0.13.0 and newer); all other layers are read from the datatypes in `purposelist`, which can be left out for datatype 0. `read_gds()` prints a note when the layout has shapes on a stackup layer's number that are not read. Besides the layer list, the datatypes (`purposelist`, `[0]` for IHP drawing data), `metals_list` and `merge_polygon_size`, it has these optional parameters:  
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `cellname` | `""` | Cell to read. Empty: the design cell, i.e. the top-level cell with the largest bounding box, never KLayout's `$$$CONTEXT_INFO$$$` (gds2palace 0.11.0 and newer; before, the first top-level cell). The hierarchy below the cell is flattened. |
+| `gds_boundary_layers` | `[]` | Layers that set the xy size of dielectrics with a GDS boundary in the stackup. Pass `dielectrics_list.get_boundary_layers()`. |
+| `mirror` | `False` | Mirror the layout about the y axis (x becomes -x). |
+| `offset_x`, `offset_y` | `0` | Shift the layout, after mirroring. |
+| `layernumber_offset` | `0` | Added to every layer number of this file, to read two layouts into one model without mixing their layers. |
+
+`mirror`, the offsets and `layernumber_offset` are used to combine two chips in one model, e.g. a die flipped onto an interposer: see [`more_examples/chiplet_split_at_pillars`](../../more_examples/chiplet_split_at_pillars/README.md).  
+
 ### settings ###
 
 settings for meshing and simulation control are implemented as a Python dictionary, which is passed to the simulation_setup.create_palace function. Some settings are required, other are optional with a meaningful default value.  
 
 These settings are always required:  
 
-**settings['unit']:** Unit of values in mesh, typically 1E-6  
 **settings['margin']:** Oversize of dielectrics from bounding box of drawing in xy plane. Can be a single value (all sides) or a list of 4 values [margin_xmin, margin_xmax, margin_ymin, margin_ymax]. All values must be 0 or more.  
-**settings['fstart']:** Start frequency in Hz  
-**settings['fstop']:** Stop frequency in Hz  
-**settings['fstep']:** Frequency step in Hz for output, not all of them need to be EM simulated due to adaptive frequency sweep  
 **settings['refined_cellsize']:** Target mesh size at polygon edges  
+**settings['fstart']** and **settings['fstop']:** Start and stop frequency in Hz. They can be left out if the model has only discrete frequencies (fpoint or fdump, see below).  
+
+These are usually set too, but have a default:  
+
+**settings['unit']:** Unit of values in mesh, default 1E-6 (microns)  
+**settings['fstep']:** Frequency step in Hz for output, not all of them need to be EM simulated due to adaptive frequency sweep. Default is 1/100 of the span from fstart to fstop.  
 
 All other settings are optional, grouped here by what they control.  
 
@@ -560,7 +607,7 @@ To get the full S-parameter file, all ports must be defined with non-zero voltag
 
 **SEVERAL SHAPES ON ONE PORT LAYER** : Each shape becomes one element of the same port, and the elements are in parallel (a Palace multielement lumped port; the port impedance stays the given Z0). This is useful for a terminal that is spread over several strips, e.g. the source fingers of a multi-finger transistor: draw one line per finger on the same port layer. Multielement ports are supported for Palace only, not for Elmer.  
 
-**Composite ports** (multiple EM ports grouped into one port in the final output file) are not yet supported by this workflow. All ports with non-zero voltage are simulated one after another, resulting in n-port S-parameters.  
+**Separate ports are not combined**: the workflow doesn't merge several ports into one port of the output file, e.g. two single-ended ports into one differential port. All ports with non-zero voltage are simulated one after another, resulting in n-port S-parameters; combine them afterwards in the circuit simulator or with scikit-rf. A single terminal spread over several shapes is one port: draw the shapes on the same port layer (see above).  
 
 **Port parasitics in results:** A lumped port is a small sheet with a physical size, so it adds a little capacitance and inductance to the result. Other 3D volume meshing EM tools behave the same for lumped ports. For ports at the layout edge, gds2palace removes them by calibration, see "Calibrated de-embedding at port walls" below. For other ports, `combine_snp` removes an estimated port inductance, calculated from the port's size.
 
@@ -645,12 +692,24 @@ A device close to the port wall sits in the port's fringe field, and the PEC wal
 
 The extended feed is a copy of the cross-section at the wall, so it is exactly the standards' line where the return current flows the same way, e.g. in a plane under the lines. With ground strips beside the lines that end open before the device, the extended feed is not the standards' line, and the error grows with the length of the extension; how large it is depends on the geometry (see the example under "Reference plane shift"). The setupEM preview shades the extension, which is not in the drawing.  
 
-#### Warnings while the model is written
+#### Warnings and notes while the model is written
 
-- **"the device is inside the port's fringe field"**: keep the device at least D away from the port wall, or move the port wall outward (above).
-- **"the wall mirrors its field"**: a PEC wall acts as a mirror for the device's field. Keep the device at least half its own size away from the wall, or move the port wall outward. The device's size is measured along the wall, without the ground metal that reaches the wall.
-- **"standards shortened"**: D is large compared to the wavelength. Cut where the ground is closer to the lines.
-- **"vias ... are extruded as solid bars"**: the standards replace a via array at the cut by a solid via bar. This was not tested in the study.
+The port wall lines in the log end with `Note:` lines (good to know) and `WARNING:` lines (the result is less accurate unless you act).
+
+Notes:
+
+- **"the device is ... from the port wall, less than D = ... (a small error)"**: the device sits in the port's fringe field. Keep the device at least D away from the port wall, or move the port wall outward (above).
+- **"the device is ... from the port wall, less than half its size (...): the wall mirrors it slightly"**: a PEC wall acts as a mirror for the device's field. Keep the device at least half its own size away from the wall, or move the port wall outward. The device's size is measured along the wall, without the ground metal that reaches the wall.
+- **"standards shortened from 4 D = ... to ..., to stay short against the guided wavelength"**: D is large compared to the wavelength. Cut where the ground is closer to the lines.
+- **"vias at the cut (...) are solid bars in the standards"**: the standards replace a via array at the cut by a solid via bar. This was not tested in the study.
+
+Warnings:
+
+- **"the calibration is valid up to about ... GHz (estimate); above, it is less accurate"** and **"D = ... is more than a tenth of the guided wavelength at the highest frequency"**: the port is too wide for the highest frequency. Cut where the ground is closer to the lines.
+- **"port walls ... and ... are ... apart, less than 2 D"**: two opposite port walls are so close that the coupling between their ports is not removed.
+- **"the standards' length ... is more than a fifth of the guided wavelength"** or **"... is less than 2 D"**: only with a `deembedding_length` set by hand, which is then outside the range of the automatic rule.
+
+If the cross-section changes within D/4 of the wall (a line at an angle, a taper, other metal close to the wall), the model is not written: the standards need a straight section there.
 
 #### Settings
 
@@ -882,11 +941,16 @@ By default, adaptive mesh refinement in Palace uses data from all simulation fre
 },
 "Solver": {
     "Driven": {
-        "MinFreq": 100.0,
-        "MaxFreq": 200.0,
-        "FreqStep": 1.0,
-        "SaveStep": 0,
-        "AdaptiveTol": 0.01
+        "Samples": [
+            {
+                "Type": "Linear",
+                "MinFreq": 100.0,
+                "MaxFreq": 200.0,
+                "FreqStep": 1.0,
+                "SaveStep": 0
+            }
+        ],
+        "AdaptiveTol": 0.02
     },
 ```
 
@@ -1215,9 +1279,9 @@ settings['order'] = 2          # 1 = linear, 2 = quadratic (recommended), defaul
 settings['iterative'] = False  # True = iterative linear solver, False = direct solver (default)
 ```
 
-- `settings['order']` selects the basis function order, same setting as used for Palace. Elmer supports order 1 (linear) and order 2 (quadratic); other values fall back to the order-1 solver recipe.
-- `settings['iterative']` selects between Elmer's direct solver (MUMPS, default, robust for small/medium models) and an iterative solver, which can be more memory-efficient for large models.
-- `settings['ELMER_MPI_THREADS']` (optional) enables MPI-parallel solving: gds2palace partitions the mesh with `ElmerGrid` for the given number of MPI processes, and the generated `run_elmer` script (see below) uses `mpirun` to start `ElmerSolver`.
+- `settings['order']` selects the basis function order, same setting as used for Palace. Elmer supports order 1 (linear) and order 2 (quadratic); order 3 runs as order 2, with a warning.
+- `settings['iterative']` selects between Elmer's direct solver (MUMPS, default, robust for small/medium models) and an iterative solver, which can be more memory-efficient for large models. Both use MUMPS, which the Elmer Windows build doesn't have: on Windows, `ElmerSolver` stops with "MUMPS solver has not been installed". Run Elmer EM models with an Elmer build that has MUMPS, e.g. on Linux or in WSL.
+- `settings['ELMER_MPI_THREADS']` (optional) enables MPI-parallel solving: gds2palace partitions the mesh with `ElmerGrid` for the given number of MPI processes, and the generated `run_elmer` script (see below) uses `mpirun` to start `ElmerSolver` (`mpiexec` on Windows).
 
 ```python
 settings['ELMER_MPI_THREADS'] = 8   # partition mesh and solve using 8 MPI processes
@@ -1225,12 +1289,16 @@ settings['ELMER_MPI_THREADS'] = 8   # partition mesh and solve using 8 MPI proce
 
 ### Boundary conditions and current limitations
 
-`settings['boundary']` (the six-sided outer simulation boundary, values ABC/PML/PEC/PMC) works the same way as for Palace, including PMC.
+`settings['boundary']` (the six-sided outer simulation boundary, values ABC/PML/PEC/PMC) is read the same way as for Palace, including PMC. An absorbing boundary is of first order in Elmer and of second order in Palace.
 
 A few other Palace features are not yet available in the Elmer EM flow:
 
-- **Sheet resistor layers** (`Type="sheet"` metal paired with a `Resistor` material, as used for on-chip resistors) are not yet supported for Elmer EM output.
-- **Composite ports** (grouping several EM ports into one output port) are not supported, same limitation as for Palace.
+- **Sheet resistor layers** (`Type="sheet"` metal paired with a `Resistor` material, as used for on-chip resistors) are not yet supported for Elmer EM output: they are left out of the model.
+- **Multielement ports** (several shapes on one port layer), **tube ports** (a via port shape with area) and **port walls** are Palace only.
+- The **surface conductor model** (the default) gets the impedance of a thick conductor in Elmer, without the metal thickness. Use `'solve_inside'` when the conductor loss matters.
+- **FEM order 3** runs as order 2, with a warning.
+
+All differences are listed in [EM model limitations with Elmer FEM output](../EM_model_limitations_Elmer.md).
 
 ### Running the Elmer EM simulation and getting S-parameters
 
@@ -1256,6 +1324,8 @@ Run it from the model output directory:
 cd <model>_data
 ./run_elmer
 ```
+
+On Windows, gds2palace writes `run_elmer.bat` instead, with `mpiexec -n 8 ElmerSolver case.sif` for MPI (MS-MPI has `mpiexec`, not `mpirun`). Run it as `run_elmer.bat` in the model output directory.
 
 `ElmerSolver` finds `case.sif` automatically via `ELMERSOLVER_STARTINFO`. The same `combine_snp` postprocessing script already used for Palace results also recognizes Elmer's `scalar_results` output and converts it to Touchstone (`.sNp`) format, so downstream use of Elmer S-parameters is identical to Palace results.
 
@@ -1293,6 +1363,13 @@ For a thermal run, every `<Material>` needs a thermal conductivity. Only steady-
 </Tables>
 ```
 
+- `ThermalConductivity.xy` and `ThermalConductivity.z` give one value for the lateral directions (x and y) and one for the vertical direction (z), for materials that conduct heat better along the wafer than through it, e.g. a laminate (gds2palace 0.13.0 and newer). `ThermalConductivityTable.xy` and `.z` do the same with tables. The plain `ThermalConductivity` stays the value for all directions and is used for a direction without its own value. Elmer gets them as a diagonal tensor, `Heat Conductivity(3)`.
+
+```xml
+<Material Name="Laminate" Type="Dielectric"
+          ThermalConductivity.xy="1.0" ThermalConductivity.z="0.3"/>
+```
+
 gds2palace writes this straight through as an Elmer temperature-dependent material table — no manual `.sif` editing needed. See chapter "Extended XML stackup format" in the Appendix and [`XML_stackup_format.md`](../XML_stackup_format/XML_stackup_format.md) for the full attribute reference.
 
 ### Heat sources and constant-temperature boundaries
@@ -1307,12 +1384,16 @@ thermal_objects.add_consttemp(simulation_setup.constanttemp(
     temp=298, source_layernum=202, target_layername='BACKSIDEGND'))
 ```
 
-- `source_layernum` is a GDSII layer number you draw purely as an xy footprint marker; it does not set a z-position.
+- `source_layernum` is a GDSII layer number you draw purely as an xy footprint marker; it does not set a z-position. Each heat source and each boundary needs its own layer number, also where two of them have the same outline (e.g. a boundary on top and one at the back of the chip): a layer used twice stops the model setup with a message.
 - `target_layername` is the name of an existing `<Layer>` from the stackup XML — its z-range becomes the 3D volume the source/boundary is applied to.
-- `heatsource(power, ...)` dissipates `power` Watts as a volumetric heat source over that volume. In the example above, 0.65 W is applied to the `TFR` resistor layer via marker layer 201.
+- `heatsource(power, ...)` dissipates `power` Watts as a volumetric heat source over that volume. In the example above, 0.65 W is applied to the `TFR` resistor layer via marker layer 201. If the marker layer has several polygons, `power` is the total for all of them, not the power per polygon.
 - `constanttemp(temp, ...)` fixes that volume's temperature (Kelvin), acting as a heat sink/reference boundary. In the example above, layer 202 pins the `BACKSIDEGND` layer to 298 K (25 °C), a typical backside heatsink boundary.
 
-The target layer for a heat source must be a volume (`Zmax` larger than `Zmin`). The target layer for a constant-temperature boundary is usually a zero-thickness sheet layer (`Zmax = Zmin`) — if it has finite thickness instead, two boundaries are created, one at each face.
+The marker layers must be in the layer list that `read_gds()` reads, like port layers in an EM model: add `layernumbers.extend(thermal_objects.layers)` before calling `read_gds()`, or the marker polygons are not read.
+
+The target layer for a heat source must be a volume (`Zmax` larger than `Zmin`). In the latest IHP stackups, use `HEAT_TRANSISTOR` for transistors and `HEAT_RESISTOR` for resistors as targets: see "Heat source targets" in [`XML_stackup/latest/IHP/README.md`](../../XML_stackup/latest/IHP/README.md). The target layer for a constant-temperature boundary is usually a zero-thickness sheet layer (`Zmax = Zmin`) — if it has finite thickness instead, two boundaries are created, one at each face.
+
+The reserved material `PEC` has no thermal properties. In a thermal model, PEC sheets are ignored (as a target of a constant-temperature boundary, they only give its z position), and PEC volumes get the thermal conductivity of copper.
 
 ### Model script settings
 
@@ -1333,21 +1414,29 @@ config_name, data_dir = simulation_setup.create_elmer_thermal (settings)
 
 Note there is no `excite_ports` argument here — a thermal run has no ports.
 
+The thermal solve is iterative by default (BiCGStabl with an ILU3 preconditioner). If Elmer stops with `Too many iterations were needed`, set `settings['iterative'] = False` for the direct solver (UMFPACK); both give the same temperatures. This is the opposite default to Elmer EM models, where `iterative` is `False`. Why the thermal matrix is hard to solve: see "Optional: linear solver" in [`Elmer_Thermal_Workflow.md`](../../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md).
+
 ### Running ElmerSolver and viewing results
 
-Output goes to an `elmer_model/` folder next to the script, containing the gmsh mesh, the Elmer-native `mesh/` folder (from `ElmerGrid`), `case.sif` (materials, body/volume definitions, the heat source as a volumetric Body Force, and the constant-temperature Boundary Condition), and `ELMERSOLVER_STARTINFO`. It's worth a quick look at `case.sif` before solving, especially the first time you use a new stackup — it's plain text and easy to sanity-check.
+The example script creates its output with `utilities.create_sim_path(..., dirname='elmer_model')`, so it goes to `elmer_model/<model>_data/` next to the script. That folder contains the gmsh mesh, the Elmer-native `mesh/` folder (from `ElmerGrid`), `case.sif` (materials, body/volume definitions, the heat source as a volumetric Body Force, and the constant-temperature Boundary Condition), and `ELMERSOLVER_STARTINFO`. It's worth a quick look at `case.sif` before solving, especially the first time you use a new stackup — it's plain text and easy to sanity-check.
 
 ```
-cd elmer_model
+cd elmer_model/<model>_data
 ElmerSolver
 ```
 
 Results appear in the same directory:
 
-- `thermal_results.vtu` — full 3D temperature field, open in ParaView.
+- `thermal_results_t0001.vtu` — full 3D temperature field, open in ParaView.
 - `thermal_results.dat` — quick min/max temperature summary (plain text).
+- `thermal_heatflow.dat` — the heat flow through each constant-temperature boundary, in W; Elmer writes heat that leaves the model as a negative number (gds2palace 0.13.0 and newer).
 
-If `settings['ELMER_MPI_THREADS']` is set to more than 1, gds2palace also partitions the mesh for you; run `ElmerSolver_mpi` with your MPI launcher of choice instead of the single-threaded `ElmerSolver`.
+If `settings['ELMER_MPI_THREADS']` is set to more than 1, gds2palace also partitions the mesh for you; run `ElmerSolver_mpi` with your MPI launcher of choice instead of the single-threaded `ElmerSolver`. The `.vtu` result is then one file per process, tied together by `thermal_results_t0001.pvtu`; the `.dat` files are summed over the processes.
+
+`python -m gds2palace.scripts.thermal_summary <path>` prints the min/max temperature and a table of the heat flow per boundary, with its share of the input power. The heat flow adds up to the input power on any mesh (it comes from the residual of the FEM equations), so it shows where the heat goes, not whether the mesh is fine enough.
+
+**settings['heat_flux_output']:** also write the heat flux (W/m²) and the temperature gradient (K/m) as vector arrays `temperature flux` and `temperature grad` to the result file. They are computed per element and averaged within each body, so they keep their jumps at material interfaces: the heat flux normal to an interface is continuous, the gradient jumps by the conductivity ratio. The nodes on an interface appear once for each body in the result file. Default is False. See "Heat flux and temperature gradient" in [`Elmer_Thermal_Workflow.md`](../../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md).
+
 
 ### Using setupThermal instead of writing Python code
 
@@ -1451,6 +1540,93 @@ As an option, the size of these dielectric layers can be defined by an optional 
     ...
 ```
 
+
+### Overlapping volumes: Priority
+
+The model is built from volumes: the dielectric boxes from the `<Dielectrics>` section and the
+shapes drawn on the GDSII layers. Two volumes can overlap, e.g. a mold compound box around a
+die, or a via drawn into its landing pad. Each point of an overlap can have only one material.
+`Priority` on a `<Dielectric>` or `<Layer>` decides which (gds2palace 0.13.0 and newer, stackup
+`schemaVersion="3.2"`): the volume with the higher Priority keeps the overlap, and the overlap
+is cut out of the other one. Priority is a whole number, negative values are allowed, and
+without it a volume has Priority 0.
+
+Priority compares volumes in two groups only: dielectrics (the `<Dielectric>`s and the drawn
+dielectric layers, `Type="dielectric"`) among themselves, and metals (conductor and via layers)
+among themselves. A metal always wins over a dielectric. At equal Priority, the order from
+before Priority existed decides, so a stackup without Priority gives the same model as before:
+
+| Overlap | Winner at equal Priority |
+|---|---|
+| a conductor or via and any dielectric | the conductor or via (always) |
+| a drawn dielectric layer and a `<Dielectric>` | the drawn dielectric layer |
+| a conductor and a via | the conductor |
+| two `<Dielectric>`s | none: the model setup stops with an error that names both |
+
+So you need Priority in two cases: when two `<Dielectric>`s overlap, and when this order gives
+the wrong material for your structure. The figures below are cross-sections through the models
+gds2palace builds; the left panel shows the volumes as written, the others the model.
+
+**a. A die in mold compound.** The mold is one box over the whole package, the die a smaller box
+inside it. With `Priority="-1"` on the mold, the die keeps its full volume and the mold fills the
+space around and above it. No cut-out is computed by hand. Without the Priority, the model setup
+stops, because two `<Dielectric>`s overlap with the same Priority. The complete stackup is
+[`05_priority_and_directional_k_schemaVersion3.2.xml`](../../more_examples/XML_stackup_format_examples/05_priority_and_directional_k_schemaVersion3.2.xml),
+with the layout `layout/05_die_in_mold.gds` in the same folder.
+
+```xml
+<Dielectric Name="Mold" Material="Mold" Zmin="0" Zmax="=mold_thickness" Boundary="301" Priority="-1"/>
+<Dielectric Name="Die" Material="Silicon" Zmin="0" Zmax="=die_thickness" Boundary="302"/>
+```
+
+![A die in mold compound: the mold has Priority -1, the die keeps the overlap](./images/priority_a_mold.png)
+
+**b. Copper pillars in underfill.** The underfill fills the gap between die and interposer, the
+pillars are a conductor layer in the same z range. A metal always wins over a dielectric, so the
+pillars cut through the underfill. No Priority is needed.
+
+![Copper pillars in underfill: the metal wins without a Priority](./images/priority_b_pillars.png)
+
+**c. An air cavity in the substrate.** A local backside etch is a drawn dielectric layer with
+material `AIR` inside the substrate `<Dielectric>`. A drawn dielectric layer wins at equal
+Priority, so the cavity replaces the substrate where it is drawn. No Priority is needed. The
+right panel shows what the rule means: with `Priority="-1"` on the cavity, the substrate keeps
+the overlap and the cavity is gone.
+
+![An air cavity in the substrate: the drawn layer wins at equal Priority](./images/priority_c_cavity.png)
+
+**d. An underfill fillet drawn larger than the die.** Here the built-in order is wrong. The
+underfill is a drawn dielectric layer from the interposer up to the fillet height, wider than
+the die, and the die starts inside that z range. At equal Priority the underfill replaces the
+bottom of the die. With `Priority="-1"` on the underfill, the die stays complete, and the
+underfill fills only the gap below it and the fillet around it.
+
+```xml
+<Layer Name="Underfill" Type="dielectric" Material="Underfill" Layer="160" Zmin="100" Zmax="200" Priority="-1"/>
+```
+
+![An underfill fillet drawn larger than the die: Priority -1 on the underfill keeps the die complete](./images/priority_d_fillet.png)
+
+**e. A via drawn into its landing pad.** At equal Priority the pad fills the overlap, which is
+right when the via ends at the pad. If the via material should reach its full height, e.g. a
+tungsten plug in an aluminium pad in a thermal model, give the via `Priority="1"`. This matters
+where both are volumes: in thermal models, and in EM models with `conductor_model`
+`'solve_inside'` or `'solve_inside_skin'`.
+
+```xml
+<Layer Name="Via" Type="via" Material="Tungsten" Layer="31" Zmin="5" Zmax="12" Priority="1"/>
+```
+
+![A via drawn into its landing pad: Priority 1 on the via gives it the overlap](./images/priority_e_via.png)
+
+**What Priority can't do.** A dielectric never wins over a metal, whatever its Priority. Two
+conductor layers that touch or overlap still stop an EM model: put a via layer between them.
+A sheet (`Zmin` equal to `Zmax`) is not a volume, so Priority has no effect on it.
+
+The model setup prints a line for each overlap of `<Dielectric>`s and who keeps it. A dielectric
+completely inside one with a higher Priority is left out of the model. The full rules are in
+"Priority: overlapping volumes" in [`XML_stackup_format.md`](../XML_stackup_format/XML_stackup_format.md).
+In setupEM's Stackup Editor, Priority is a column on the Dielectric Stack and Layers tabs.
 
 ### Mapping of Volumes and Surfaces to Palace materials 
 
@@ -1592,8 +1768,12 @@ The XML stackup format has grown beyond the basic dielectric stack and conductor
 - **Derived layers** — a layer's geometry can be computed from other layers via boolean operations (`AND`/`OR`/`XOR`/`NOT`) and resizing, instead of only being read directly from GDSII. Used, for example, to derive on-chip resistor geometry from existing process layers.
 - **Reference-relative positioning** — a `<Layer>` or `<Dielectric>` can be positioned as an offset from the top or bottom edge of another named layer/dielectric, instead of requiring an absolute Zmin/Zmax.
 - **Thermal material properties** — `Density`, `ThermalConductivity` and `ThermalConductivityTable` on `<Material>`, plus a `<Tables>` block for temperature-dependent conductivity, used by the Elmer thermal flow described in chapter "Using gds2palace with Elmer FEM for thermal simulation".
+- **Thermal conductivity per direction** — `ThermalConductivity.xy`/`.z` and `ThermalConductivityTable.xy`/`.z` on `<Material>`, see chapter "Stackup XML: thermal material properties".
+- **Datatype** — on `<Layer>`: the GDS datatype the layer is read from, see "Datatype" in the format reference.
+- **Priority** — on `<Dielectric>` and `<Layer>`: where volumes overlap, the higher Priority keeps the overlap, see "Overlapping volumes: Priority" above.
+- **Variables** — a `<Variables>` block defines named values, and any attribute value that starts with `=` is an expression of them, e.g. `Thickness="=total_thickness-20"`. The latest IHP stackups use this for the chip and air thickness. A model script can change variables without editing the file: `stackup_reader.read_substrate(XML_filename, variable_overrides={'total_thickness': 100})`. An unknown variable name stops with an error. A variable can also declare its allowed values, `Min`/`Max` (also `=` expressions) or a `List`, with an optional `Step` and `Description` (gds2palace 0.13.0 and newer): a value in the file or an override outside them stops with an error that names the allowed values, e.g. `Variable "total_thickness": the override 1000 is outside its allowed range 25 .. 750`.
 
-Using derived layers, reference-relative positioning, or thermal conductivity tables requires `schemaVersion="3.0"` in the `<Stackup>` root element. The stackup reader prints a warning if a file declares a newer `schemaVersion` than the installed gds2palace version supports, so an outdated installation is easier to notice.
+The `schemaVersion` in the `<Stackup>` root element is informational: the reader doesn't need it to read any of these features. It prints a warning if a file declares a newer `schemaVersion` than the installed gds2palace supports (currently 3.2), so an outdated installation is easier to notice. Files with these features declare 3.0 (reference-relative positioning), 3.1 (variables) or 3.2 (thermal conductivity per direction, Priority, allowed values of variables, Datatype).
 
 The full attribute reference, with examples, is in [`XML_stackup_format.md`](../XML_stackup_format/XML_stackup_format.md), and derived-layer details specifically are in [`derived_layers.md`](../XML_stackup_format/derived_layers.md).
 

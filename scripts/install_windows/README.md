@@ -28,7 +28,7 @@ install_palace_wsl.sh can also be run by hand inside an existing WSL/Linux termi
 
 ## Requirements
 
-**Before you run the installer script**, you need **Python 3.9+ (`python3`) installed and on your PATH.** This will be checked by the installer.
+**Before you run the installer script**, you need **Python 3.9+ installed**: the Python launcher `py`, or `python` on your PATH (tick "Add python.exe to PATH" in the python.org installer). This will be checked by the installer.
 
 It is also recommended that you have already configured a WSL environment, so that the installer script can install Palace there. 
 
@@ -40,9 +40,9 @@ It creates the Windows venv and installs setupEM/gds2palace into it; generates t
 ## AWS Palace solver
 By default, this installation script also installs the Palace solver into WSL using an Apptainer container image.  
 
-The script installs [Apptainer](https://apptainer.org/) via the Apptainer PPA (`sudo add-apt-repository ppa:apptainer/ppa`, on apt-based distros), then runs `apptainer pull` on a **prebuilt container image published by this repo's maintainer** at `oras://ghcr.io/volkermuehlhaus/palace_0181:latest`  
+The script installs [Apptainer](https://apptainer.org/) via the Apptainer PPA (`sudo add-apt-repository ppa:apptainer/ppa`, on apt-based distros), then runs `apptainer pull` on a **prebuilt container image published by this repo's maintainer** at `oras://ghcr.io/volkermuehlhaus/palace_0200:latest` (Palace 0.20.0; `--palace-version 0181` pulls the previous image, Palace 0.18.1)  
 
-This container image is saved to `~/palace_0181.sif` (exact name depends on Palace version) and reused on every re-run. It is not an official AWS Palace release artifact, since Palace's own CI doesn't publish a pullable image. 
+This container image is saved to `~/palace_0200.sif` (exact name depends on Palace version) and reused on every re-run. It is not an official AWS Palace release artifact, since Palace's own CI doesn't publish a pullable image. 
 
 If you wish to build a container image yourself, see [`doc/building-palace-apptainer.md`](../../doc/building-palace-apptainer.md) 
 

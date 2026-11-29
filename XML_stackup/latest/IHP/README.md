@@ -51,6 +51,16 @@ Using parameters for final chip height and air height replaces several legacy fi
 | `SG13G2_nosub.xml`, `SG13CMOS5L_nosub.xml` | `SG13G2_FEM_200um.xml` / `SG13CMOS5L_200um.xml` with `total_thickness = 25`. Not identical, but a similar use case: the legacy files had no silicon at all (BEOL on a 2 µm spacer), while this keeps the 3.75 µm EPI layer on a thin substrate. Do not go below `total_thickness` = 19.88 (SG13G2) or 13.05 (SG13CMOS5L): the substrate thickness would become zero or negative, and the stackup reader does not check this. |
 | `pcb_ro4003.xml` | not an IHP stackup, keep using the legacy file |
 
+## SG13CMOS5L and its process specification
+
+`SG13CMOS5L_200um.xml` was checked against the published SG13CMOS5L Process Specification Rev. 0.2 (IHP-Open-PDK, `ihp-sg13cmos5l/libs.doc/doc`). The layer thicknesses and z positions, the metal and via conductivities (Metal1–Metal4, TopMetal1, Via1–Via3), the substrate and EPI, the passivation and the sheet resistances of RSIL, RPPD and RHIGH agree with it. A few values follow other conventions; `SG13G2_FEM_200um.xml` uses the same values for these layers:
+
+- The dielectric under Metal1 (the `Cont` layer) is 0.64 µm of εr 4.1. The specification gives 590 nm oxide plus 50 nm nitride and an equivalent of 620 nm at εr 4.1 (page 4). The capacitance from Metal1 to Activ and poly comes out a few % lower than the specification's equivalent.
+- The field oxide at the Activ level has εr 4.1; the specification's cross section shows 3.95 (page 5).
+- `Cont` gives 10.5 Ω per 0.16 µm contact. The specification's typical contact resistance is 17 Ω to silicided Activ and 15 Ω to poly, 8 to 22 Ω (page 17).
+- TopVia1's resistance is "tbd" in the specification (page 17). The stackup uses the SG13G2 value, 2.2 Ω per 0.42 µm via.
+- The specification gives no thermal conductivities; see "Thermal properties" below for their sources.
+
 ## Overriding stackup variables in the model code
 
 A model can change any `<Variable>` of the stackup file without editing the XML file. The Python model code passes a dictionary of overrides to the stackup reader:
@@ -104,7 +114,7 @@ Activ is silicon too, with the same table. IHP fitted the table to measured ther
 
 The resistor layers `RHIGH`, `RPPD` and `RSIL` are sheets without thickness and have no thermal properties.
 
-**Heat source targets.** `HEAT_TRANSISTOR` (GDS 320) and `HEAT_RESISTOR` (GDS 321) are target layers for heat sources only. A heat source takes the z range and the material of its target layer, not its shapes. Nothing is drawn on these two GDS layers, so they add no geometry to a model, and EM models are unchanged. Don't draw on GDS layers 320 and 321.
+**Heat source targets.** `HEAT_TRANSISTOR` (GDS 320) and `HEAT_RESISTOR` (GDS 321) are target layers for heat sources only. A heat source takes the z range and the material of its target layer, not its shapes. In EM models nothing is drawn on these two GDS layers, so they add no geometry and EM models are unchanged. In a thermal model, `HEAT_RESISTOR` can also carry the unheated polysilicon of a resistor, see below; don't draw anything else on GDS layers 320 and 321.
 
 | Target layer | z range | Material | Use for |
 |---|---|---|---|
@@ -113,9 +123,9 @@ The resistor layers `RHIGH`, `RPPD` and `RSIL` are sheets without thickness and 
 
 A transistor dissipates its heat in a thin layer at the top of the silicon, not in all 0.4 µm of Activ. With `Activ` as the target the heat source is ten times thicker, and the device comes out too cool: for an npn13G2 with 8 emitters and a 750 µm substrate, the thermal resistance at a heat source mesh of 0.125 µm is about 1300 K/W with `Activ` and about 1740 K/W with `HEAT_TRANSISTOR`. With a finer mesh, `HEAT_TRANSISTOR` gives 1832 K/W at 0.0625 µm and 1865 K/W at 0.031 µm, and converges to about 1890 K/W, 8 % above the 1750 K/W of the PDK's transistor model.
 
-A resistor is polysilicon on field oxide. `HEAT_RESISTOR` is that polysilicon body: 0.16 µm thick (gate polysilicon thickness in the SG13G2 process specification), 20 W/m·K (Datsuk, Kaynak, Krupkina, EuroSimE 2018), on the 0.4 µm of oxide that fills the Activ level where no Activ is drawn. With `Activ` as the target, the heat source is silicon that touches the substrate, and the resistor comes out far too cool. The heat source is the resistor body only; the heads under the contacts are not modelled.
+A resistor is polysilicon on field oxide. `HEAT_RESISTOR` is that polysilicon body: 0.16 µm thick (gate polysilicon thickness in the SG13G2 process specification), 20 W/m·K (Datsuk, Kaynak, Krupkina, EuroSimE 2018), on the 0.4 µm of oxide that fills the Activ level where no Activ is drawn. With `Activ` as the target, the heat source is silicon that touches the substrate, and the resistor comes out far too cool. The heat source is the resistor body only, as the PDK's HeatRes shape. The polysilicon heads under the contacts conduct heat from the body into the contacts and Metal1 but are not heated: draw them on `HEAT_RESISTOR` (GDS 321) as plain shapes, leaving out the contacts' footprints, since `Cont` starts at the Activ level and passes through the head. Without them the body reaches its contacts only through oxide. For an rhigh of 0.5 × 0.5 µm on a 750 µm substrate, the heads lower the thermal resistance by about 40 %, for 4 × 4 µm by about 8 %. The KLayout EM Export plug-in's thermal export draws them.
 
-Resistor results are not validated yet. For eight sizes of rhigh, rppd and rsil, from 0.5 µm × 0.96 µm to 5 µm × 20 µm, the thermal resistance is 1.5 to 2.5 times the value of the PDK's resistor model, and the ratio grows with the area. 83 to 98 % of the temperature rise is across the oxide below the resistor, so the result follows from the oxide's thickness (0.4 µm) and thermal conductivity (1 W/m·K). The PDK's area term corresponds to 2.4 W/m·K at that thickness. There is no measurement to decide between the two.
+Resistor results are not validated yet. With the heads, for rhigh, rppd and rsil of 0.5 × 0.5, 1 × 1, 1 × 4 and 4 × 4 µm on a 750 µm substrate, the thermal resistance is about 0.75, 1.1, 1.7 and 1.9 times the value of the PDK's resistor model. IHP's measurements likely include the heat that flows out through the wiring: 50 µm long, 8 µm wide Metal1 lines at both ends lower the rhigh values to 0.52, 0.72, 1.48 and 1.58 times the PDK value. For the larger resistors, most of the temperature rise is across the oxide below the body, so the result follows from the oxide's thickness (0.4 µm) and thermal conductivity (1 W/m·K). The PDK's area term corresponds to 2.4 W/m·K at that thickness. There is no measurement to decide between the two.
 
 Mesh size at the heat source: 0.0625 µm is about 6 % below the converged value for the smallest resistor (0.5 µm × 0.96 µm) and about 3 % below for 0.5 µm × 5 µm. For a resistor 2 µm or wider, 0.125 µm is within about 3 %.
 

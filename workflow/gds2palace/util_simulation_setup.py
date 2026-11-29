@@ -18,10 +18,13 @@
 
 # -*- coding: utf-8 -*-
 
-__version__ = "1.23.0"
+__version__ = "1.25.1"
 
 # solvers where settings['fill_factor_correction'] is applied (checked by setupEM)
 FILL_FACTOR_CORRECTION_SOLVERS = ("palace", "elmer", "elmer_thermal")
+
+# Elmer thermal models understand settings['heat_flux_output'] (checked by setupEM)
+THERMAL_HEAT_FLUX_OUTPUT = True
 
 # Palace linear solver settings this version understands (checked by setupEM)
 PALACE_LINEAR_SOLVER_SETTINGS = ("complex_coarse_solve", "solver_maxits", "solver_tol")
@@ -63,7 +66,7 @@ import types
 
 from . import util_elmer
 from . import util_calibration
-from .util_stackup_reader import PEC_MATERIAL_NAME
+from .util_stackup_reader import PEC_MATERIAL_NAME, thermal_conductivity_spec
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the
 # mesh size grows by this much per unit of distance, up to the maximum size. A fixed transition of 30 x the refined
@@ -83,7 +86,8 @@ PEC_VIA_EQUIVALENT_CONDUCTIVITY = 1e10
 # thermal conductivity 401 W/m/K, density 8960 kg/m^3 (CRC Handbook of Chemistry and Physics)
 PEC_THERMAL_EQUIVALENT = types.SimpleNamespace(
     name=f'{PEC_MATERIAL_NAME}_copper', eps=1.0, sigma=PEC_VIA_EQUIVALENT_CONDUCTIVITY,
-    thermalcond=401.0, density=8960.0, thermaltablename="", thermaltable=None)
+    thermalcond=401.0, density=8960.0, thermaltablename="", thermaltable=None,
+    thermal_xyz=(thermal_conductivity_spec(401.0),) * 3)
 
 
 def _is_pec_material (materialname):
@@ -313,19 +317,33 @@ class all_thermal_objects:
           heatsource instance to be added
       """
 
+      self._check_layer_unused(heatsource)
       self.objects.append(heatsource)
       self.layers.append(heatsource.source_layernum)
 
 
   def add_consttemp (self, constanttemp):
-      """Add heatsource
+      """Add constant temperature boundary
       Args:
-          heatsource instance to be added
+          constanttemp instance to be added
       """
 
+      self._check_layer_unused(constanttemp)
       self.objects.append(constanttemp)
       self.layers.append(constanttemp.source_layernum)
 
+
+
+  def _check_layer_unused (self, new_object):
+      """A heat source or boundary is found by its GDS source layer, also in the names of the model and the result
+      files, so a second one on the same layer would be left out of the model without a message."""
+      for existing in self.objects:
+          if existing.source_layernum == new_object.source_layernum:
+              raise _thermal_setup_error(
+                  f"GDS layer {new_object.source_layernum} is used by two thermal objects:\n"
+                  f"   {existing}\n   {new_object}\n"
+                  "Each heat source and each constant-temperature boundary needs its own GDS layer. "
+                  "Draw the second shape on another layer, also where both have the same outline.")
 
 
   def get_object_by_layernumber (self, layernum):   
@@ -772,6 +790,89 @@ def add_conductor_skin_cores (allpolygons, metals_list, depths_by_layer, notes_b
     return created
 
 
+# Priority (stackup reader 1.11.0): where volumes overlap, the one with the higher Priority keeps the overlap.
+# Overlaps closer than this (in drawing units) are touching faces, not overlaps.
+_OVERLAP_TOLERANCE = 1e-6
+
+
+def _boxes_overlap (a, b):
+    """a, b: (xmin, ymin, zmin, xmax, ymax, zmax). True if they share a volume, not only a face."""
+    return all(min(a[k + 3], b[k + 3]) - max(a[k], b[k]) > _OVERLAP_TOLERANCE for k in range(3))
+
+
+def resolve_dielectric_overlaps (dielectrics_list, tags_created_3D, boxes):
+    """Overlapping <Dielectric> boxes: the overlap is cut out of the one with the lower Priority. Two that overlap
+    with the same Priority stop with an error, as before Priority existed (then the air box couldn't be built).
+    boxes: name -> (xmin, ymin, zmin, xmax, ymax, zmax) of each dielectric's box. Updates tags_created_3D."""
+    priority = {d.name: d.priority for d in dielectrics_list.dielectrics}
+    names = [name for name in boxes if tags_created_3D.get(name)]
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            if priority[a] == priority[b] and _boxes_overlap(boxes[a], boxes[b]):
+                print(f'ERROR: Dielectrics "{a}" and "{b}" overlap and have the same Priority ({priority[a]}). '
+                      'Give the one that should fill the overlap a higher Priority in the stackup XML file.')
+                exit(51)
+    # highest first: a dielectric is cut by the shapes of all higher ones, which are final by then
+    for name in sorted(names, key=lambda n: -priority[n]):
+        higher = [n for n in names if priority[n] > priority[name] and _boxes_overlap(boxes[n], boxes[name])]
+        tools = [(3, tag) for n in higher for tag in tags_created_3D.get(n, [])]
+        if not tools:
+            continue
+        out, _ = gmsh.model.occ.cut([(3, tag) for tag in tags_created_3D[name]], tools, removeObject=True, removeTool=False)
+        pieces = [tag for dim, tag in out if dim == 3]
+        for tag in pieces:
+            gmsh.model.setEntityName(dim=3, tag=tag, name=name)
+        overlapping = ', '.join(f'"{n}" (Priority {priority[n]})' for n in higher)
+        if pieces:
+            tags_created_3D[name] = pieces
+            print(f'Dielectric "{name}" (Priority {priority[name]}) overlaps {overlapping}: the overlap belongs to the higher Priority')
+        else:
+            del tags_created_3D[name]
+            print(f'Dielectric "{name}" (Priority {priority[name]}) is completely inside {overlapping} and is left out')
+    gmsh.model.occ.synchronize()
+
+
+def resolve_dielectric_layer_priorities (dielectrics_list, metals_list, dielectric_tags_created_3D):
+    """Drawn dielectric layers (<Layer Type="dielectric">) give way to a <Dielectric> with a higher Priority: the
+    overlap is cut out of the drawn layer. With equal or lower Priority, the drawn layer wins as before (the
+    dielectrics are cut by all drawn volumes later)."""
+    drawn = {m.name: m.priority for m in metals_list.metals if m.is_dielectric}
+    if not drawn:
+        return
+    stack = {d.name: d.priority for d in dielectrics_list.dielectrics}
+    reported = set()
+    for _, tag in gmsh.model.getEntities(3):
+        name = gmsh.model.getEntityName(3, tag)
+        if name not in drawn:
+            continue
+        bbox = gmsh.model.occ.getBoundingBox(3, tag)
+        tools = [(3, t) for n, tags in dielectric_tags_created_3D.items() if stack.get(n, -math.inf) > drawn[name]
+                 for t in tags if _boxes_overlap(bbox, gmsh.model.occ.getBoundingBox(3, t))]
+        if not tools:
+            continue
+        out, _ = gmsh.model.occ.cut([(3, tag)], tools, removeObject=True, removeTool=False)
+        for dim, piece in out:
+            if dim == 3:
+                gmsh.model.setEntityName(dim=3, tag=piece, name=name)
+        if name not in reported:
+            reported.add(name)
+            print(f'Drawn dielectric layer "{name}" (Priority {drawn[name]}) gives way to dielectrics with a higher Priority where they overlap')
+    gmsh.model.occ.synchronize()
+
+
+def _overlap_class (name, layer_by_name, dielectric_names):
+    """Order of the volumes when the names of overlapping pieces are restored after fragment(): the last one wins.
+    <Dielectric>s and the air box first (they don't overlap anything by then), then drawn dielectric layers, then
+    vias and conductors (always over dielectrics), each by Priority, at equal Priority a conductor over a via,
+    then everything else (heat sources), as before. Equal keys keep their previous order (stable sort)."""
+    layer = layer_by_name.get(name)
+    if layer is None:
+        return (-1, 0, 0) if name in dielectric_names else (2, 0, 0)
+    if layer.is_dielectric:
+        return (0, layer.priority, 0)
+    return (1, layer.priority, 0 if layer.is_via else 1)
+
+
 def create_box_with_meshseed (xmin,ymin,zmin,xmax,ymax,zmax, meshseed):
     """Create a box with given value for mesh seed
     Returns:
@@ -879,6 +980,7 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
 
 
     # dielectrics from stackup
+    dielectric_boxes = {}
     for dielectric in dielectrics_list.dielectrics:
 
         # get CSX material object for this dielectric layer
@@ -916,7 +1018,10 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
         box_tag = create_box_with_meshseed (x1, y1, dielectric.zmin, x2, y2, dielectric.zmax, meshseed)
         gmsh.model.setEntityName(dim=3,tag=box_tag, name= dielectricname)
         tags_created_3D[dielectricname].append(box_tag)
+        dielectric_boxes[dielectricname] = (x1, y1, dielectric.zmin, x2, y2, dielectric.zmax)
 
+    # overlapping dielectrics: the higher Priority keeps the overlap
+    resolve_dielectric_overlaps(dielectrics_list, tags_created_3D, dielectric_boxes)
 
 
     # identify airbox
@@ -1192,6 +1297,79 @@ def _thermal_setup_error (message):
     return ValueError(f"\n{banner}\nTHERMAL MODEL ERROR: {message}\n{banner}")
 
 
+_DIRECTION_NAMES = ('lateral (x, y)', 'lateral (x, y)', 'vertical (z)')
+_DIRECTION_SUFFIXES = ('.xy', '.xy', '.z')
+
+
+def _thermal_is_directional (material):
+    """True if the material's thermal conductivity differs between directions."""
+    x, y, z = material.thermal_xyz
+    return not (x.same_as(y) and x.same_as(z))
+
+
+def _table_value (points, T):
+    """Value of a sorted (temperature, value) table at T, interpolated linearly, and outside the table
+    extrapolated from the first or last two points. That is what Elmer does with a Variable Temperature table
+    (checked with Elmer 26.2), so a merged table gives the same values as the original tables."""
+    if len(points) == 1:
+        return points[0][1]
+    for (T0, k0), (T1, k1) in zip(points, points[1:]):
+        if T <= T1:
+            break
+    return k0 + (k1 - k0) * (T - T0) / (T1 - T0)
+
+
+def _elmer_heat_conductivity (material, fill_factor=1.0):
+    """Elmer heat conductivity of a stackup material, scaled by a via fill factor: (value, size). size 1: a
+    constant or a Variable Temperature table, as before direction-dependent values existed. size 3: a diagonal
+    tensor (Elmer "Heat Conductivity(3)") with kx ky kz, constant, or one table with a column per direction
+    when any direction has a table."""
+    specs = material.thermal_xyz
+    directional = _thermal_is_directional(material)
+    for spec, direction, suffix in zip(specs, _DIRECTION_NAMES, _DIRECTION_SUFFIXES):
+        if spec.is_table() and spec.table is None:
+            raise _thermal_setup_error(
+                f'Material "{material.name}" uses ThermalConductivityTable "{spec.table_name}", which is not in '
+                'the <Tables> section of the stackup XML file.')
+        if not spec.is_table() and spec.value == 0:
+            if not directional:
+                raise _thermal_setup_error(
+                    f'Material "{material.name}" has no ThermalConductivity defined in the stackup '
+                    'XML file (defaults to 0 W/m/K). Thermal simulation results would be meaningless '
+                    '-- add a ThermalConductivity attribute for this material in the stackup XML file.')
+            raise _thermal_setup_error(
+                f'Material "{material.name}" has no {direction} thermal conductivity in the stackup XML file '
+                f'(defaults to 0 W/m/K) -- add ThermalConductivity{suffix} or ThermalConductivity for this material.')
+
+    if not directional:
+        spec = specs[2]
+        if not spec.is_table():
+            return spec.value * fill_factor, 1
+        table = "Variable Temperature\n    Real\n"
+        for T, k in spec.table.points:
+            table = table + f"      {T:.2f} {k * fill_factor:.2f}\n"
+        return table + "    End", 1
+
+    if not any(spec.is_table() for spec in specs):
+        return 'Real ' + ' '.join(str(spec.value * fill_factor) for spec in specs), 3
+    temperatures = sorted({T for spec in specs if spec.is_table() for T, _ in spec.table.points})
+    table = "Variable Temperature\n    Real\n"
+    for T in temperatures:
+        values = [_table_value(spec.table.points, T) if spec.is_table() else spec.value for spec in specs]
+        table = table + f"      {T:.2f} " + ' '.join(f"{k * fill_factor:.6g}" for k in values) + "\n"
+    return table + "    End", 3
+
+
+def _thermal_conductivity_info (material, fill_factor):
+    """Heat conductivity of a via material scaled by its fill factor, for the fill factor correction report."""
+    x, _, z = material.thermal_xyz
+    if x.is_table() or z.is_table():
+        return 'heat conductivity table scaled by fill factor'
+    if _thermal_is_directional(material):
+        return f'heat conductivity = xy {x.value*fill_factor:.4g}, z {z.value*fill_factor:.4g} W/mK'
+    return f'heat conductivity = {z.value*fill_factor:.4g} W/mK'
+
+
 def _report_pec_layer_in_thermal_model (metal, reported_layers):
     """Thermal model: print once per layer (tracked in reported_layers) how a layer using the
     reserved PEC material (EM-only, no thermal properties) is modelled:
@@ -1210,6 +1388,39 @@ def _report_pec_layer_in_thermal_model (metal, reported_layers):
     else:
         print(f'Layer "{metal.name}" uses the reserved "PEC" material - modelled with the thermal '
               f'properties of copper ({PEC_THERMAL_EQUIVALENT.thermalcond:g} W/mK) in thermal model.')
+
+
+def _source_target_layer (source, metals_list):
+    """The stackup layer a heat source takes its z range and material from: it must exist and have a thickness."""
+    target_metal = metals_list.getbylayername(source.target_layername)
+    if target_metal is None:
+        raise _thermal_setup_error(
+            f"Thermal source on GDS layer {source.source_layernum}: "
+            f"target layer '{source.target_layername}' not found in stackup XML file. "
+            "Check that the stackup XML matches this layout and defines this layer name."
+        )
+    if target_metal.zmax <= target_metal.zmin:
+        xml_filename = getattr(metals_list, 'xml_filename', None)
+        in_file = f' in stackup file "{xml_filename}"' if xml_filename else ''
+        raise _thermal_setup_error(
+            f"Thermal source on GDS layer {source.source_layernum}: "
+            f"target layer '{source.target_layername}' has zero thickness{in_file} "
+            f"(sheet layer, Zmin = Zmax = {target_metal.zmin:g}). A heat source is a volume and takes "
+            "the thickness of its target layer -- choose a conductor or via target layer."
+        )
+    return target_metal
+
+
+def _boundary_target_layer (boundary, metals_list):
+    """The stackup layer a constant-temperature boundary takes its z position from (first match in the list)."""
+    target_metal = metals_list.getbylayername(boundary.target_layername)
+    if target_metal is None:
+        raise _thermal_setup_error(
+            f"Constant-temperature boundary on GDS layer {boundary.source_layernum}: "
+            f"target layer '{boundary.target_layername}' not found in stackup XML file. "
+            "Check that the stackup XML matches this layout and defines this layer name."
+        )
+    return target_metal
 
 
 def add_thermal_sources (allpolygons, metals_list, thermal_objects):
@@ -1244,25 +1455,10 @@ def add_thermal_sources (allpolygons, metals_list, thermal_objects):
                         xmax = poly.xmax
                         ymin = poly.ymin
                         ymax = poly.ymax
-                        
-                        target_metal = metals_list.getbylayername(object.target_layername)
-                        if target_metal is None:
-                            raise _thermal_setup_error(
-                                f"Thermal source on GDS layer {object.source_layernum}: "
-                                f"target layer '{object.target_layername}' not found in stackup XML file. "
-                                "Check that the stackup XML matches this layout and defines this layer name."
-                            )
+
+                        target_metal = _source_target_layer(object, metals_list)
                         zmin = target_metal.zmin
                         zmax = target_metal.zmax
-                        if zmax <= zmin:
-                            xml_filename = getattr(metals_list, 'xml_filename', None)
-                            in_file = f' in stackup file "{xml_filename}"' if xml_filename else ''
-                            raise _thermal_setup_error(
-                                f"Thermal source on GDS layer {object.source_layernum}: "
-                                f"target layer '{object.target_layername}' has zero thickness{in_file} "
-                                f"(sheet layer, Zmin = Zmax = {zmin:g}). A heat source is a volume and takes "
-                                "the thickness of its target layer -- choose a conductor or via target layer."
-                            )
 
                         box_tag = gmsh.model.occ.addBox(xmin,ymin,zmin,xmax-xmin,ymax-ymin,zmax-zmin)
                         gmsh.model.setEntityName(dim=3,tag=box_tag, name=f'source_{object.source_layernum}')
@@ -1315,14 +1511,7 @@ def add_thermal_boundaries (allpolygons, metals_list, thermal_objects):
 
                         surface_tags = []
 
-                        #get target layer, first match in list
-                        target_metal = metals_list.getbylayername (object.target_layername)
-                        if target_metal is None:
-                            raise _thermal_setup_error(
-                                f"Constant-temperature boundary on GDS layer {object.source_layernum}: "
-                                f"target layer '{object.target_layername}' not found in stackup XML file. "
-                                "Check that the stackup XML matches this layout and defines this layer name."
-                            )
+                        target_metal = _boundary_target_layer(object, metals_list)
                         for surfacetag_bot in create_surfaces_from_polygon (poly, target_metal.zmin, 0):
                             gmsh.model.setEntityName(dim=2,tag=surfacetag_bot, name=f'constanttemp_{object.source_layernum}')
                             surface_tags.append(surfacetag_bot)
@@ -1332,7 +1521,9 @@ def add_thermal_boundaries (allpolygons, metals_list, thermal_objects):
                                 gmsh.model.setEntityName(dim=2,tag=surfacetag_top, name=f'constanttemp_{object.source_layernum}')
                                 surface_tags.append(surfacetag_top)
 
-                        tags_created_2D['source_'+str(object.source_layernum)]=surface_tags
+                        # collect the faces of every polygon on this layer: assigning the list here kept only the
+                        # last polygon's faces, and the other polygons silently got no boundary
+                        tags_created_2D.setdefault('source_'+str(object.source_layernum), []).extend(surface_tags)
 
 
     gmsh.model.occ.synchronize()
@@ -1340,6 +1531,190 @@ def add_thermal_boundaries (allpolygons, metals_list, thermal_objects):
     return tags_created_2D
 
 
+
+
+def _material_from_layer_or_dielectric_name (layername, metals_list, materials_list, dielectrics_list):
+    """Stackup material of a drawn layer, or else of a <Dielectric> with that name; None if neither."""
+    material = None
+    layer = metals_list.getbylayername(layername)
+    if layer is not None:
+        material = materials_list.get_by_name(layer.material)
+    if material is None:
+        dielectric = dielectrics_list.get_by_name(layername)
+        if dielectric is not None:
+            material = materials_list.get_by_name(dielectric.material)
+    return material
+
+
+def _elmer_thermal_config (physical_groups_3D, physical_groups_2D, metals_list, materials_list, dielectrics_list,
+                           thermal_objects):
+    """Elmer thermal model: materials, bodies, heat sources (body forces) and constant-temperature boundaries from the
+    physical groups of the mesh, for util_elmer.write_elmer_thermal_file(). Bodies are identified by physical group
+    name (Use Mesh Names).
+
+    Returns:
+        Elmer_materials, Elmer_bodies, Elmer_body_forces, Elmer_thermal_boundaryconditions
+    """
+    Elmer_materials, Elmer_bodies, Elmer_body_forces, Elmer_thermal_boundaryconditions = [], [], [], []
+    pec_layers_reported = set()
+
+    for item in physical_groups_3D:
+        layername = item["layername"]
+        groupname = item["groupname"]
+        metal = metals_list.getbylayername(layername)
+        # fill factor of merged via arrays, 1.0 unless fill_factor_correction split this via layer
+        via_fill_factor = item.get("fill_factor", 1.0) if (metal is not None and metal.is_via) else 1.0
+
+        if metal is not None and _is_pec_material(metal.material):
+            # PEC volume, or heat source with a PEC target layer
+            _report_pec_layer_in_thermal_model(metal, pec_layers_reported)
+            material = PEC_THERMAL_EQUIVALENT
+        else:
+            material = _material_from_layer_or_dielectric_name(layername, metals_list, materials_list, dielectrics_list)
+        if material is None:
+            continue
+
+        # scaled via material gets its own name, e.g. TopVia2_x0.49
+        Elmer_material = {'name': material.name if via_fill_factor == 1.0 else f'{material.name}_x{via_fill_factor:.2f}',
+                          'permittivity': material.eps,
+                          'conductivity': material.sigma * via_fill_factor,
+                          'density': material.density}
+        # constant or table, the same in all directions or per direction (size 3)
+        thermalcond, size = _elmer_heat_conductivity(material, via_fill_factor)
+        Elmer_material['thermalcond'] = thermalcond
+        if size == 3:
+            Elmer_material['thermalcond_size'] = 3
+        if Elmer_material not in Elmer_materials:
+            Elmer_materials.append(Elmer_material)
+
+        # the layer name, or <layer>_x<fill factor> for a via layer split by fill_factor_correction
+        Elmerbody = {'name': groupname, 'material': Elmer_materials.index(Elmer_material) + 1}
+        if "source_" in groupname:
+            # heat source: Volumetric Heat Source = -distribute <power> on this body
+            source = thermal_objects.get_object_by_layernumber(int(groupname.replace("source_", "")))
+            if source is not None:
+                Elmer_body_forces.append(source.power)
+                Elmerbody['bodyforce_number'] = len(Elmer_body_forces)
+        Elmer_bodies.append(Elmerbody)
+
+    for item in physical_groups_2D:
+        layername = item["layername"]
+        groupname = item["groupname"]
+        metal = metals_list.getbylayername(layername)
+        if metal is not None and _is_pec_material(metal.material) and not groupname.startswith('constanttemp_'):
+            # PEC sheet ignored; surfaces of a PEC volume need no thermal boundary
+            _report_pec_layer_in_thermal_model(metal, pec_layers_reported)
+            continue
+        if "constanttemp_" in groupname:
+            thermal_boundary = thermal_objects.get_object_by_layernumber(int(groupname.replace("constanttemp_", "")))
+            if thermal_boundary is not None:
+                Elmer_thermal_boundaryconditions.append({'name': groupname, 'temp': thermal_boundary.temp})
+
+    return Elmer_materials, Elmer_bodies, Elmer_body_forces, Elmer_thermal_boundaryconditions
+
+
+def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, materials_list, dielectrics_list):
+    """Elmer EM model: materials, bodies, conductor boundaries and PEC boundaries from the physical groups of the mesh.
+
+    Returns:
+        Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC
+    """
+    Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC = [], [], [], []
+
+    for item in physical_groups_3D:
+        # items can be from via layer, filled/solid metal volume, or dielectric stackup
+        layername = item["layername"]
+        groupname = item["groupname"]
+        metal = metals_list.getbylayername(layername)
+        via_fill_factor = item.get("fill_factor", 1.0) if (metal is not None and metal.is_via) else 1.0
+
+        if metal is not None and _is_pec_material(metal.material):
+            # PEC via or filled/solid metal: Elmer has no ideal-conductor volume either,
+            # approximate with the same fixed very high conductivity domain as Palace output
+            print(f'Layer "{metal.name}" uses the reserved "PEC" material - approximated as a '
+                  f'{PEC_VIA_EQUIVALENT_CONDUCTIVITY:.0e} S/m conductivity domain, since Elmer '
+                  f'has no ideal-conductor volume.')
+            Elmer_material = {'name': PEC_MATERIAL_NAME, 'permittivity': 1.0,
+                              'conductivity': PEC_VIA_EQUIVALENT_CONDUCTIVITY}
+            if Elmer_material not in Elmer_materials:
+                Elmer_materials.append(Elmer_material)
+            # body name must match the gmsh physical group name (Use Mesh Names)
+            Elmer_bodies.append({'name': groupname, 'material': Elmer_materials.index(Elmer_material) + 1})
+            continue
+
+        if layername == 'airbox':
+            Elmer_material = {'name': 'airbox', 'permittivity': 1.0, 'conductivity': 0.0}
+        else:
+            material = _material_from_layer_or_dielectric_name(layername, metals_list, materials_list, dielectrics_list)
+            if material is None:
+                continue
+            # scaled via material gets its own name, e.g. TopVia2_x0.49
+            Elmer_material = {'name': material.name if via_fill_factor == 1.0 else f'{material.name}_x{via_fill_factor:.2f}',
+                              'permittivity': material.eps,
+                              'conductivity': material.sigma * via_fill_factor}
+        if Elmer_material not in Elmer_materials:
+            Elmer_materials.append(Elmer_material)
+        # volumes are identified by physical group name (Use Mesh Names): the layer
+        # name, or <layer>_x<fill factor> for a via layer split by fill_factor_correction
+        Elmer_bodies.append({'name': groupname, 'material': Elmer_materials.index(Elmer_material) + 1})
+
+    for item in physical_groups_2D:
+        # items can be from surface of metal conductor
+        layername, groupname, grouptag = item.values()
+        metal = metals_list.getbylayername(layername)
+
+        if metal is not None and _is_pec_material(metal.material):
+            if metal.is_metal or metal.is_sheet:
+                # ideal conductor: literal PEC boundary, same "E re/im {e} = Real 0"
+                # construct already used for the outer airbox faces
+                Elmer_boundaries_PEC.append(gmsh.model.getPhysicalName(2, grouptag))
+            # metal.is_via: no boundary needed, same as a regular via lateral surface below
+            continue
+
+        material = _material_from_layer_or_dielectric_name(layername, metals_list, materials_list, dielectrics_list)
+        if material is None:
+            # this should not happen!
+            print(f'No material found for this conductor: {layername} {groupname}')
+            continue
+        if metal is None:
+            continue
+        if metal.is_metal:
+            # regular metal
+            Elmer_boundaries.append({'name': gmsh.model.getPhysicalName(2, grouptag),
+                                     'conductivity': material.sigma,
+                                     'thickness': metal.thickness})
+        elif metal.is_sheet:
+            # sheet metal for resistors etc
+            print('Sheet resistors not supported yet for Elmer model output!')
+            exit(1)
+        elif metal.is_via:
+            # via lateral surface, registered only for mesh refinement/visualization -
+            # the via itself is already a domain conductor via physical_groups_3D, so no
+            # boundary condition is needed for its surface
+            pass
+        else:
+            # we should never get here
+            print(f'Invalid surface found, layer {metal}, physical group {grouptag}')
+
+    return Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC
+
+
+def _write_elmer_thermal_model (sim_path, unit, physical_groups_3D, physical_groups_2D, metals_list, materials_list,
+                                dielectrics_list, thermal_objects, iterative, heat_flux_output):
+    """case.sif and ELMERSOLVER_STARTINFO of an Elmer thermal model, from the physical groups of its mesh"""
+    Elmer_materials, Elmer_bodies, Elmer_body_forces, Elmer_thermal_boundaryconditions = _elmer_thermal_config(
+        physical_groups_3D, physical_groups_2D, metals_list, materials_list, dielectrics_list, thermal_objects)
+    util_elmer.write_elmer_thermal_file(unit,
+                                        os.path.join(sim_path, 'case.sif'),
+                                        Elmer_materials,
+                                        Elmer_bodies,
+                                        [],
+                                        Elmer_body_forces,
+                                        Elmer_thermal_boundaryconditions,
+                                        iterative=iterative,
+                                        heat_flux_output=heat_flux_output)
+    with open(os.path.join(sim_path, 'ELMERSOLVER_STARTINFO'), "w") as f:
+        f.write('case.sif\n')
 
 
 ######### end of function createSimulation ()  ##########
@@ -1635,10 +2010,16 @@ def create_model (excite_ports, settings):
     # thermal solve defaults to iterative (BiCGStabl); set settings['iterative']=False for
     # a direct solver instead (UMFPACK - MUMPS is not available on Windows Elmer builds)
     elmer_thermal_iterative = get_optional_setting (settings, "iterative", True)
+    # Elmer thermal: also write heat flux and temperature gradient (per body) to the result file
+    heat_flux_output = get_optional_setting (settings, "heat_flux_output", False)
     if elmer_thermal:
         elmer = True
         filled_metals = True # solid metal volumes for thermal
         thermal_objects = settings['thermal_objects']
+    elif elmer and order == 3:
+        # util_elmer has solver recipes for order 1 and 2 only: use the closest one
+        print("WARNING: Elmer EM models support FEM order 1 and 2 only. Order 3 was requested, order 2 is used.")
+        order = 2
 
     # filled_metals means "model conductors as solid volumes" either way, but EM and
     # thermal need different registration: thermal keeps both volume AND surface (for
@@ -1868,6 +2249,8 @@ def create_model (excite_ports, settings):
     # add dielectric boxes (oxide, substrate, air etc) to gmsh model
     print('Adding dielectrics ...')
     dielectric_tags_created_3D, airbox_bounds = add_dielectrics (materials_list, dielectrics_list, metals_list, allpolygons, margin, air_around, refined_cellsize=refined_cellsize, add_airbox=not elmer_thermal)
+    # a drawn dielectric layer below a <Dielectric> in Priority gives way to it
+    resolve_dielectric_layer_priorities(dielectrics_list, metals_list, dielectric_tags_created_3D)
     
     # separate metal and dielectric volumes
     dielectric_volume_dimtags = []
@@ -1956,6 +2339,12 @@ def create_model (excite_ports, settings):
         name_restore_order = other_indices + filled_indices
     else:
         name_restore_order = range(len(geom_dimtags))
+    # Priority: within drawn dielectric layers and within vias and conductors, the higher Priority is written last
+    # and keeps the overlap; vias and conductors always after the dielectrics
+    layer_by_name = {metal.name: metal for metal in metals_list.metals}
+    dielectric_names = {dielectric.name for dielectric in dielectrics_list.dielectrics} | {'airbox'}
+    name_restore_order = sorted(name_restore_order, key=lambda n: _overlap_class(
+        original_volume_names_dict[geom_dimtags[n][1]], layer_by_name, dielectric_names))
 
     # fill factor follows the name through fragment(), in the same loop and order, so a
     # shared piece always gets the fill factor of whichever original also gave it its name
@@ -2220,10 +2609,7 @@ def create_model (excite_ports, settings):
                     elif _is_pec_material(via_metal.material):
                         sigma_info = 'PEC material, conductivity not scaled'
                     elif via_material is not None and elmer_thermal:
-                        if via_material.thermaltablename == "":
-                            sigma_info = f'heat conductivity = {via_material.thermalcond*bucket["mean_fill_factor"]:.4g} W/mK'
-                        else:
-                            sigma_info = 'heat conductivity table scaled by fill factor'
+                        sigma_info = _thermal_conductivity_info(via_material, bucket["mean_fill_factor"])
                     elif via_material is not None:
                         sigma_info = f'sigma = {via_material.sigma*bucket["mean_fill_factor"]:.4g} S/m'
                     else:
@@ -2260,10 +2646,12 @@ def create_model (excite_ports, settings):
     # needs "External": true (Zs -> 1/(sigma h)). A lost side wall or end face leaves both main faces: no change there.
     one_face_conductor_groups = set()
 
-    # Elmer thermal: heat sources last. A heat source takes the material of its target layer and may lie inside
-    # a conductor of that layer (e.g. an npn emitter in Activ), so a face it shares with that conductor is an
-    # interior face, not two conductors touching. Thermal surface groups are only for viewing (boundary
-    # conditions come from the constanttemp groups), so that face simply stays in the conductor's group.
+    # Elmer thermal: a face that two metal or via bodies share is an interior face, which heat simply crosses; the
+    # "conductors must not touch" rule is about EM models. Examples: a heat source inside a conductor of its target
+    # layer (an npn emitter in Activ), a contact passing through poly drawn on HEAT_RESISTOR (the stackup's Cont
+    # starts at Activ level), a via touching a metal at its side wall. Thermal surface groups are only for viewing
+    # (boundary conditions come from the constanttemp groups), so such a face stays in the first group. Heat
+    # sources go last, so a face they share stays with the conductor around them.
     def is_heat_source(key):
         return elmer_thermal and key.startswith("source_")
 
@@ -2304,8 +2692,8 @@ def create_model (excite_ports, settings):
                     if tag not in already_assigned_tags:
                         already_assigned_tags.append(tag)
                         new_tags.append(tag)
-                    elif is_heat_source(key):
-                        # shared with the conductor around the heat source, see above
+                    elif elmer_thermal:
+                        # an interior face of a thermal model, see above
                         continue
                     else:
                         print("ERROR in XML stackup definition:")
@@ -2451,15 +2839,7 @@ def create_model (excite_ports, settings):
    
 
     def get_material_from_layer_or_dielectric_name (layername):
-        material = None
-        layer = metals_list.getbylayername(layername)
-        if layer is not None:
-            material = materials_list.get_by_name(layer.material)
-        if material is None:
-                dielectric = dielectrics_list.get_by_name(layername)
-                if dielectric is not None:
-                    material = materials_list.get_by_name(dielectric.material)
-        return material                    
+        return _material_from_layer_or_dielectric_name(layername, metals_list, materials_list, dielectrics_list)
 
 
     # ----------------  PALACE CONFIG  -----------------
@@ -2469,7 +2849,7 @@ def create_model (excite_ports, settings):
  
     problem =  {
             "Type": "Driven",
-            "Verbose": 3,
+            "Verbose": 2,
             "Output": data_dir
         }
     config_data['Problem'] = problem
@@ -2585,9 +2965,6 @@ def create_model (excite_ports, settings):
     # keys: "layername", "groupname", "grouptag", "fill_factor"
 
     Palace_materials = []
-
-    # thermal model: PEC layers already reported (see _report_pec_layer_in_thermal_model)
-    thermal_pec_layers_reported = set()
 
     for item in physical_groups_3D:
         # items can be from via layer, filled/solid metal volume, or dielectric stackup
@@ -2931,196 +3308,10 @@ def create_model (excite_ports, settings):
     # Optional output for Elmer FEM solver
     if elmer:
 
-        # bodies
-
-        Elmer_materials  = []
-        Elmer_bodies     = []
-        Elmer_boundaries = []
-        Elmer_boundaries_PEC = []
-
-        if elmer_thermal:
-            # thermal sources
-            Elmer_body_forces = []
-            Elmer_thermal_boundaryconditions = []
-
-
-        for item in physical_groups_3D:
-            # items can be from via layer, filled/solid metal volume, or dielectric stackup
-
-            layername = item["layername"]
-            groupname = item["groupname"]
-            grouptag = item["grouptag"]
-            metal = metals_list.getbylayername(layername)
-            # fill factor of merged via arrays, 1.0 unless fill_factor_correction split this via layer
-            via_fill_factor = item.get("fill_factor", 1.0) if (metal is not None and metal.is_via) else 1.0
-
-            pec_layer = metal is not None and _is_pec_material(metal.material)
-
-            if pec_layer and not elmer_thermal:
-                # PEC via or filled/solid metal: Elmer has no ideal-conductor volume either,
-                # approximate with the same fixed very high conductivity domain as Palace output
-                print(f'Layer "{metal.name}" uses the reserved "PEC" material - approximated as a '
-                      f'{PEC_VIA_EQUIVALENT_CONDUCTIVITY:.0e} S/m conductivity domain, since Elmer '
-                      f'has no ideal-conductor volume.')
-                Elmer_material = {'name': PEC_MATERIAL_NAME, 'permittivity': 1.0,
-                                   'conductivity': PEC_VIA_EQUIVALENT_CONDUCTIVITY}
-                if Elmer_material not in Elmer_materials:
-                    Elmer_materials.append(Elmer_material)
-                material_index = Elmer_materials.index(Elmer_material)
-                # body name must match the gmsh physical group name (Use Mesh Names)
-                Elmer_bodies.append({'name': groupname, 'material': material_index+1})
-                continue
-
-            if pec_layer:
-                # thermal model: PEC volume, or heat source with a PEC target layer
-                _report_pec_layer_in_thermal_model(metal, thermal_pec_layers_reported)
-                material = PEC_THERMAL_EQUIVALENT
-            else:
-                material = get_material_from_layer_or_dielectric_name(layername)
-
-            if (material is not None) or (layername == 'airbox'):
-                Elmer_material = {}
-
-                if layername == 'airbox':
-                    Elmer_material['name']='airbox'
-                    Elmer_material['permittivity']=1.0
-                    Elmer_material['conductivity']=0.0
-
-                    if elmer_thermal:
-                        Elmer_material['thermalcond']=0.026
-                        Elmer_material['density']=1.2
-                else:
-                    # scaled via material gets its own name, e.g. TopVia2_x0.49
-                    Elmer_material['name']=material.name if via_fill_factor == 1.0 else f'{material.name}_x{via_fill_factor:.2f}'
-                    Elmer_material['permittivity']=material.eps
-                    Elmer_material['conductivity']=material.sigma * via_fill_factor
-
-                    if elmer_thermal:
-                        Elmer_material['density']=material.density
-                        if material.thermaltablename == "":
-                            # single value
-                            if material.thermalcond == 0:
-                                raise _thermal_setup_error(
-                                    f'Material "{material.name}" has no ThermalConductivity defined in the stackup '
-                                    'XML file (defaults to 0 W/m/K). Thermal simulation results would be meaningless '
-                                    '-- add a ThermalConductivity attribute for this material in the stackup XML file.'
-                                )
-                            Elmer_material['thermalcond']=material.thermalcond * via_fill_factor
-                        else:
-                            # table
-                            table = "Variable Temperature\n    Real\n"
-                            for T, k in material.thermaltable.points:
-                              table = table + f"      {T:.2f} {k * via_fill_factor:.2f}\n"
-                            table = table + "    End"
-                            Elmer_material['thermalcond']=table
-
-                
-                if Elmer_material != {}:
-                    if Elmer_material not in Elmer_materials:
-                        Elmer_materials.append(Elmer_material)
-
-                    material_index = Elmer_materials.index(Elmer_material)
-                
-                    # volumes are identified by physical group name (Use Mesh Names): the layer
-                    # name, or <layer>_x<fill factor> for a via layer split by fill_factor_correction
-                    Elmerbody = {}
-                    Elmerbody['name']=groupname
-                    Elmerbody['material']=material_index+1
-                
-                    if elmer_thermal:
-                        # special case are thermal sources, which are identified by groupname prefix "source_"
-                        if "source_" in groupname:
-                            # get source properties from source_layer
-                            source_layer = int(groupname.replace("source_",""))
-                            source = thermal_objects.get_object_by_layernumber(source_layer)
-                            if source is not None:
-                                # Elmer heat source with power for given volume
-                                # Volumetric Heat Source = -distribute 1.0 
-                                force = source.power 
-
-                                index = len(Elmer_body_forces)+1
-                                Elmer_body_forces.append(force)
-
-                                # store body force index in body
-                                Elmerbody['bodyforce_number']=index
-
-                                # use name of thermal source, not material name
-                                Elmerbody['name']=groupname
-
-                    Elmer_bodies.append(Elmerbody)
-  
-
-
-        # surfaces
-        for item in physical_groups_2D:
-            # items can be from surface of metal conductor
-            layername, groupname, grouptag = item.values()
-
-            metal = metals_list.getbylayername(layername)
-
-            if metal is not None and _is_pec_material(metal.material):
-                if elmer_thermal:
-                    if not groupname.startswith('constanttemp_'):
-                        # PEC sheet ignored; surfaces of a PEC volume need no thermal boundary
-                        _report_pec_layer_in_thermal_model(metal, thermal_pec_layers_reported)
-                        continue
-                    # constant temperature boundary at the PEC layer's z position: handled below
-                else:
-                    if metal.is_metal or metal.is_sheet:
-                        # ideal conductor: literal PEC boundary, same "E re/im {e} = Real 0"
-                        # construct already used for the outer airbox faces
-                        Elmer_boundaries_PEC.append(gmsh.model.getPhysicalName(2, grouptag))
-                    # metal.is_via: no boundary needed, same as a regular via lateral surface below
-                    continue
-
-            material = get_material_from_layer_or_dielectric_name(layername)
-
-            if not elmer_thermal:
-                #regular RF EM
-                if material is not None:
-
-                    if metal is not None:
-
-                        if metal.is_metal:
-                            # regular metal
-                            Elmer_boundary = {}
-                            Elmer_boundary['name'] = gmsh.model.getPhysicalName(2,grouptag)
-                            Elmer_boundary['conductivity'] = material.sigma
-                            Elmer_boundary['thickness'] = metal.thickness
-                            Elmer_boundaries.append(Elmer_boundary)
-
-                        elif metal.is_sheet:
-                            # sheet metal for resistors etc
-                            print('Sheet resistors not supported yet for Elmer model output!')
-                            exit(1)
-                        elif metal.is_via:
-                            # via lateral surface, registered only for mesh refinement/visualization -
-                            # the via itself is already a domain conductor via physical_groups_3D, so no
-                            # boundary condition is needed for its surface
-                            pass
-                        else:
-                            # we should never get here
-                            print(f'Invalid surface found, layer {metal}, physical group {grouptag}')
-                else:    
-                    # this should not happen!
-                    print(f'No material found for this conductor: {layername} {group_name}')
-            else:
-                # Elmer thermal model
-                if "constanttemp_" in groupname:
-                        # get source properties from source_layer
-                        source_layer = int(groupname.replace("constanttemp_",""))
-                        thermal_boundary = thermal_objects.get_object_by_layernumber(source_layer)
-                        if thermal_boundary is not None:       
-
-                            Elmer_boundary = {}
-                            Elmer_boundary['name'] = gmsh.model.getPhysicalName(2,grouptag)
-                            Elmer_boundary['temp'] = thermal_boundary.temp
-                            Elmer_thermal_boundaryconditions.append(Elmer_boundary)
-
-
-
         if not elmer_thermal:
             # RF EM simulation
+            Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC = _elmer_em_config(
+                physical_groups_3D, physical_groups_2D, metals_list, materials_list, dielectrics_list)
 
             # PORTS
             Elmer_ports = []
@@ -3185,25 +3376,14 @@ def create_model (excite_ports, settings):
             # write_case_and_solver_files (targetdir, order, iterative) 
             util_elmer.write_case_and_solver_files (sim_path, order, iterative, ELMER_MPI_THREADS=ELMER_MPI_THREADS)
 
+            with open(os.path.join(sim_path, 'ELMERSOLVER_STARTINFO'), "w") as f:
+                f.write('case.sif\n')
+
         else:
-
-            # write case.sif file for Elmer thermal
-            elmer_thermal_file = os.path.join(sim_path, 'case.sif')
-            util_elmer.write_elmer_thermal_file (unit,
-                                                    elmer_thermal_file,
-                                                    Elmer_materials,
-                                                    Elmer_bodies,
-                                                    Elmer_boundaries,
-                                                    Elmer_body_forces,
-                                                    Elmer_thermal_boundaryconditions,
-                                                    iterative=elmer_thermal_iterative)
-
-
-
-        elmer_start_file = os.path.join(sim_path, 'ELMERSOLVER_STARTINFO')
-        with open(elmer_start_file, "w") as f:  
-            f.write('case.sif\n')
-        f.close()  
+            # Elmer thermal
+            _write_elmer_thermal_model(sim_path, unit, physical_groups_3D, physical_groups_2D, metals_list,
+                                       materials_list, dielectrics_list, thermal_objects, elmer_thermal_iterative,
+                                       heat_flux_output)
 
     
     if save_gmsh_geometry:
@@ -3531,7 +3711,12 @@ def create_model (excite_ports, settings):
         try:
             gmsh.model.mesh.generate(3)
             if volumes_without_mesh():
-                print('3D meshing with Delaunay failed, retrying with HXT algorithm')
+                # HXT's optimization ("Improving ... tet." lines) removes the zero-volume elements between thin
+                # layers of large area. It can run for minutes with an almost constant element count, which
+                # looks like a hang; limiting it left zero-volume elements in a test (heat spreader with
+                # stacked 720 um metal plates: 255 s with gmsh's default, 2 bad elements with a threshold of 0.02).
+                print('3D meshing with Delaunay failed, retrying with HXT algorithm.\n'
+                      'With thin layers of large area in the model, its optimization step can take several minutes.')
                 gmsh.model.mesh.clear()
                 gmsh.option.setNumber("Mesh.Algorithm3D", 10)
                 gmsh.model.mesh.generate(3)
@@ -3546,18 +3731,28 @@ def create_model (excite_ports, settings):
 
         # A coarse mesh around small conductors (e.g. 0.7 um metal fingers with a cell size of several um) can leave
         # flat tetrahedra of zero volume in the dielectric between them, which gmsh's optimization keeps. Elmer stops
-        # with "Degenerate 3D element" and a NaN solution; say where, before the mesh is written.
+        # with "Degenerate 3D element" and a NaN solution, Palace with a failed factorization of the direct solver
+        # (0.20) or "requires a finite, nonzero real operator diagonal" (0.19): neither message points to the mesh.
+        # So stop here and say where, before the mesh is written.
         degenerate = degenerate_elements()
         if degenerate:
-            print(f'{"ERROR" if elmer else "WARNING"}: {len(degenerate)} mesh element(s) with zero volume, at '
-                  f'(x, y, z) in drawing units:')
+            print(f'ERROR: {len(degenerate)} mesh element(s) with zero volume, at (x, y, z) in drawing units:')
             for name, center in degenerate[:10]:
                 print(f'   {name or "unnamed volume"}: ({center[0]:.3f}, {center[1]:.3f}, {center[2]:.3f})')
             refined_label = "Mesh size at heat sources" if elmer_thermal else "Mesh refinement at metal edges"
             print(f'   Use a finer mesh there: a smaller refined_cellsize ("{refined_label}") or '
                   'meshsize_max ("Mesh cell maximum size").')
-            if elmer:
-                exit(1)
+            if refined_cellsize_override_dict:
+                coarser = ', '.join(f'{name} {value:g}' for name, value in refined_cellsize_override_dict.items()
+                                    if value > refined_cellsize)
+                if coarser:
+                    print(f'   This model has a larger mesh size for some layers (refined_cellsize_override: {coarser}). '
+                          'If the location is at one of them, lower that value first.')
+            # a mesh file from an earlier build of this model must not be solved in place of this one
+            if os.path.exists(msh_name):
+                os.remove(msh_name)
+            print('   The solver cannot use a mesh with such elements: no mesh file is written.')
+            exit(1)
 
         # Save mesh
         gmsh.option.setNumber("Mesh.Binary", 0)

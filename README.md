@@ -12,6 +12,19 @@ In addition to AWS Palace, gds2palace can also generate models for [Elmer FEM](h
 The gds2palace workflow in this repository is pre-configured for GDSII layout files in the [IHP SG13G2 Open PDK.](https://github.com/IHP-GmbH/IHP-Open-PDK)
 Special thanks to IHP and the public funded German project FMD-QNC (16ME0831) https://www.elektronikforschung.de/projekte/fmd-qnc for financial support, which has contributed to this work.
 
+# Quick install
+
+One script installs everything you need: a Python environment with gds2palace and its user interface [setupEM](https://github.com/VolkerMuehlhaus/setupEM), the AWS Palace solver as a ready-made container image, and the scripts that run a Palace model. No clone of this repository is needed.
+
+- **Linux:** download and run `install_gds2palace.sh`, see [Installing on Linux](./scripts/install_linux/README.md).
+- **Windows:** download and run `install_gds2palace.bat`, see [Installing on Windows + WSL](./scripts/install_windows/README.md). gds2palace and setupEM run on Windows, the Palace solver runs in WSL.
+
+Then start `setupEM`, or run one of the model scripts in [workflow/](./workflow/).
+
+If you only want the Python package, e.g. because Palace runs on another machine: `pip install gds2palace`, or `pip install setupEM` for the user interface with gds2palace.
+
+gds2palace is one of several tools for EM simulation of IHP SG13G2 layouts (KLayout plug-in, user interface, openEMS workflow, layout clean-up, result plots, circuit models). For an overview, see [Which tool for what](./doc/toolchain_overview.md).
+
 # Documentation
 An extensive User's Guide for the gds2palace workflow is available in PDF format here:  
 [gds2palace FEM workflow for IHP](./doc/gds2palace_workflow_userguide.pdf) 
@@ -23,7 +36,7 @@ An overview of the EM solver ecosystem (tools and utilities) for IHP SG13 can be
 https://github.com/IHP-GmbH/IHP-Open-PDK/tree/main/ihp-sg13g2/libs.doc/doc
 
 # System requirements
-This workflow is designed for Linux systems. It creates model files for the AWS Palace FEM solver, which must be installed separately, as described in chapter "Installing Palace".
+gds2palace itself runs on Linux, Windows and macOS. It creates model files for the AWS Palace FEM solver, which runs on Linux (on Windows: in WSL) and is installed by the install scripts above, or separately as described in chapter "Installing Palace".
 
 At least 32 GB of RAM is recommended for this workflow, complex model might require 64 GB or more.  
 In addition to Palace that is required for simulation of the output files, these Python modules are required to use the gds2palace workflow:
@@ -31,8 +44,9 @@ In addition to Palace that is required for simulation of the output files, these
 - gdstk (gds2palace 0.10 and older used gdspy)
 - gmsh
 - numpy
-- matplotlib (for the inductor synthesis example scripts)
-- scikit-rf (for the script that converts Palace output to Touchstone SnP format)
+- shapely 2.0 or newer
+- scikit-rf (for the script that converts Palace output to Touchstone SnP format, not installed with gds2palace)
+- matplotlib and gdspy (only for the inductor synthesis and pcLab example scripts: `pip install gdspy`)
 
 Two external tools are needed for parts of the workflow, but are not Python modules and must be installed separately:
 
@@ -52,13 +66,15 @@ For development of this workflow, Palace was installed using the Singularity/App
 A detailed step-by-step guide is available here:
 [building-palace-apptainer.md](./doc/building-palace-apptainer.md)
 
-A pre-built container image for Palace 0.18.1 is also available, if you'd rather not build
+A pre-built container image for Palace 0.20.0 is also available, if you'd rather not build
 anything yourself. It runs on all Intel processors since 2013 and all AMD processors since
-2017. To download it into your current directory:
+2017. To download it into your home directory:
 
 ```
-$ apptainer pull palace_0181.sif oras://ghcr.io/volkermuehlhaus/palace_0181:latest
+$ apptainer pull ~/palace_0200.sif oras://ghcr.io/volkermuehlhaus/palace_0200:latest
 ```
+
+The example script [`scripts/run_palace`](./scripts/run_palace) starts `~/palace.sif`: set the file name there to the image you downloaded. The install scripts above do both steps for you.
 
 ### Installing the Palace solver using **spack package manager**
 Palace can also be created from source with a few simple commands. All tools required by the build process will be downloaded and installed automatically by spack, so you can sit and watch while your system builds the software.
@@ -80,7 +96,7 @@ The screenshot below shows the workflow: user input is the GDSII layout file and
 For more details, please have a look at the detailed user's guide.
 [gds2palace FEM workflow for IHP](./doc/gds2palace_workflow_userguide.pdf) 
 
-If port geometry information is available, as created by the latest version of gds2palace, an additional file with de-embedded results is created. This is an experimental feature, it adds port de-embedding for lumped ports by cascading negative series L at each port.
+combine_snp also writes a file with de-embedded results, using the port geometry in `port_information.json`. Ports on a port wall (gds2palace 0.10.0 and newer) are removed by calibration with line standards. At all other ports, an estimated port inductance is removed. Tube ports stay as they are.
 
 # Minimum configuration
 
@@ -121,7 +137,7 @@ This starts a script “run_palace” where you can define in detail how to run 
 
 ![run_sim](./doc/png/run_sim.png)
 
-For workflow development and test, Palace was installed into an apptainer container, as documented in the Palace documentation in chapter “Build using Singularity/Apptainer”. The script “run_palace” was then configured to start Palace inside the palace_014.sif container, which is located in the user’s home directory, and passes one command line argument (the config.json file). The additional parameter -np 16 tells palace to run using 16 threads. This will partition the simulation domain into pieces, each running in a separate process, and the combine results into one output directory.
+For workflow development and test, Palace was installed into an apptainer container, as documented in the Palace documentation in chapter “Build using Singularity/Apptainer”. The script “run_palace” in [scripts/](scripts/) starts Palace inside the palace.sif container, which is located in the user’s home directory, and passes one command line argument (the config.json file). The additional parameter -np 8 tells Palace to run with 8 MPI processes. This partitions the simulation domain into 8 pieces, each solved in a separate process, and then combines the results into one output directory. Adapt the container path and the number of processes to your machine.
 
 ![run_palace](./doc/png/run_palace.png)
 
@@ -138,7 +154,7 @@ combine_snp is a script that searches for Palace s-parameter files (port-S.csv) 
 
 If the model was simulated for selected port excitations only, missing rows in the S-parameter file will be padded with zeros.
 
-It should be noted that Palace frequency domain simulation cannot go down to 0 Hz, and the workflow script will replace any 0 Hz start frequency by a low value like 1 GHz.If simulation results include such low frequency data, combine_snp will create an additional S-Parameter file with suffix “_dc”, with a DC value extrapolated from the EM simulated data.1 Always check that DC extrapolated dataset carefully before use!
+It should be noted that Palace frequency domain simulation cannot go down to 0 Hz. The workflow script replaces a 0 Hz start frequency by two low frequency points, 10 MHz and 20 MHz (higher for meshes finer than 0.5 µm, where the solver fails at 10 MHz), and the sweep starts at fstep. If simulation results include such low frequency data, combine_snp will create an additional S-Parameter file with suffix “_dc”, with a DC value extrapolated from the EM simulated data. Always check that DC extrapolated dataset carefully before use!
 
 ![snp_output](./doc/png/snp_output.png)
 

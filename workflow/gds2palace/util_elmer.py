@@ -18,6 +18,7 @@
 
 # This is additional code for the gds2palace from to implement the Elmer FEM output option
 import os
+import shutil
 import subprocess
 import platform
 
@@ -429,18 +430,34 @@ def write_elmer_thermal_file (unit,
                                 Elmer_boundaries,
                                 Elmer_body_forces,
                                 Elmer_thermal_boundaryconditions,
-                                iterative=True):
+                                iterative=True,
+                                heat_flux_output=False):
+    """Write the case.sif of an Elmer thermal model.
+
+    Always written: temperature (thermal_results*.vtu), its min/max (thermal_results.dat) and the heat flow through
+    each constant-temperature boundary (thermal_heatflow.dat, in W, negative = out of the model).
+    heat_flux_output: also write the heat flux (W/m^2) and the temperature gradient (K/m), per body."""
 
     with open(elmer_thermal_file, "w") as f:
 
         vtu_file = '../thermal_results.vtu'
 
         if iterative:
+            # ILU3, not ILU1: the conductivity contrast (metal against passivation, about 500x) and the
+            # ill-shaped tets gmsh leaves between thin layers make the matrix hard to precondition.
+            # In tests on four thermal models, BiCGStabl with ILU1 failed on three of them (also CG, GCR
+            # and IDRS with ILU1, and ILU2 on one), ILU3 converged on all four, mostly faster than ILU1
+            # and the direct solver, with the same temperatures. A run that still doesn't converge stops
+            # after 10000 iterations, within minutes, instead of running for an hour.
+            # Tolerance 1e-10: the residual is relative to a right-hand side that holds the fixed temperatures
+            # (about 300 K), so with 1e-7 a few mW could stay unbalanced: the heat flow through the boundaries
+            # of a 70 mW interposer model summed to 0.4 % less than the input (3.3 % on a mesh with 3.5 times the
+            # nodes), and its peak was 0.08 K low. With 1e-10 it balances, at the same run time.
             linear_system_block = '''Linear System Solver = Iterative
 Linear System Iterative Method = BiCGStabl
-Linear System Max Iterations = 100000
-Linear System Convergence Tolerance = 1.0e-7
-Linear System Preconditioning = ILU1'''
+Linear System Max Iterations = 10000
+Linear System Convergence Tolerance = 1.0e-10
+Linear System Preconditioning = ILU3'''
         else:
             # MUMPS is not available in the Windows Elmer build - UMFPACK ships
             # with Elmer on all platforms and needs no extra solver-specific options
@@ -458,6 +475,69 @@ Linear System Direct Method = umfpack'''
 Nonlinear System Max Iterations = 50
 Nonlinear System Convergence Tolerance = 1.0e-6'''
 
+        # Heat flow through each constant-temperature boundary: the sum of the nodal heat loads (the residual of the
+        # heat equation, "temperature loads") on its nodes, one SaveScalars mask per boundary. These sums balance the
+        # input power on any mesh, so they show where the heat goes, not how accurate the mesh is.
+        # Parallel Reduce: with MPI, one file summed over the partitions instead of a file per partition.
+        heatflow_block = ''
+        if Elmer_thermal_boundaryconditions:
+            items = ''
+            for n, thermal_bc in enumerate(Elmer_thermal_boundaryconditions):
+                items += (f'  Variable {n+1} = Temperature Loads\n'
+                          f'  Operator {n+1} = boundary sum\n'
+                          f'  Mask Name {n+1} = String "{heatflow_mask(thermal_bc)}"\n')
+            heatflow_block = f'''
+Solver {{n}}
+  Equation = SaveHeatFlow
+  Procedure = "SaveData" "SaveScalars"
+  Filename = "../thermal_heatflow.dat"
+  Parallel Reduce = Logical True
+{items}End
+'''
+
+        # Heat flux and temperature gradient, opt-in. The gradient of a linear element is constant in the element, and
+        # at a material interface the gradient jumps by the conductivity ratio (the normal heat flux is continuous, the
+        # tangential flux jumps the other way). So the flux solver computes them per element (Discontinuous Galerkin),
+        # and the output averages them within each body: nodes on an interface get one value per body. Averaging at
+        # the nodes across bodies instead smears these jumps over several microns (tested on the thermal example:
+        # the gradient in Si next to the oxide 17x too high). This needs ResultOutputSolver (Discontinuous Bodies)
+        # instead of Post File; the files keep their names.
+        flux_blocks = []
+        if heat_flux_output:
+            flux_blocks.append('''
+Solver {n}
+  Equation = "HeatFlux"
+  Procedure = "FluxSolver" "FluxSolver"
+  Target Variable = Temperature
+  Flux Coefficient = "Heat Conductivity"
+  Calculate Flux = Logical True
+  Calculate Grad = Logical True
+  Discontinuous Galerkin = Logical True
+  Linear System Solver = Iterative
+  Linear System Iterative Method = CG
+  Linear System Preconditioning = ILU0
+  Linear System Max Iterations = 2000
+  Linear System Convergence Tolerance = 1.0e-10
+End
+''')
+            flux_blocks.append('''
+Solver {n}
+  Exec Solver = After Simulation
+  Equation = "ResultOutput"
+  Procedure = "ResultOutputSolve" "ResultOutputSolver"
+  Output File Name = "../thermal_results"
+  Vtu Format = Logical True
+  Discontinuous Bodies = Logical True
+  Save Geometry Ids = Logical True
+End
+''')
+
+        extra_blocks = ([heatflow_block] if heatflow_block else []) + flux_blocks
+        extra_solvers = ''.join(block.format(n=3 + i) for i, block in enumerate(extra_blocks))
+        n_solvers = 2 + len(extra_blocks)
+        active_solvers = f'Active Solvers({n_solvers}) = ' + ' '.join(str(i) for i in range(1, n_solvers + 1))
+        post_file_line = '' if heat_flux_output else f'Post File = {vtu_file}\n'
+
         header1=f'''
 Check Keywords "warn"
 
@@ -473,34 +553,35 @@ Coordinate System = String "Cartesian"
 Coordinate Scaling = Real 1e-6
 Use Mesh Names = Logical True
 Mesh Levels = 1
-Post File = {vtu_file}
-End
+{post_file_line}End
 
 
 Equation 1
 Name = "ThermalPhysics"
-Active Solvers(2) = 1 2
+{active_solvers}
 End
 
 Solver 1
 Equation = Heat Equation
 Procedure = "HeatSolve" "HeatSolver"
 Variable = Temperature
+Calculate Loads = Logical True
 {linear_system_block}
 Steady State Convergence Tolerance = 1.0e-5
-End        
+End
 
 Solver 2
   Equation = SaveScalars
   Procedure = "SaveData" "SaveScalars"
 
   Filename = "../thermal_results.dat"
+  Parallel Reduce = Logical True
 
   Variable 1 = Temperature
   Operator 1 = min
   Operator 2 = max
 End
-'''
+{extra_solvers}'''
 
         f.write(header1 + "\n")
 
@@ -510,7 +591,9 @@ End
             item = f'Material {n+1}\n   Name = string "{material["name"]}"\n'
             # thermal conductivity can be single value or table passed as string here
             item = item + f'   Density = Real {material["density"]}\n'
-            item = item + f'   Heat Conductivity = {material["thermalcond"]}\n'
+            # a direction-dependent conductivity is a diagonal tensor: Heat Conductivity(3) = kx ky kz
+            keyword = 'Heat Conductivity(3)' if material.get("thermalcond_size") == 3 else 'Heat Conductivity'
+            item = item + f'   {keyword} = {material["thermalcond"]}\n'
             item = item + "End\n"
             f.write(item + "\n")
 
@@ -543,8 +626,15 @@ End
             item = f'Boundary Condition {n+1}\n'
             item = item + f'   Name = "{thermal_bc["name"]}"\n'
             item = item + f'   Temperature = Real {thermal_bc["temp"]:2f}\n'
+            item = item + f'   {heatflow_mask(thermal_bc)} = Logical True\n'
             item = item + "End\n"
             f.write(item + '\n')
+
+
+def heatflow_mask(thermal_bc):
+    """SaveScalars mask of a constant-temperature boundary, for its heat flow. It also names the column in
+    thermal_heatflow.dat.names ("... over bc heatflow_constanttemp_202")."""
+    return f'heatflow_{thermal_bc["name"]}'
 
 
 #------------------------- mesh conversion *.msh to Elmer mesh -------------------------
@@ -576,14 +666,16 @@ def convert_mesh_to_elmer (input_mesh, ELMER_MPI_THREADS=1):
     # clear target mesh directory first, to remove old mesh fragments
     clear_directory(elmer_mesh_path)
 
+    # ElmerGrid: from ELMER_HOME (Windows installer), else from the PATH. Without it, the model files are
+    # still written, only the mesh conversion is skipped (before, a missing ElmerGrid or ELMER_HOME crashed here)
     ElmerGrid = ""
-
-    if platform.system() == "Windows":
-        Elmer_home = os.environ.get("ELMER_HOME")
-        if Elmer_home != '':
-            ElmerGrid  = os.path.join(Elmer_home, "bin", "ElmerGrid.exe")
-    else: 
-        ElmerGrid = "ElmerGrid"
+    Elmer_home = os.environ.get("ELMER_HOME")
+    if Elmer_home:
+        candidate = os.path.join(Elmer_home, "bin", "ElmerGrid.exe" if platform.system() == "Windows" else "ElmerGrid")
+        if os.path.isfile(candidate):
+            ElmerGrid = candidate
+    if ElmerGrid == "":
+        ElmerGrid = shutil.which("ElmerGrid") or ""
 
     
     if ElmerGrid != "":
@@ -622,7 +714,8 @@ def convert_mesh_to_elmer (input_mesh, ELMER_MPI_THREADS=1):
             run_elmergrid(cmd, f"splitting the Elmer mesh into {ELMER_MPI_THREADS} partitions")
 
     else:
-        print('Location of ElmerGrid executable unknown (set ELMER_HOME), cannot run mesh conversion automatically.')
+        print('ElmerGrid not found (set ELMER_HOME or put ElmerGrid on the PATH), the mesh was not converted '
+              'to Elmer format. Run: ElmerGrid 14 2 <model>.msh -autoclean -out mesh')
 
 
 def run_elmergrid (cmd, what):

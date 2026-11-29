@@ -24,9 +24,9 @@ Worked example files (in this repo):
 
 ## Prerequisites
 
-- Python with gds2palace and its dependencies (`gdspy`, `gmsh`, `numpy`)
-  installed, or the `gds2palace` package folder placed next to your model
-  script.
+- Python with gds2palace and its dependencies (`gdstk`, `gmsh`, `numpy`,
+  `shapely`) installed (`pip install gds2palace`), or the `gds2palace`
+  package folder placed next to your model script.
 - **Elmer FEM** installed, with `ElmerGrid` and `ElmerSolver` available:
   - Windows: set the `ELMER_HOME` environment variable to your Elmer install
     directory (gds2palace looks for `%ELMER_HOME%\bin\ElmerGrid.exe`).
@@ -106,7 +106,7 @@ stackups in this repository use; then the EM and the thermal model read their ow
 Target layer for **heat sources** must be **volumes** with non-zero thickness, i.e. Zmax 
 value larger than Zmin.
 
-Target layer for **constant temperature boundaries** is usually a **sheet** layer with zero thickness, i.e. Zmax=Zmin. This is the layer type also defined for sheet resistors in S-Parameter simulation. If the target layer has finite thickness with Zmax different from Zmin, **two** constant temperature boundaries will be created, one at Zmax and the other at Zmin of that target layer.
+Target layer for **constant temperature boundaries** is usually a **sheet** layer with zero thickness, i.e. Zmax=Zmin. This is the layer type also defined for sheet resistors in S-Parameter simulation. A sheet layer needs a resistor material or `PEC`; the example's `BACKSIDEGND` is a `PEC` sheet at the bottom of the substrate. In thermal models, PEC sheets are not meshed, so the layer only gives the z position of the boundary. If the target layer has finite thickness with Zmax different from Zmin, **two** constant temperature boundaries will be created, one at Zmax and the other at Zmin of that target layer.
 
 
 ## 3. Model script settings
@@ -122,9 +122,11 @@ settings['elmer_thermal']     = True   # this is what selects the thermal flow
 ```
 
 Also set as usual: `gds_filename`, `XML_filename`, `cellname`,
-`preprocess_gds`, `merge_polygon_size`, and `thermal_objects` (from step 2).
+`merge_polygon_size`, and `thermal_objects` (from step 2). The example script
+still passes `preprocess_gds` to `read_gds()`; that argument is obsolete and
+only prints a note.
 
-Output goes to an `elmer_model/` folder created next to the script.
+Output goes to `elmer_model/<model>_data/`, created next to the script.
 
 ### Optional: skip the interactive mesh preview
 
@@ -135,6 +137,27 @@ proceed. For unattended/batch runs, set:
 ```python
 settings['no_gui'] = True
 ```
+
+### Optional: linear solver
+
+```python
+settings['iterative'] = True    # default for thermal models: iterative solver
+settings['iterative'] = False   # direct solver (UMFPACK)
+```
+
+Thermal models use Elmer's iterative solver by default: BiCGStabl with an ILU3 preconditioner. It needs much less memory than a direct solver and was faster on the test models. The direct solver (UMFPACK) is the fallback if the iterative solver doesn't converge: Elmer then stops with `Too many iterations were needed`. Both give the same temperatures.
+
+The matrix of a thermal model is hard to solve: the thermal conductivity of metal is several hundred times that of the oxide and passivation, and the mesh has thin, flat elements between thin layers. Before gds2palace 0.12.1, the default used an ILU1 preconditioner, which failed to converge on three of four test models.
+
+The same setting has the opposite default for Elmer **EM** models: there, `iterative` is `False` by default, and the direct solver is MUMPS.
+
+### Optional: heat flux and temperature gradient
+
+```python
+settings['heat_flux_output'] = True   # default False: temperature only
+```
+
+The result file then also holds the heat flux (W/m²) and the temperature gradient (K/m), both as vectors. See [Heat flux and temperature gradient](#heat-flux-and-temperature-gradient) below. It costs a few seconds of run time and makes the result file about 50 % larger.
 
 ## 4. Run the script
 
@@ -147,13 +170,13 @@ the gmsh preview (unless `no_gui` is set — close the window to continue), and
 then automatically converts the mesh to Elmer's native format via
 `ElmerGrid`.
 
-### Output files (in `elmer_model/`)
+### Output files (in `elmer_model/<model>_data/`)
 
 | File | What it is |
 |---|---|
 | `<basename>.msh` | Intermediate gmsh mesh |
 | `mesh/` | Elmer-native mesh (produced by `ElmerGrid`) |
-| `case.sif` | Elmer Solver Input File: steady-state Heat Equation, materials, body (volume) definitions, the heat source as a volumetric Body Force, and the constant-temperature Boundary Condition |
+| `case.sif` | Elmer Solver Input File: steady-state Heat Equation, materials, body (volume) definitions, the heat source as a volumetric Body Force, the constant-temperature Boundary Condition, and the result output (temperature, min/max, heat flow per boundary; optionally heat flux and temperature gradient) |
 | `ELMERSOLVER_STARTINFO` | Tells `ElmerSolver` to use `case.sif` |
 
 It's worth a quick look at the generated `case.sif` before solving,
@@ -166,7 +189,7 @@ gds2palace does **not** launch the solver — run it yourself from the output
 directory:
 
 ```
-cd elmer_model
+cd elmer_model/elmer_thermal_simplest_typicalvalues_data
 ElmerSolver
 ```
 
@@ -179,11 +202,84 @@ rather than the single-threaded `ElmerSolver`.
 
 ### Results
 
-- `thermal_results.vtu` — full 3D temperature field, open in ParaView.
+- `thermal_results_t0001.vtu` — full 3D temperature field, open in ParaView.
+  With MPI, one file per process and `thermal_results_t0001.pvtu`, which
+  ties them together: open that one.
 - `thermal_results.dat` — quick min/max temperature summary (plain text).
+- `thermal_heatflow.dat` — the heat flow through each constant-temperature
+  boundary, in W (gds2palace 0.13.0 and newer). The column names are in
+  `thermal_heatflow.dat.names`.
 
-Both appear in the `elmer_model/` output directory once `ElmerSolver`
-finishes.
+All appear in the `elmer_model/<model>_data/` output directory once
+`ElmerSolver` finishes. With MPI, the `.dat` files are summed over the
+processes (gds2palace 0.13.0 and newer; before, each process wrote its own
+`thermal_results.dat.0`, `.1`, ... and there was no `thermal_results.dat`).
+
+To print a summary of these results:
+
+```
+python -m gds2palace.scripts.thermal_summary elmer_model/elmer_thermal_simplest_typicalvalues_data
+```
+
+In a clone of the repository, `python scripts/thermal_summary.py <path>` does
+the same. Given a folder, it searches it for Elmer thermal models.
+
+```
+Elmer thermal results: ...\elmer_thermal_simplest_typicalvalues_data
+  Min temperature : 298.00 K
+  Max temperature : 346.19 K
+  Input power     : 0.65 W
+
+  Heat flow through the constant-temperature boundaries (negative: heat flows into the model)
+  Boundary           T (K)  Heat out (W)    Share
+  constanttemp_202  298.00        0.6501  100.0 %
+  Total                           0.6501  100.0 %
+```
+
+### Heat flow through the constant-temperature boundaries
+
+Each constant-temperature boundary removes heat from the model, or adds heat
+if it is hotter than its surroundings. `thermal_heatflow.dat` gives this heat
+flow for each boundary. With a single heat sink, it takes all the input power.
+With several, the table shows where the heat goes, e.g. how much leaves through
+the back side and how much through a heat sink on top.
+
+The sign tells the direction. In `thermal_heatflow.dat`, Elmer writes heat that
+leaves the model as a negative number; `thermal_summary` and setupThermal show
+"heat out" with the sign reversed. In a test with two boundaries, a backside
+sink at 298 K took 1.08 W out of the model and a top sink at 310 K put 0.43 W
+in, for a 0.65 W heat source.
+
+**This is not a check of the mesh.** The heat flow is computed from the
+residual of the FEM equations at the boundary nodes. These residuals add up to
+the input power on any mesh, however coarse, so the total always matches. To
+find out whether the mesh is fine enough, rerun the model with a smaller
+`refined_cellsize` and compare the temperatures.
+
+### Heat flux and temperature gradient
+
+With `settings['heat_flux_output'] = True`, the result file also has the
+arrays `temperature flux` (heat flux density, W/m²) and `temperature grad`
+(temperature gradient, K/m). Both are 3D vectors: ParaView or setupEM's field
+viewer show their magnitude and can draw arrows.
+
+At an interface between two materials, the two quantities behave differently.
+The heat flux normal to the interface is the same on both sides: all heat that
+leaves one material enters the other. The temperature gradient normal to the
+interface jumps by the ratio of the two thermal conductivities: under a heat
+source on oxide over silicon, the gradient in the oxide is about 150 times
+the gradient in the silicon. Along the interface, it is the other way round:
+the gradient is continuous, and the flux jumps.
+
+So gds2palace computes both quantities per element and averages them only
+within each body (each material region). At an interface, the result file has
+two values at the same place, one for each body. Averaging across the
+interface instead would smear these jumps over several elements. On the
+example, that put the gradient in the silicon next to the oxide 17 times too
+high, over several microns.
+
+For this, the nodes on an interface are duplicated in the result file, once
+for each body. The temperature is the same at both copies.
 
 ## Alternative: using setupThermal
 

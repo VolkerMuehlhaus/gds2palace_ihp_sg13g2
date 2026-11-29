@@ -68,10 +68,12 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 | Topic | Document |
 |---|---|
 | Overview, installation, system requirements | [`README.md`](README.md) |
+| The related tools (KLayout plug-in, setupEM, gds2openEMS, layout clean-up, result plots, circuit models) and which one to use | [`doc/toolchain_overview.md`](doc/toolchain_overview.md) |
 | User's guide (full workflow, settings, ports, examples, Elmer) | [`doc/userguide_md_format/gds2palace_workflow_userguide.md`](doc/userguide_md_format/gds2palace_workflow_userguide.md) (also as PDF in [`doc/`](doc/), generated from the Markdown, see [`doc/pdf_build/`](doc/pdf_build/README.md)) |
 | FAQ, including an "Automation and AI-agent-driven workflows" chapter | [`doc/FAQ.md`](doc/FAQ.md) |
 | Code structure, how the mesh and config are built | [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE.md) |
 | Change log | [`doc/CHANGES.md`](doc/CHANGES.md) |
+| What Elmer EM models don't support or do differently than Palace models | [`doc/EM_model_limitations_Elmer.md`](doc/EM_model_limitations_Elmer.md) |
 | Which stackup file to use | [`XML_stackup/README.md`](XML_stackup/README.md), [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md) |
 | XML stackup format reference | [`doc/XML_stackup_format/XML_stackup_format.md`](doc/XML_stackup_format/XML_stackup_format.md) |
 | Derived layers (layers computed by boolean operations) | [`doc/XML_stackup_format/derived_layers.md`](doc/XML_stackup_format/derived_layers.md) |
@@ -102,7 +104,10 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
   `$$$CONTEXT_INFO$$$` (gds2palace 0.11 and newer; before, the first top-level
   cell). Hierarchy is flattened.
 - Only the layer numbers in `layerlist` and the datatypes in `purposelist` are
-  read. IHP drawing data is datatype 0: use `purposelist=[0]`.
+  read. IHP drawing data is datatype 0: use `purposelist=[0]`. A stackup layer
+  with a `Datatype` in the XML is read from that datatype instead, whatever
+  `purposelist` says (gds2palace 0.13.0 and newer). `read_gds()` prints a note
+  when shapes on a stackup layer's number are not read: check it.
 - Units: the GDSII coordinates are used as they are, in units of
   `settings['unit']` (normally `1e-6`, i.e. microns).
 - **Ports** are polygons on extra layers that are not in the stackup, by
@@ -135,8 +140,9 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
   Unknown variable names stop with an error.
 - Layer types: `conductor` (metal), `via`, `sheet` (zero thickness, e.g.
   resistors and ground sheets), `dielectric` (a brick drawn in GDSII). **Two
-  conductor layers must never touch directly**; there is always a via layer
-  between them.
+  conductor layers must never touch directly** in an EM model; there is always
+  a via layer between them. Thermal models accept touching bodies (heat crosses
+  the shared face).
 - Reserved material names: `PEC` (ideal conductor, no `<Materials>` entry
   needed) and `AIR`.
 - Extra layers in the latest IHP stackups:
@@ -152,7 +158,10 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
     resistor's Metal1 heads and use the PDK model in the circuit instead.
   - `HEAT_TRANSISTOR` (GDS 320) and `HEAT_RESISTOR` (GDS 321): target layers
     for heat sources in thermal models (the top 40 nm of Activ; a 0.16 µm
-    polysilicon body above the Activ level). Nothing is drawn on them.
+    polysilicon body above the Activ level). Nothing is drawn on them in EM
+    models; in a thermal model a resistor's unheated poly heads may be drawn
+    on `HEAT_RESISTOR`, without the contact footprints (see "Heat source
+    targets" in [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md)).
 
   These layers only appear in the model if the layout has shapes on them (or,
   for derived layers, on their source layers).
@@ -259,10 +268,12 @@ Use `simulation_setup.create_elmer(excite_ports, settings)` instead of
 
 ### Settings
 
-Required: `unit`, `margin`, `fstart`, `fstop`, `refined_cellsize`, plus the
-model data keys set at the end of the template. `margin` is one value, or 4
-values `[xmin, xmax, ymin, ymax]`, all 0 or more. Optional keys and defaults
-(from `util_simulation_setup.py`; check there for the current list):
+Required: `margin`, `refined_cellsize`, and `fstart` + `fstop` (or only
+`fpoint`/`fdump`), plus the model data keys set at the end of the template.
+`margin` is one value, or 4 values `[xmin, xmax, ymin, ymax]`, all 0 or more.
+`unit` defaults to `1e-6` (microns). Optional keys and defaults (from
+`util_simulation_setup.py`, `util_calibration.py` and `util_elmer.py`; the code
+is the complete list, search for `get_optional_setting`):
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -281,13 +292,21 @@ values `[xmin, xmax, ymin, ymax]`, all 0 or more. Optional keys and defaults
 | `save_adaptive_mesh` | `False` | Keep the refined mesh for reuse |
 | `complex_coarse_solve` | `True` | Full complex coarse solve; keep it on unless RAM runs out |
 | `solver_maxits` / `solver_tol` | `400` / `1e-6` | Palace linear solver limits |
-| `boundary` | 6 × `'ABC'` | xmin, xmax, ymin, ymax, zmin, zmax: `ABC`, `PEC` or `PMC` |
+| `boundary` | 6 × `'ABC'` | xmin, xmax, ymin, ymax, zmin, zmax: `ABC`, `PEC` or `PMC` (`'PML'` is accepted and treated as `'ABC'`); `'PORTWALL'` on xmin, xmax, ymin or ymax makes a port wall, see "Port walls" below (Palace only) |
 | `air_around` | `margin` (a 4-value `margin`: per side, z sides the largest value) | Air around the dielectrics, one value or 6 values; 0 is allowed |
 | `conductor_model` | `'surface'` | Conductor model: `'surface'` (surface impedance on all conductor faces, fastest, Q of top metal coils 18-30 % high), `'solve_inside'` (conductors meshed as volumes), `'solve_inside_skin'` (volumes with thin layers along the faces for the skin effect, most accurate loss). See the FAQ "Which conductor model should I use?". Scripts from before 0.9.0 use `filled_metals` (`True` = `'solve_inside'`, `False` = `'surface'`), which still works |
 | `fill_factor_correction` | `False` | Scale the conductivity of merged via arrays by their fill factor (needs `merge_polygon_size > 0`) |
 | `no_gui` / `no_preview` / `preview_only` | `False` | gmsh windows: none at all / skip the unmeshed preview / preview and stop |
 | `save_gmsh_unrolled` | `False` | Also save the unmeshed gmsh geometry |
 | `config_suffix` | `''` | Suffix for `config.json`/`port_information.json`, e.g. `'_fine'` |
+| `reference_plane_shift` | none | Port walls: dictionary per port wall, e.g. `{'xmin': 60}`, in drawing units, positive into the layout |
+| `port_wall_extension` | none | Port walls: dictionary per port wall, `'auto'` or a length: moves the port wall outward, the feed extended by the cross-section at the wall |
+| `deembedding_length` | 4 D, at most λg/5 at `fstop`, at least 2 D | Port walls: length of the shorter calibration standard, in drawing units |
+| `wall_extension` | none | Dictionary per side that is not a port wall, e.g. `{'xmax': 2000}`: the layout's cross-section at that edge continued outward (pieces of a split region) |
+| `deembedding` | (on) | `'none'`: `combine_snp` writes only the raw result, no `_deembedded` file |
+| `iterative` | `False` for Elmer EM, `True` for Elmer thermal | Elmer linear solver: iterative or direct (EM: MUMPS, thermal: UMFPACK) |
+| `ELMER_MPI_THREADS` | `1` | Elmer: number of MPI processes; the mesh is partitioned for them and `run_elmer` starts `mpirun`/`mpiexec` |
+| `heat_flux_output` | `False` | Elmer thermal: also write heat flux (W/m²) and temperature gradient (K/m), per body, to the result file |
 
 **Unknown keys are silently ignored.** A typo such as `settings['nogui']`
 leaves the default in place: with `no_gui` at `False`, gmsh opens a window and
@@ -324,9 +343,18 @@ an unattended run seems to hang. Double-check key names against the source.
   others are filled with zeros. For a full S-matrix, give every port a
   non-zero voltage.
 - `port_Z0` is the port reference impedance.
-- Only lumped ports are supported (no wave ports, no composite ports). Lumped
-  ports add some series inductance; `combine_snp` writes an extra
-  `_deembedded` file with an estimate of it removed.
+- Only lumped ports are supported (no wave ports). Lumped ports add some
+  series inductance; `combine_snp` writes an extra `_deembedded` file with an
+  estimate of it removed (not for tube ports, which stay as they are).
+- **Port walls** (gds2palace 0.10.0 and newer, Palace only): `'PORTWALL'` on
+  a side in `settings['boundary']` puts a PEC wall right at the layout edge,
+  which is the ground of the ports there. gds2palace writes two line
+  standards for these ports, `run_sim` solves them first, and `combine_snp`
+  removes the ports by calibration (double delay) instead of an estimated
+  inductance. The reference plane is at the layout edge, or moved with
+  `reference_plane_shift`. Every port on a port wall must be excited. See
+  "Calibrated de-embedding at port walls" in the user's guide and
+  [`more_examples/calibrated_boxwall_ports/`](more_examples/calibrated_boxwall_ports/).
 
 ### Via arrays
 
@@ -379,7 +407,8 @@ Simplify GDS), the original vias are gone and no correction is possible.
   (needs scikit-rf). Extra files:
   - `_dc`: a DC point extrapolated from the low-frequency data (FEM can't
     solve at 0 Hz); check it before use.
-  - `_deembedded`: the estimated lumped-port inductance removed.
+  - `_deembedded`: ports on port walls calibrated, the estimated lumped-port
+    inductance removed at all other ports; tube ports stay as they are.
 - Plot with [plot_snp](https://github.com/VolkerMuehlhaus/plot_snp)
   (`python plot_snp.py result.s2p S11 S21`), or with scikit-rf and matplotlib.
   For scripted runs use the `Agg` backend and `savefig()`, not `plt.show()`.
@@ -395,8 +424,11 @@ Simplify GDS), the original vias are gone and no correction is possible.
 
 - **EM**: `create_elmer(excite_ports, settings)` instead of `create_palace()`.
   Elmer solves every frequency point (no interpolation), always solves all
-  ports, and doesn't support sheet resistor layers. See "Using gds2palace with
-  Elmer FEM for EM simulation" in the user's guide.
+  ports, and doesn't support sheet resistor layers. The Elmer Windows build
+  has no MUMPS, which all Elmer EM solver recipes use, so run Elmer EM models
+  on Linux or in WSL. See "Using gds2palace with Elmer FEM for EM simulation"
+  in the user's guide and the full list in
+  [`doc/EM_model_limitations_Elmer.md`](doc/EM_model_limitations_Elmer.md).
 - **Thermal**: `settings['elmer_thermal'] = True` and
   `simulation_setup.create_elmer_thermal(settings)`. Heat sources and
   constant-temperature boundaries are polygons on extra GDS layers:
@@ -420,8 +452,23 @@ Simplify GDS), the original vias are gone and no correction is possible.
   - A constant-temperature boundary uses only the z position of its target
     layer, so a PEC sheet such as `BACKSIDEGND` works.
   - All materials need `ThermalConductivity` in the stackup; the latest IHP
-    stackups have it. In thermal models (gds2palace 0.8.1 and newer), PEC
+    stackups have it.
+  - The thermal solve is iterative by default (BiCGStabl, ILU3). If Elmer
+    stops with `Too many iterations were needed`, set
+    `settings['iterative'] = False` for the direct solver (UMFPACK). For
+    Elmer EM models, `iterative` is `False` by default. In thermal models (gds2palace 0.8.1 and newer), PEC
     sheets are ignored, and PEC volumes use copper's thermal conductivity.
+  - Results (gds2palace 0.13.0 and newer): `thermal_results.dat` (min/max T),
+    `thermal_heatflow.dat` (heat flow per constant-temperature boundary, in W,
+    negative = out of the model), `thermal_results*.vtu` (with
+    `settings['heat_flux_output'] = True` also the vectors `temperature flux`
+    and `temperature grad`, per body). `python -m gds2palace.scripts.thermal_summary <path>`
+    prints them. The heat flow always adds up to the input power, so it is
+    no mesh check: for that, compare with a run with a finer mesh.
+  - A thermal model of a whole chip with its metal planes (layers well under a
+    micron thick, hundreds of microns wide) often fails to mesh: `Could not
+    recover boundary mesh`, volumes without mesh. A finer mesh doesn't reliably
+    help; model a smaller region.
 
   Full guide: [`Elmer_Thermal_Workflow.md`](more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md).
 

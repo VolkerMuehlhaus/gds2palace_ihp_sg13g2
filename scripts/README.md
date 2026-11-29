@@ -11,8 +11,8 @@ ___
 
 ## Utility scripts in this directory (already included by installer)
 
-**combine_extend_snp.py** is a script to search for Palace S-parameter result files (port-S.csv) and convert them to the standard Touchstone SnP file format. The script will start searching at the current directory, and search through all directory levels below. If S-parameters include low frequency data, it will also run DC data extrapolation to provide a 0 Hz result, and save that into another file with suffix "_dc.snp"
-If port geometry information is available, as created by the latest version of gds2palace, an additional file with de-embedded results is created (suffix "_deembedded"). Ports at a port wall (a box side set to 'PORTWALL') are removed by calibration, from the two standards per port wall that gds2palace writes and run_sim solves first; the other ports get an estimated port inductance, calculated from the port's size. The first lines of the file say which method was used at each port, and a file "_deembedding.json" next to it lists the details. The standards' own results are not converted.
+**combine_extend_snp.py** is a script to search for Palace S-parameter result files (port-S.csv) and Elmer results (scalar_results) and convert them to the standard Touchstone SnP file format. The script will start searching at the current directory, or at a folder given as its argument (`combine_extend_snp.py [folder]`, also `--help` and `--version`), and search through all directory levels below. If S-parameters include low frequency data, it will also run DC data extrapolation to provide a 0 Hz result, and save that into another file with suffix "_dc.snp"
+If port geometry information is available, as created by the latest version of gds2palace, an additional file with de-embedded results is created (suffix "_deembedded"). Ports at a port wall (a box side set to 'PORTWALL') are removed by calibration, from the two standards per port wall that gds2palace writes and run_sim solves first; the other ports get an estimated port inductance, calculated from the port's size. Tube ports stay as they are: they stand for a conductor. The first lines of the file say which method was used at each port, and a file "_deembedding.json" next to it lists the details. The standards' own results are not converted.
 
 **combine_snp** is the shell script to run the combine_extend_snp.py Python script, if a Python venv named "palace" exists will all the Python libraries required for the gds2palace workflow, including scikit-rf. Please modify this as required for your environment.
 
@@ -51,6 +51,8 @@ Run `palace_summary.py` with no arguments from inside the `<model>_data` directo
 
 The model base name for each run is auto-derived from its directory name, or you can override by `--model-basename`. 
 
+With `--plot`, it also saves a convergence chart (max delta-S vs. AMR iteration) as `convergence.png` in the directory of each run that used adaptive mesh refinement; this needs matplotlib.
+
 palace_summary.py exits with a nonzero status if any run has no results yet, so it can be chained after `run_palace` in a script to detect whether simulation(s) actually finished.
 
 ## combine_extend_snp.py and palace_summary.py with the pip package
@@ -63,6 +65,14 @@ python -m gds2palace.scripts.combine_extend_snp
 ```
 
 As above, `combine_extend_snp` searches the current directory and its subdirectories for results. In Python, `utilities.get_scripts_dir()` returns the folder with both files.
+
+## Elmer thermal results
+
+**thermal_summary.py** prints the results of Elmer thermal models: minimum and maximum temperature, input power, and the heat flow through each constant-temperature boundary with its share of the input power (models from gds2palace 0.13.0 and newer). Give it a `<model>_data` directory, or a folder that it searches for Elmer thermal models; without an argument, it searches the current directory. It needs only the Python standard library, and exits with a nonzero status if a model has no results yet. With the pip package (gds2palace 0.13.0 and newer):
+
+```
+python -m gds2palace.scripts.thermal_summary [path]
+```
 
 ## Other Utilities
 
