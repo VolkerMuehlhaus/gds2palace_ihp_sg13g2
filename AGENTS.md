@@ -51,7 +51,9 @@ are relative to that root.
 documentation and examples are not on their disk. Read them on
 GitHub (prefix the paths below with
 `https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/`), or
-suggest cloning the repository. The user needs at least one XML stackup file
+suggest cloning the repository. This file itself ships with the package
+(gds2palace 0.13.1 and newer), matching the installed version:
+`utilities.get_agents_guide_path()` returns its path. The user needs at least one XML stackup file
 for any model. The latest IHP stackups from
 [`XML_stackup/latest/IHP/`](XML_stackup/latest/IHP/) ship with the package
 (gds2palace 0.9.1 and newer): `utilities.get_stackup_path('SG13G2_FEM_200um.xml')`
