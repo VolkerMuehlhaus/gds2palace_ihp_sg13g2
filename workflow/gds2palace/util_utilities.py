@@ -21,7 +21,7 @@
 import os, tempfile, platform, sys, importlib
 from . import util_elmer 
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 
 # ============================== filename and path  =================================
 
@@ -132,6 +132,22 @@ def get_scripts_dir ():
                   os.path.join(here, '..', '..', 'scripts')]  # git clone or editable install
     for candidate in candidates:
         if os.path.isfile(os.path.join(candidate, 'palace_summary.py')):
+            return os.path.normpath(candidate)
+    return None
+
+
+def get_agents_guide_path ():
+    """AGENTS.md, the guide for AI coding agents that write model scripts, as it ships with this
+    version of gds2palace. Its links are relative to the root of the gds2palace_ihp_sg13g2 repository.
+    Returns:
+        string: path of AGENTS.md, or None if it is not found
+    """
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [os.path.join(here, 'guide', 'AGENTS.md'),        # pip installed package
+                  os.path.join(here, '..', '..', 'AGENTS.md')]     # git clone or editable install
+    for candidate in candidates:
+        if os.path.isfile(candidate):
             return os.path.normpath(candidate)
     return None
 

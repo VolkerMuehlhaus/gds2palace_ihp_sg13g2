@@ -18,6 +18,15 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## 30 November-2026
+
+gds2palace 0.13.1, not released yet.
+
+### New
+
+**The agent guide ships with the package**  
+`AGENTS.md`, the guide for AI coding agents that write model scripts, is now part of the pip package, so it matches the installed version and can be read offline. `utilities.get_agents_guide_path()` returns its path. The gds2palace MCP server reads it from there.
+
 ## 22 to 29 November-2026
 
 gds2palace 0.12.1 and 0.13.0, released together on 29 November.
