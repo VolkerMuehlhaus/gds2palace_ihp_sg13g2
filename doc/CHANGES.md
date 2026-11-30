@@ -20,7 +20,7 @@ Each dated section below lists the new features first, then changed behaviour, t
 
 ## 30 November-2026
 
-gds2palace 0.13.1, not released yet.
+gds2palace 0.13.1, released on 30 November.
 
 ### New
 
