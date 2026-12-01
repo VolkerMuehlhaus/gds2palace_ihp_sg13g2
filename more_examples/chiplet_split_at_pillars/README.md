@@ -118,18 +118,17 @@ S11 stays below -22 dB in both; its dip near 60 GHz moves by about 4 GHz.
 
 ![Split models joined against the assembly](results/split_vs_assembly.png)
 
-Model size, Palace 0.19 on 16 MPI processes, FEM order 2:
+Model size, Palace 0.20 on 16 MPI processes, FEM order 2:
 
 | Model | Unknowns | Peak RAM | Run time |
 |---|---|---|---|
-| `split_lower` (die) | 0.70 million | 10 GB | 1.5 min |
-| `split_upper` (interposer) | 1.98 million | 28 GB | 14 min |
-| `assembly` | 2.46 million | 34 GB | 14 min |
+| `split_lower` (die) | 0.70 million | 6 GB | 0.7 min |
+| `split_upper` (interposer) | 1.98 million | 17 GB | 7.6 min |
+| `assembly` | 2.46 million | 21 GB | 8.6 min |
 
 The interposer is much larger than the die, so here the split saves little in one go: the upper model is almost as
-large as the assembly. The gain comes when one chip changes. A change on the die needs only `split_lower` again, a
-tenth of the assembly's memory and a few minutes, and the join takes a second. (The `split_upper` time was measured
-while other jobs ran on the same machine.)
+large as the assembly. The gain comes when one chip changes. A change on the die needs only `split_lower` again,
+under a third of the assembly's memory and under a minute, and the join takes a second.
 
 ## How to set up the split for your own chips
 
