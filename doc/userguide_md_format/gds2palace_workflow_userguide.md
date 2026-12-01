@@ -1391,7 +1391,7 @@ thermal_objects.add_consttemp(simulation_setup.constanttemp(
 
 The marker layers must be in the layer list that `read_gds()` reads, like port layers in an EM model: add `layernumbers.extend(thermal_objects.layers)` before calling `read_gds()`, or the marker polygons are not read.
 
-The target layer for a heat source must be a volume (`Zmax` larger than `Zmin`). In the latest IHP stackups, use `HEAT_TRANSISTOR` for transistors and `HEAT_RESISTOR` for resistors as targets: see "Heat source targets" in [`XML_stackup/latest/IHP/README.md`](../../XML_stackup/latest/IHP/README.md). The target layer for a constant-temperature boundary is usually a zero-thickness sheet layer (`Zmax = Zmin`) — if it has finite thickness instead, two boundaries are created, one at each face.
+The target layer for a heat source must be a volume (`Zmax` larger than `Zmin`). In the latest IHP stackups, use `HEAT_TRANSISTOR` for transistors and `HEAT_RESISTOR` for resistors as targets: see "Thermal-only layers" in [`XML_stackup/latest/IHP/README.md`](../../XML_stackup/latest/IHP/README.md). The target layer for a constant-temperature boundary is usually a zero-thickness sheet layer (`Zmax = Zmin`) — if it has finite thickness instead, two boundaries are created, one at each face.
 
 The reserved material `PEC` has no thermal properties. In a thermal model, PEC sheets are ignored (as a target of a constant-temperature boundary, they only give its z position), and PEC volumes get the thermal conductivity of copper.
 

@@ -99,7 +99,10 @@ for total in (100, 200, 300):
 ```
 
 ## Thermal properties (for Elmer thermal simulation)
-Every material now has a thermal conductivity; the legacy files had none.
+
+### Materials
+
+Every material has a thermal conductivity; the legacy files had none.
 
 | Material | Thermal conductivity (W/m·K) |
 |---|---:|
@@ -108,33 +111,62 @@ Every material now has a thermal conductivity; the legacy files had none.
 | SiO2 | 1 |
 | Passive | 0.5 |
 | AIR | 0.026 |
-| Substrate, EPI, Activ | temperature table `Si_vs_T_IHP` (IHP-measured, DOI: 10.1109/EuroSimE.2018.8369872) |
+| Silicon: Substrate, EPI, Activ | temperature table `Si_vs_T_IHP` |
 
-Activ is silicon too, with the same table. IHP fitted the table to measured thermal resistances of SiGe HBTs (Korndörfer, Datsuk, Kaynak, "Layout based electro-thermal simulation setup", SiRF 2018): 83 W/m·K at 300 K, lower than undoped silicon (130 to 156 W/m·K) because of the doping. Until gds2palace 0.9.4, Activ had a constant 50 W/m·K without a source. In IHP's npn cells the silicon around each emitter is on Activ.mask (1/20), not Activ, so a thermal model of these cells needs datatype 20 as well (setupThermal's default).
+- **Silicon:** IHP fitted the table to measured thermal resistances of SiGe HBTs (Korndörfer, Datsuk, Kaynak, "Layout based electro-thermal simulation setup", SiRF 2018; DOI 10.1109/EuroSimE.2018.8369872): 83 W/m·K at 300 K, lower than undoped silicon (130 to 156 W/m·K) because of the doping.
+- **npn cells:** the silicon around each emitter is drawn on Activ.mask (1/20), not Activ. A thermal model of these cells reads datatype 20 too (setupThermal's default).
+- **Sheets** (`RHIGH`, `RPPD`, `RSIL`, and the `PEC` sheets `SUBGND`, `BACKSIDEGND`, `REF_FOR_TRANSISTOR`) have no thickness and add no thermal volume. A `PEC` sheet can be the target of a constant temperature boundary, which uses only its z position, e.g. a heat sink at the backside under the area drawn on layer 202:
 
-The resistor layers `RHIGH`, `RPPD` and `RSIL` are sheets without thickness and have no thermal properties.
+  ```python
+  thermal_objects.add_consttemp(simulation_setup.constanttemp(temp=298, source_layernum=202, target_layername='BACKSIDEGND'))
+  ```
 
-**Heat source targets.** `HEAT_TRANSISTOR` (GDS 320) and `HEAT_RESISTOR` (GDS 321) are target layers for heat sources only. A heat source takes the z range and the material of its target layer, not its shapes. `EMITTER_CONTACT` (GDS 322) is a thermal-only layer too, see "Emitter contact" below. In EM models nothing is drawn on these three GDS layers, so they add no geometry and EM models are unchanged. In a thermal model, `HEAT_RESISTOR` can also carry the unheated polysilicon of a resistor, see below; don't draw anything else on GDS layers 320 to 322.
+- **`PEC` volumes** (none in these stackups) conduct heat like copper, 401 W/m·K at 300 K (CRC Handbook). A heat source needs a target with a thickness, so a `PEC` sheet can't be one.
 
-| Target layer | z range | Material | Use for |
-|---|---|---|---|
-| `HEAT_TRANSISTOR` | top 40 nm of Activ | silicon (`Si_vs_T_IHP`) | transistors |
-| `HEAT_RESISTOR` | 0.16 µm above the Activ level | polysilicon, 20 W/m·K | resistors |
+### Thermal-only layers
 
-A transistor dissipates its heat in a thin layer at the top of the silicon, not in all 0.4 µm of Activ. With `Activ` as the target the heat source is ten times thicker, and the device comes out too cool: for an npn13G2 with 8 emitters and a 750 µm substrate, the thermal resistance at a heat source mesh of 0.125 µm is about 1300 K/W with `Activ` and about 1740 K/W with `HEAT_TRANSISTOR`. With a finer mesh, `HEAT_TRANSISTOR` gives 1832 K/W at 0.0625 µm and 1865 K/W at 0.031 µm, and converges to about 1890 K/W, 8 % above the 1750 K/W of the PDK's transistor model. Most of that difference is the emitter's own path into the wiring, which these numbers leave out:
+These layers are drawn only in thermal models, so EM models are unchanged. The KLayout EM Export plug-in's thermal export draws them. Don't draw anything else on GDS layers 320 to 322.
 
-**Emitter contact.** An npn13G2's emitter is connected to Metal1 directly over its emitter window (EmWind, GDS 33), without `Cont`: IHP's LVS deck connects EmWind to Metal1. `EMITTER_CONTACT` (GDS 322) is this connection in thermal models, a via from the top of Activ to Metal1 with the z range and the material of `Cont` (tungsten, 174 W/m·K). Draw each npn13G2's emitter windows on it; the KLayout EM Export plug-in's thermal export does this. (npn13G2L and npn13G2V connect their emitters through `Cont`, which their layouts draw.) Without it, the heat reaches the emitter's Metal1 only through 0.64 µm of oxide. With it, the npn13G2 above gives 1635, 1697 and 1729 K/W at a heat source mesh of 0.125, 0.0625 and 0.031 µm and converges to about 1750 to 1765 K/W, within 1 % of the PDK's transistor model (vias merged at 2 µm with `fill_factor_correction`). The material of the real connection is not public: with polysilicon (20 W/m·K) instead of tungsten, the result is about 7 % above the PDK value.
+| Layer | GDS | z range | Material | Holds |
+|---|---|---|---|---|
+| `HEAT_TRANSISTOR` | 320 | top 40 nm of Activ | silicon | heat sources of transistors |
+| `HEAT_RESISTOR` | 321 | 0.16 µm above the Activ level | polysilicon, 20 W/m·K | heat sources of resistors (the body); the unheated poly heads |
+| `EMITTER_CONTACT` | 322 | Activ top to Metal1, as `Cont` | tungsten, as `Cont` | the emitter windows of each npn13G2 |
 
-A resistor is polysilicon on field oxide. `HEAT_RESISTOR` is that polysilicon body: 0.16 µm thick (gate polysilicon thickness in the SG13G2 process specification), 20 W/m·K (Datsuk, Kaynak, Krupkina, EuroSimE 2018), on the 0.4 µm of oxide that fills the Activ level where no Activ is drawn. With `Activ` as the target, the heat source is silicon that touches the substrate, and the resistor comes out far too cool. The heat source is the resistor body only, as the PDK's HeatRes shape. The polysilicon heads under the contacts conduct heat from the body into the contacts and Metal1 but are not heated: draw them on `HEAT_RESISTOR` (GDS 321) as plain shapes, leaving out the contacts' footprints, since `Cont` starts at the Activ level and passes through the head. Without them the body reaches its contacts only through oxide. For an rhigh of 0.5 × 0.5 µm on a 750 µm substrate, the heads lower the thermal resistance by about 40 %, for 4 × 4 µm by about 8 %. The KLayout EM Export plug-in's thermal export draws them.
+A heat source takes the z range and the material of its target layer, not its shapes.
 
-Resistor results are not validated yet. With the heads, for rhigh, rppd and rsil of 0.5 × 0.5, 1 × 1, 1 × 4 and 4 × 4 µm on a 750 µm substrate, the thermal resistance is about 0.75, 1.1, 1.7 and 1.9 times the value of the PDK's resistor model. IHP's measurements likely include the heat that flows out through the wiring: 50 µm long, 8 µm wide Metal1 lines at both ends lower the rhigh values to 0.52, 0.72, 1.48 and 1.58 times the PDK value. For the larger resistors, most of the temperature rise is across the oxide below the body, so the result follows from the oxide's thickness (0.4 µm) and thermal conductivity (1 W/m·K). The PDK's area term corresponds to 2.4 W/m·K at that thickness. There is no measurement to decide between the two.
+### Transistors
 
-Mesh size at the heat source: 0.0625 µm is about 6 % below the converged value for the smallest resistor (0.5 µm × 0.96 µm) and about 3 % below for 0.5 µm × 5 µm. For a resistor 2 µm or wider, 0.125 µm is within about 3 %.
+- **Heat source:** a transistor dissipates its heat in a thin layer at the top of the silicon. With `Activ` as the target, the heat source is ten times thicker and the device comes out about a quarter too cool.
+- **Emitter contact:** an npn13G2's emitter is connected to Metal1 directly over its emitter window, without `Cont` (IHP's LVS deck connects EmWind to Metal1). Without `EMITTER_CONTACT`, the heat reaches the emitter's Metal1 only through 0.64 µm of oxide. npn13G2L and npn13G2V connect their emitters through `Cont`, which their layouts draw.
 
-The `PEC` sheets `SUBGND`, `BACKSIDEGND` and `REF_FOR_TRANSISTOR` have no thermal properties. Thermal models ignore them, like the resistor sheets: they have zero thickness and add no thermal volume. A `PEC` sheet can be the target layer of a constant temperature boundary, because the boundary uses only the target layer's z position. For example, this models a heat sink at the chip backside, at the area drawn on layer 202:
+Thermal resistance of an npn13G2 with 8 emitters (750 µm substrate, vias merged at 2 µm with `fill_factor_correction`), against the 1747 K/W of the PDK's transistor model:
 
-```python
-thermal_objects.add_consttemp(simulation_setup.constanttemp(temp=298, source_layernum=202, target_layername='BACKSIDEGND'))
-```
+| Emitter connection | Thermal resistance, fine mesh | vs. PDK |
+|---|---:|---:|
+| none | 1901 K/W | +9 % |
+| polysilicon, 20 W/m·K | 1872 K/W | +7 % |
+| tungsten, as `EMITTER_CONTACT` | 1748 K/W | ±0 % |
 
-`PEC` vias and conductor volumes (none in these stackups) use the thermal properties of copper in thermal models: 401 W/m·K at 300 K (CRC Handbook). This also applies to a heat source whose target layer is a `PEC` volume. A heat source needs a target layer with a thickness, so a `PEC` sheet can't be its target.
+The material of the real connection is not public; the stackups use tungsten.
+
+**Mesh size at the heat source.** The heat bars are only 0.17 µm wide. A coarser mesh spreads their heat, and the transistor comes out too cool: about a third at 2 µm, 20 to 25 % at 0.5 µm, 6 to 8 % at 0.125 µm, 3 % at 0.0625 µm. Use 0.125 µm or finer to compare with the PDK. In a thermal model, `refined_cellsize` is the mesh size at the heat sources; `refined_cellsize_override` sets it for one heat source, e.g. `[['source_205', 0.0625]]`.
+
+![Mesh convergence of the npn13G2's thermal resistance, three emitter cases, against the PDK value](png/npn13G2_rth_mesh_convergence.png)
+
+### Resistors
+
+- **Heat source:** the resistor body only, as the PDK's HeatRes shape: polysilicon on the 0.4 µm of field oxide at the Activ level (thickness from the SG13G2 process specification, 20 W/m·K from Datsuk, Kaynak, Krupkina, EuroSimE 2018). With `Activ` as the target, the heat source would touch the substrate and come out far too cool.
+- **Heads:** the polysilicon under the contacts carries heat from the body into the contacts and Metal1 but is not heated. Draw it on `HEAT_RESISTOR` as plain shapes without the contacts' footprints (`Cont` passes through it). For an rhigh of 0.5 × 0.5 µm the heads lower the thermal resistance by about 40 %, for 4 × 4 µm by about 8 %.
+- **Mesh size:** 0.0625 µm is 3 to 6 % below the converged value for narrow resistors (0.5 µm wide); for 2 µm or wider, 0.125 µm is within 3 %.
+
+Resistor results are not validated yet. Thermal resistance of rhigh, rppd and rsil with heads (750 µm substrate) as a multiple of the PDK's resistor model:
+
+| Size | Alone | With 50 µm × 8 µm Metal1 lines at both ends |
+|---|---:|---:|
+| 0.5 × 0.5 µm | 0.75 | 0.52 |
+| 1 × 1 µm | 1.1 | 0.72 |
+| 1 × 4 µm | 1.7 | 1.48 |
+| 4 × 4 µm | 1.9 | 1.58 |
+
+IHP's measurements likely include the heat that leaves through the wiring. For the larger resistors, most of the temperature rise is across the oxide below the body, so the result follows from the oxide (0.4 µm, 1 W/m·K); the PDK's area term corresponds to 2.4 W/m·K. No measurement decides between the two.

@@ -162,12 +162,12 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
     for heat sources in thermal models (the top 40 nm of Activ; a 0.16 µm
     polysilicon body above the Activ level). Nothing is drawn on them in EM
     models; in a thermal model a resistor's unheated poly heads may be drawn
-    on `HEAT_RESISTOR`, without the contact footprints (see "Heat source
-    targets" in [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md)).
+    on `HEAT_RESISTOR`, without the contact footprints (see "Thermal-only
+    layers" in [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md)).
   - `EMITTER_CONTACT` (GDS 322, SG13G2 only): in thermal models, an npn13G2's
     emitter windows (EmWind) as a tungsten via from Activ to Metal1, the
     emitter's direct connection to Metal1 (no Cont there). Nothing is drawn
-    on it in EM models (see "Emitter contact" in the same README).
+    on it in EM models (see "Transistors" in the same README).
 
   These layers only appear in the model if the layout has shapes on them (or,
   for derived layers, on their source layers).
@@ -453,10 +453,10 @@ Simplify GDS), the original vias are gone and no correction is possible.
   - A heat source needs a target layer with a thickness (not a sheet). It takes
     the z range and the material of the target layer, not its shapes. In the
     latest IHP stackups use `HEAT_TRANSISTOR` for transistors and
-    `HEAT_RESISTOR` for resistors, not `Activ`: see "Heat source targets" in
+    `HEAT_RESISTOR` for resistors, not `Activ`: see "Thermal-only layers" in
     [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md).
     For an npn13G2, also draw its emitter windows on `EMITTER_CONTACT`, the
-    emitter's path into Metal1 ("Emitter contact" in the same README).
+    emitter's path into Metal1 ("Transistors" in the same README).
   - A constant-temperature boundary uses only the z position of its target
     layer, so a PEC sheet such as `BACKSIDEGND` works.
   - All materials need `ThermalConductivity` in the stackup; the latest IHP
