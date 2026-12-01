@@ -44,7 +44,7 @@ gds2palace 0.13.1, released on 30 November.
 
 ## 22 to 29 November-2026
 
-gds2palace 0.12.1 and 0.13.0, released together on 29 November.
+gds2palace 0.13.0, released on 29 November. It includes the changes of the unreleased 0.12.1.
 
 ### New
 
