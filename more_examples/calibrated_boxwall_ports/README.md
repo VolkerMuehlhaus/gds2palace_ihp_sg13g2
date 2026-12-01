@@ -169,9 +169,10 @@ On Linux with Palace installed, in `palace_model/rfcmim_boxwall_data/`:
 ./run_sim
 ```
 
-`run_sim` first solves the four standards, at ten frequencies each: nine from fstop/100 to fstop (1.8 to
-180 GHz), and the model's lowest frequency (0.01 GHz), which gives the feed lines' resistance at low frequency.
-(Until gds2palace 0.11.0 these were fstop/20, fstop/5 and fstop only; the results in this folder are from then.) Then it solves the model, and `combine_snp` writes the results into
+`run_sim` first solves the four standards, at the model's own frequencies: its adaptive sweep and its lowest
+points (0.01 and 0.02 GHz), which give the feed lines' resistance at low frequency. (Until gds2palace 0.11.0 they
+were solved at fstop/20, fstop/5 and fstop only, the results in this folder are from then; 0.11.1 to 0.13.1 used
+ten fixed frequencies.) Then it solves the model, and `combine_snp` writes the results into
 `output/rfcmim_boxwall/`:
 
 - `rfcmim_boxwall.s2p`: the raw result, as Palace computed it at the ports on the walls (see below)
@@ -277,8 +278,10 @@ What this shows:
   104° of phase at 50 GHz. The calibration removes that down to the values in the table.
 - **Most of the error was the interpolation of the line between the standards' frequencies.** Until gds2palace
   0.11.0, the standards were solved at fstop/20, fstop/5 and fstop only, and the same test gave -56 dB at 220 µm and
-  -38 dB at 1760 µm. Since 0.11.1 they are solved at nine frequencies from fstop/100 to fstop, which gains about
-  14 dB.
+  -38 dB at 1760 µm. From 0.11.1 they were solved at nine frequencies from fstop/100 to fstop, which gained about
+  14 dB (the table above). Now they are solved at the model's own frequencies, so nothing is interpolated: for the
+  880 µm line, -67 dB and 0.11° instead of -58 dB and 0.13°, and the standards solve in about half the time
+  (Palace 0.20, 2026-12-01).
 
 The test was also run with other settings. These made no difference, or only little (the last two groups were
 tested with gds2palace 0.11.0 only, at its error of -44 dB for the 880 µm line):
