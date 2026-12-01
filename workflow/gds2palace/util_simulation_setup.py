@@ -18,7 +18,7 @@
 
 # -*- coding: utf-8 -*-
 
-__version__ = "1.25.1"
+__version__ = "1.25.2"
 
 # solvers where settings['fill_factor_correction'] is applied (checked by setupEM)
 FILL_FACTOR_CORRECTION_SOLVERS = ("palace", "elmer", "elmer_thermal")
@@ -2584,6 +2584,20 @@ def create_model (excite_ports, settings):
     physical_groups_2D = [] 
     physical_groups_ports = [] 
 
+    # Elmer (EM and thermal): ElmerGrid keeps the name of a physical group only below a fixed tag number (volumes
+    # 1000, surfaces 4000: MAXBODIES and MAXBCS in its egtypes.h) and ignores the others ("Index ... too high").
+    # gmsh's automatic tags count surfaces and volumes together, so a model with many surface groups (e.g. unmerged
+    # vias) pushed the dielectrics and heat sources past 1000, and case.sif, which finds bodies by name, lost their
+    # materials and heat. For Elmer, volumes and surfaces are numbered separately from 1 (gmsh allows the same tag in
+    # two dimensions, ElmerGrid keeps bodies and boundaries apart). Palace models keep gmsh's automatic tags.
+    next_physical_tag = {2: 0, 3: 0}
+
+    def physical_tag (dim):
+        if not elmer:
+            return -1
+        next_physical_tag[dim] += 1
+        return next_physical_tag[dim]
+
     # create physical group for metal volumes
     for key in metal_volume_dict.keys():
         volume_list = metal_volume_dict[key]
@@ -2601,7 +2615,7 @@ def create_model (excite_ports, settings):
                         # low fill factors in different groups can round to the same 2 digits
                         groupname = f'{groupname}_{i}'
                     used_groupnames.add(groupname)
-                    phys_group = gmsh.model.addPhysicalGroup(3, bucket["tags"], tag=-1)
+                    phys_group = gmsh.model.addPhysicalGroup(3, bucket["tags"], tag=physical_tag(3))
                     gmsh.model.setPhysicalName(3, phys_group, groupname)
                     physical_groups_3D.append({"layername":key, "groupname":groupname, "grouptag":phys_group, "fill_factor":bucket["mean_fill_factor"]})
                     if _is_pec_material(via_metal.material) and elmer_thermal:
@@ -2616,7 +2630,7 @@ def create_model (excite_ports, settings):
                         sigma_info = f'material {via_metal.material} not found'
                     print(f'  {groupname}: {len(bucket["tags"])} volume(s), mean fill factor {bucket["mean_fill_factor"]:.3f}, {sigma_info}')
             else:
-                phys_group = gmsh.model.addPhysicalGroup(3, volume_list, tag=-1)
+                phys_group = gmsh.model.addPhysicalGroup(3, volume_list, tag=physical_tag(3))
                 gmsh.model.setPhysicalName(3, phys_group, key)
                 # store, used when creating solver config file
                 physical_groups_3D.append({"layername":key, "groupname":key, "grouptag":phys_group, "fill_factor":1.0})
@@ -2702,7 +2716,7 @@ def create_model (excite_ports, settings):
                         exit(101)
 
                 if len(new_tags)>0:
-                    phys_group = gmsh.model.addPhysicalGroup(2, new_tags, tag=-1)
+                    phys_group = gmsh.model.addPhysicalGroup(2, new_tags, tag=physical_tag(2))
                     group_name = f"{key}_{i}"
                     gmsh.model.setPhysicalName(2, phys_group, group_name)
                     # store, used when creating solver config file
@@ -2725,7 +2739,7 @@ def create_model (excite_ports, settings):
     for key in dielectric_volume_dict.keys():
         volume_list = dielectric_volume_dict[key]
         if len(volume_list)>0:
-            phys_group = gmsh.model.addPhysicalGroup(3, volume_list, tag=-1)
+            phys_group = gmsh.model.addPhysicalGroup(3, volume_list, tag=physical_tag(3))
             gmsh.model.setPhysicalName(3, phys_group, key)            
             # store, used when creating solver config file
             physical_groups_3D.append({"layername":key, "groupname":key, "grouptag":phys_group, "fill_factor":1.0})
@@ -2735,7 +2749,7 @@ def create_model (excite_ports, settings):
     for key in metal_sheet_dict.keys():
         surface_list = metal_sheet_dict[key]
         if len(surface_list)>0:
-            phys_group = gmsh.model.addPhysicalGroup(2, surface_list, tag=-1)
+            phys_group = gmsh.model.addPhysicalGroup(2, surface_list, tag=physical_tag(2))
             gmsh.model.setPhysicalName(2, phys_group, key)            
             # store, used when creating solver config file
             physical_groups_2D.append({"layername":key, "groupname":key, "grouptag":phys_group })            
@@ -2757,7 +2771,7 @@ def create_model (excite_ports, settings):
     # create physical group for port surfaces
     for key in port_dimtags_created_2D.keys():
         porttag_list = port_dimtags_created_2D[key]
-        phys_group = gmsh.model.addPhysicalGroup(2, porttag_list, tag=-1)
+        phys_group = gmsh.model.addPhysicalGroup(2, porttag_list, tag=physical_tag(2))
         gmsh.model.setPhysicalName(2, phys_group, key)               
         # store, used when creating solver config file
         physical_groups_ports.append({"layername":"Port", "groupname":key, "grouptag":phys_group })
@@ -2780,7 +2794,7 @@ def create_model (excite_ports, settings):
         for key in thermal_volume_dict.keys():
             volume_list = thermal_volume_dict[key]
             if len(volume_list)>0:
-                phys_group = gmsh.model.addPhysicalGroup(3, volume_list, tag=-1)
+                phys_group = gmsh.model.addPhysicalGroup(3, volume_list, tag=physical_tag(3))
                 gmsh.model.setPhysicalName(3, phys_group, key)
 
                 # get the material of the target layer for this source
@@ -2798,7 +2812,7 @@ def create_model (excite_ports, settings):
         for key in thermal_boundary_dict.keys():
             boundary_list = thermal_boundary_dict[key]
             if len(boundary_list)>0:
-                phys_group = gmsh.model.addPhysicalGroup(2, boundary_list, tag=-1)
+                phys_group = gmsh.model.addPhysicalGroup(2, boundary_list, tag=physical_tag(2))
                 gmsh.model.setPhysicalName(2, phys_group, key)
 
                 # get the material of the target layer for this source
@@ -3253,13 +3267,13 @@ def create_model (excite_ports, settings):
                   "result of a conductor or resistor there. Keep some air on that side, unless you have checked that this doesn't matter.")
 
 
-        phys_group_PML = gmsh.model.addPhysicalGroup(2, PML_boundaries, tag=-1)
+        phys_group_PML = gmsh.model.addPhysicalGroup(2, PML_boundaries, tag=physical_tag(2))
         gmsh.model.setPhysicalName(2, phys_group_PML, 'Absorbing_boundary')
 
-        phys_group_PEC = gmsh.model.addPhysicalGroup(2, PEC_boundaries, tag=-1)
+        phys_group_PEC = gmsh.model.addPhysicalGroup(2, PEC_boundaries, tag=physical_tag(2))
         gmsh.model.setPhysicalName(2, phys_group_PEC, 'PEC_boundary')
 
-        phys_group_PMC = gmsh.model.addPhysicalGroup(2, PMC_boundaries, tag=-1)
+        phys_group_PMC = gmsh.model.addPhysicalGroup(2, PMC_boundaries, tag=physical_tag(2))
         gmsh.model.setPhysicalName(2, phys_group_PMC, 'PMC_boundary')
 
 
@@ -3752,6 +3766,15 @@ def create_model (excite_ports, settings):
             if os.path.exists(msh_name):
                 os.remove(msh_name)
             print('   The solver cannot use a mesh with such elements: no mesh file is written.')
+            exit(1)
+
+        if elmer and (next_physical_tag[3] >= 1000 or next_physical_tag[2] >= 4000):
+            print(f'ERROR: this model has {next_physical_tag[3]} volume and {next_physical_tag[2]} surface groups. '
+                  'ElmerGrid keeps the names of at most 999 volume and 3999 surface groups, and Elmer finds the '
+                  'materials and heat sources by these names. Merge via arrays (merge_polygon_size) or model a '
+                  'smaller region. No mesh file is written.')
+            if os.path.exists(msh_name):
+                os.remove(msh_name)
             exit(1)
 
         # Save mesh
