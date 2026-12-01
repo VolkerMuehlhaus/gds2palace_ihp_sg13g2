@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 """Spiral inductor (ind_frame, 1 um mesh): 20, 50 and 100 um margin to the absorbing boundary, each solved with
-Palace 0.19.0 and with Palace 0.18.1 (before its fix of the second-order absorbing boundary).
+Palace 0.20.0 and with Palace 0.18.1 (before the fix of the second-order absorbing boundary in Palace 0.19; 0.19.0
+gave the same results as 0.20.0 on the same meshes).
 
 Reads results/snp/ and writes results/plots/story_margin.png:
-  left:  Q vs. frequency, one color per margin, solid = Palace 0.19, dashed = Palace 0.18.1
+  left:  Q vs. frequency, one color per margin, solid = Palace 0.19 / 0.20, dashed = Palace 0.18.1
   right: peak Q vs. margin for both Palace versions
 and prints the numbers quoted in README.md.
 
@@ -25,11 +26,11 @@ L_FREQ = 10e9
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3de"
 BLUE, ORANGE = "#2a78d6", "#eb6834"
 
-# margin in um, Palace 0.19 file, Palace 0.18.1 file, color (ordinal ramp, light = close boundary)
+# margin in um, Palace 0.20 file, Palace 0.18.1 file, color (ordinal ramp, light = close boundary)
 RUNS = [
-    (20, "ind_frame_margin20.s2p", "ind_frame_margin20_palace0181.s2p", "#86b6ef"),
-    (50, "ind_frame_margin50.s2p", "ind_frame_margin50_palace0181.s2p", "#2a78d6"),
-    (100, "ind_frame_margin100.s2p", "ind_frame_margin100_palace0181.s2p", "#0d366b"),
+    (20, "ind_frame_margin20_palace0200.s2p", "ind_frame_margin20_palace0181.s2p", "#86b6ef"),
+    (50, "ind_frame_margin50_palace0200.s2p", "ind_frame_margin50_palace0181.s2p", "#2a78d6"),
+    (100, "ind_frame_margin100_palace0200.s2p", "ind_frame_margin100_palace0181.s2p", "#0d366b"),
 ]
 
 
@@ -56,16 +57,17 @@ def style(ax):
 
 def plot_margin():
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.9))
-    peaks = {"0.19": [], "0.18.1": []}
+    peaks = {"0.19 / 0.20": [], "0.18.1": []}
     for margin, f19, f181, color in RUNS:
-        for fname, version, ls in ((f19, "0.19", "-"), (f181, "0.18.1", "--")):
+        for fname, version, ls in ((f19, "0.19 / 0.20", "-"), (f181, "0.18.1", "--")):
             ntw = load(fname)
             q = lqr(ntw)["Q"]
             axes[0].plot(ntw.f / 1e9, q, color=color, linewidth=2, linestyle=ls,
                          label=f"{margin} µm, Palace {version}")
             peaks[version].append(q.max())
     margins = [r[0] for r in RUNS]
-    axes[1].plot(margins, peaks["0.19"], color=BLUE, marker="o", markersize=8, linewidth=2, label="Palace 0.19")
+    axes[1].plot(margins, peaks["0.19 / 0.20"], color=BLUE, marker="o", markersize=8, linewidth=2,
+                 label="Palace 0.19 / 0.20")
     axes[1].plot(margins, peaks["0.18.1"], color=ORANGE, marker="s", markersize=8, linewidth=2, linestyle="--",
                  label="Palace 0.18.1")
     for ax in axes:
@@ -92,9 +94,9 @@ def print_numbers():
     ref = lqr(ref_ntw)
     ref_q, ref_l = ref["Q"].max(), np.interp(L_FREQ, ref_ntw.f, ref["L"])
     print(f"\n{'margin':>6s} {'Palace':>7s} {'L@10GHz':>8s} {'dL':>6s} {'R@10GHz':>8s} {'Qpeak':>6s} {'@GHz':>5s} {'dQ':>6s}"
-          "   (d = vs. 100 um, Palace 0.19)")
+          "   (d = vs. 100 um, Palace 0.20)")
     for margin, f19, f181, _ in RUNS:
-        for fname, version in ((f19, "0.19"), (f181, "0.18.1")):
+        for fname, version in ((f19, "0.20"), (f181, "0.18.1")):
             ntw = load(fname)
             m = lqr(ntw)
             l10 = np.interp(L_FREQ, ntw.f, m["L"])
