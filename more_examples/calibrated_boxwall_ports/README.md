@@ -43,7 +43,7 @@ works is in [Behind the scenes](#behind-the-scenes) at the end.
   fstop/20. The results in this folder are from 0.10.6.
   The [sanity check](#sanity-check-a-zero-length-thru) at the end was run with 0.11.1, which solves the standards
   at more frequencies.
-- **Palace** on Linux. The results in this folder are from Palace 0.19.0.
+- **Palace** on Linux. The results in this folder are from Palace 0.20.0.
 - **An up-to-date `combine_snp`** on the Linux machine, from gds2palace 0.10.0 or newer: copy it once from
   [`scripts/`](../../scripts). An older one leaves the feed lines in the result, without an error, see
   [If the result still contains the feed lines](#if-the-result-still-contains-the-feed-lines).
@@ -203,7 +203,7 @@ Open `rfcmim_boxwall_deembedding.json` (the one from this run is in [`results/`]
 | | port wall xmin (TopMetal1) | port wall xmax (Metal5) |
 |---|---|---|
 | port capacitance | 2.8 fF | 1.7 fF |
-| port series inductance | 0.04 to 0.06 pH | 0.01 to 0.02 pH |
+| port series inductance | 0.04 to 0.06 pH | 0.004 to 0.02 pH |
 | line Z0 at 9 / 36 / 180 GHz | 44.2 / 42.0 / 41.1 Ω | 43.2 / 37.4 / 36.3 Ω |
 | line n_eff at 9 / 36 / 180 GHz | 2.15 / 2.06 / 2.02 | 2.33 / 2.12 / 2.07 |
 
