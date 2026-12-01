@@ -33,6 +33,15 @@ The stackups in `XML_stackup/latest/IHP` end their file description with the dat
 **Elmer models with many surface groups**  
 In an Elmer model with more than about 1000 surface groups, e.g. a thermal model with via arrays not merged, ElmerGrid ignored the names of the volumes created last, so the dielectrics and heat sources lost their materials and heat without an error. Volumes and surfaces are now numbered separately in Elmer models. A model that still has more volumes or surfaces than ElmerGrid can name stops with a message. Palace models are unchanged.
 
+## 30 November-2026
+
+gds2palace 0.13.1, released on 30 November.
+
+### New
+
+**The agent guide ships with the package**  
+`AGENTS.md`, the guide for AI coding agents that write model scripts, is now part of the pip package, so it matches the installed version and can be read offline. `utilities.get_agents_guide_path()` returns its path. The gds2palace MCP server reads it from there.
+
 ## 22 to 29 November-2026
 
 gds2palace 0.12.1 and 0.13.0, released together on 29 November.

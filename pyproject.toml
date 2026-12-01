@@ -34,8 +34,11 @@ version = {attr = "gds2palace.__version__"}
 # gds2palace.scripts (only these three from scripts/, which also holds shell scripts and build tools); they stay
 # in scripts/ because the Linux installer downloads them from there.
 # Find them with gds2palace.utilities.get_scripts_dir().
+# AGENTS.md, the guide for AI coding agents, ships as gds2palace.guide (mapped from the repository root, only
+# that file), so that it matches the installed version and can be read offline.
+# Find it with gds2palace.utilities.get_agents_guide_path().
 [tool.setuptools]
-packages = ["gds2palace", "gds2palace.stackups"]
+packages = ["gds2palace", "gds2palace.stackups", "gds2palace.guide"]
 py-modules = ["gds2palace.scripts.combine_extend_snp", "gds2palace.scripts.palace_summary",
               "gds2palace.scripts.thermal_summary"]
 
@@ -43,9 +46,11 @@ py-modules = ["gds2palace.scripts.combine_extend_snp", "gds2palace.scripts.palac
 "gds2palace" = "workflow/gds2palace"
 "gds2palace.stackups" = "XML_stackup/latest/IHP"
 "gds2palace.scripts" = "scripts"
+"gds2palace.guide" = "."
 
 [tool.setuptools.package-data]
 "gds2palace.stackups" = ["*.xml", "README.md"]
+"gds2palace.guide" = ["AGENTS.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
