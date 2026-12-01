@@ -18,6 +18,21 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 1 December 2026 (not released yet)
+
+### New
+
+**Thermal models: the npn13G2 emitter's path into Metal1**  
+The SG13G2 stackups have a new thermal-only layer, `EMITTER_CONTACT` (GDS 322): an npn13G2's emitter windows as a tungsten via from the silicon to Metal1, the emitter's direct connection that IHP's LVS deck describes. With it, the thermal resistance of an npn13G2 with 8 emitters comes within 1 % of the PDK's transistor model (8 % above without it). The KLayout EM Export plug-in's thermal export draws it. EM models are unchanged. See "Emitter contact" in `XML_stackup/latest/IHP/README.md`.
+
+**Date of the last change in the IHP stackups**  
+The stackups in `XML_stackup/latest/IHP` end their file description with the date of their last change, e.g. `Last changed: 2026-12-01`, and setupEM shows it with the description. The Stackup Editor of setupEM and gds2openEMS updates it on every save. See "Header comments" in `doc/XML_stackup_format/XML_stackup_format.md`.
+
+### Fixes
+
+**Elmer models with many surface groups**  
+In an Elmer model with more than about 1000 surface groups, e.g. a thermal model with via arrays not merged, ElmerGrid ignored the names of the volumes created last, so the dielectrics and heat sources lost their materials and heat without an error. Volumes and surfaces are now numbered separately in Elmer models. A model that still has more volumes or surfaces than ElmerGrid can name stops with a message. Palace models are unchanged.
+
 ## 22 to 29 November-2026
 
 gds2palace 0.12.1 and 0.13.0, released together on 29 November.

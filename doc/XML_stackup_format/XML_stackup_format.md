@@ -42,6 +42,12 @@ on it) — but `read_substrate()` does print a warning if a file declares a `sch
 newer than `util_stackup_reader.SUPPORTED_SCHEMA_VERSION` (currently `"3.2"`), since such a
 file may use attributes this version of the reader doesn't know about yet.
 
+**Header comments.** A file saved with the Stackup Editor (setupEM, gds2openEMS) starts with comments: a generator
+stamp and, between two separator lines, the file description followed by `Last changed: YYYY-MM-DD`, the date of the
+last save. `read_file_description()` returns the description with the date, and setupEM shows both. They are
+comments, not attributes, so every reader version reads the file as before. The IHP stackups in
+`XML_stackup/latest/IHP` carry the date too.
+
 **Unknown attributes.** When a file is read, the reader warns about every attribute and
 element it does not know, and names the closest known one (stackup reader 1.11.1):
 
