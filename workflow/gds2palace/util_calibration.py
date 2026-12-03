@@ -25,7 +25,7 @@ wall ports on one side form one calibration group.
 
 For each group, two standards are written into the device's _data folder: the layout's cross-section at the wall,
 extruded to thru lines of length L and 2 L with ports at both ends, with the device's stackup and mesh settings, solved
-at nine frequencies from fmax/100 to fmax, plus the model's lowest frequency. combine_extend_snp.py removes the port with the double delay method (Rautio) and writes the
+at the device's own frequencies (its sweep and points). combine_extend_snp.py removes the port with the double delay method (Rautio) and writes the
 de-embedded Touchstone file.
 
 The rules come from test_data/port_deembedding_study (README.md, step 6):
@@ -52,7 +52,7 @@ from shapely.geometry import box as shapely_box
 
 from .util_stackup_reader import PEC_MATERIAL_NAME
 
-__version__ = "1.2.1"
+__version__ = "1.3.0"
 
 C0 = 299792458.0
 TOL = 1e-3                     # drawing units, the gmsh geometry tolerance
@@ -69,18 +69,16 @@ OPPOSITE = {'xmin': 'xmax', 'xmax': 'xmin', 'ymin': 'ymax', 'ymax': 'ymin'}
 TRANSVERSE = {'xmin': ('ymin', 'ymax'), 'xmax': ('ymin', 'ymax'), 'ymin': ('xmin', 'xmax'), 'ymax': ('xmin', 'xmax')}
 STANDARD_PORT_LAYER = 60001    # port layers of the standards, in memory only
 STANDARDS = (('L', 1), ('2L', 2))
-# The standards' frequencies as fractions of fmax. combine_extend_snp.py interpolates the port and the line linearly
-# between them, and a line over a thin ground changes most at low frequency, so the points are closer there. Until
-# 0.11.0 they were fmax/20, fmax/5 and fmax only, and the interpolation error of a reference plane shift was the
-# largest error of a port wall (zero-length thru, TopMetal2 line over Metal1, 1760 um, 50 GHz, 2026-11-21: residual
-# -38 dB and 0.9 degrees with three frequencies, -53 dB and 0.22 degrees with these nine; 22 points gain nothing
-# further). The points below fmax/20 are used for the line's L and C only if they agree with the one at fmax/20
-# (combine_extend_snp.py 1.6).
-STANDARD_FREQUENCY_FRACTIONS = (1 / 100, 1 / 50, 3 / 100, 1 / 20, 1 / 10, 1 / 5, 2 / 5, 7 / 10, 1)
-# The standards are also solved at the model's lowest frequency when that is below fmax/20: the loss of a feed line
-# does not follow sqrt(f) down to DC (a thin line's resistance stays at its DC value), so a reference plane shift
-# needs a solved point there, not an extrapolation (rfcmim with 35 um feeds, 2026-11-13: series R at 0.01 GHz
-# 0.74 ohm extrapolated, 0.25 ohm with the point, PDK model 0.25 ohm)
+# The standards are solved at the device's own frequencies: its sweep (adaptive or not), its points, and its field
+# dump frequencies as points (no dumps). combine_extend_snp.py then needs no interpolation of the port and the line
+# between the standards' frequencies, which was the largest error of a port wall with a few fixed frequencies
+# (zero-length thru, TopMetal2 line over Metal1, 1760 um, 50 GHz, 2026-11-21: -38 dB and 0.9 degrees with three,
+# -53 dB and 0.22 degrees with ten). A line standard needs only a few adaptive samples, so this is also faster than ten
+# fixed frequencies (2026-12-01, Palace 0.20, same meshes: zero-length thru 880 um, 4 samples per port, standards
+# 12.9 s instead of 23.6 s, residual -67 dB and 0.11 degrees instead of -58 dB and 0.13; rfcmim to 180 GHz, 4 to 7
+# samples, 84 s instead of 118 s, the same capacitor below 120 GHz). The device's lowest frequency is among them, as
+# the feed line's resistance near DC needs (rfcmim with 35 um feeds, 2026-11-13: series R at 0.01 GHz 0.74 ohm
+# extrapolated, 0.25 ohm with the point, PDK model 0.25 ohm).
 
 # local frame per wall side: u from the wall into the layout, v along the wall (shapely affine parameters)
 _TO_LOCAL = {'xmin': lambda w: [1, 0, 0, 1, -w, 0], 'xmax': lambda w: [-1, 0, 0, 1, w, 0],
@@ -1102,31 +1100,30 @@ def standard_model(group, factor, metals_list):
     return polygons, ports
 
 
-def standard_frequencies(fmax, fmin=None):
-    """the frequencies of the standards in Hz: fmax times STANDARD_FREQUENCY_FRACTIONS (fmax/100 to fmax), and the
-    model's lowest frequency fmin before them when it is lower"""
-    frequencies = [fmax * x for x in STANDARD_FREQUENCY_FRACTIONS]
-    if fmin is not None and 0 < fmin < frequencies[0] * (1 - 1e-6):
-        frequencies.insert(0, fmin)
-    return frequencies
+def _as_list(value):
+    if value is None:
+        return []
+    return list(value) if isinstance(value, (list, tuple)) else [value]
 
 
-def standard_settings(settings, group, record, factor, margin, air, boundary, fmax, fmin=None):
-    """the device's settings for one standard: same stackup, mesh and solver settings, PEC walls at both ends, the
-    device's box on the two sides along the line, the standards' frequencies (fmin: the model's lowest frequency in
-    Hz), written into the device's _data folder"""
+def standard_settings(settings, group, record, factor, margin, air, boundary):
+    """the device's settings for one standard: same stackup, mesh, solver and frequency settings (the device's field
+    dump frequencies as plain points), PEC walls at both ends, the device's box on the two sides along the line,
+    written into the device's _data folder"""
     polygons, ports = standard_model(group, factor, settings['metals_list'])
     lo, hi = TRANSVERSE[group['side']]
     i_lo, i_hi = BOX_SIDES.index(lo), BOX_SIDES.index(hi)
     out = dict(settings)
-    for key in ('fstart', 'fstop', 'fstep', 'fdump', 'save_gmsh_unrolled', 'preview_only'):
+    points = _as_list(settings.get('fpoint')) + _as_list(settings.get('fdump'))
+    for key in ('fpoint', 'fdump', 'save_gmsh_unrolled', 'preview_only'):
         out.pop(key, None)
+    if points:
+        out['fpoint'] = sorted(set(points))
     out.update({
         'allpolygons': polygons, 'simulation_ports': ports,
         'boundary': ['PEC', 'PEC', boundary[i_lo], boundary[i_hi], boundary[4], boundary[5]],
         'margin': [0, 0, margin[i_lo], margin[i_hi]],
         'air_around': [0, 0, air[i_lo], air[i_hi], air[4], air[5]],
-        'fpoint': standard_frequencies(fmax, fmin), 'adaptive_sweep': False,
         'model_basename': record['model'], 'config_suffix': '_' + record['name'],
         'no_gui': True, 'no_preview': True, '_calibration_standard': True,
     })
@@ -1151,14 +1148,20 @@ def port_information_record(result):
     return [{k: g[k] for k in keep if k in g} for g in result['groups']]
 
 
-def _frequency_count(config_filename):
-    """the number of frequencies in a standard's Palace config file (3 if it cannot be read)"""
+def _frequency_text(config_filename):
+    """how a standard's Palace config file sweeps, for run_sim: 'adaptive sweep, N frequencies' or 'N frequencies'"""
     try:
         with open(config_filename, encoding='utf-8') as f:
-            samples = json.load(f)['Solver']['Driven']['Samples']
-        return sum(len(s['Freq']) for s in samples if s.get('Type') == 'Point')
-    except (OSError, ValueError, KeyError, TypeError):
-        return 3
+            driven = json.load(f)['Solver']['Driven']
+        count = 0
+        for s in driven['Samples']:
+            if s.get('Type') == 'Point':
+                count += len(s['Freq'])
+            elif s.get('FreqStep'):
+                count += int(round((s['MaxFreq'] - s['MinFreq']) / s['FreqStep'])) + 1
+        return f"{'adaptive sweep, ' if driven.get('AdaptiveTol') else ''}{count} frequencies"
+    except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError):
+        return "frequencies of the model"
 
 
 def run_script_lines(sim_path):
@@ -1177,8 +1180,8 @@ def run_script_lines(sim_path):
     lines = []
     for i, s in enumerate(records):
         out = s['output']
-        count = _frequency_count(os.path.join(sim_path, s['config']))
-        lines += [f'echo "calibration standard {i + 1} of {len(records)}: {s["name"]}, {count} frequencies"',
+        sweep = _frequency_text(os.path.join(sim_path, s['config']))
+        lines += [f'echo "calibration standard {i + 1} of {len(records)}: {s["name"]}, {sweep}"',
                   f'if [ -f {out}/port-S.csv ] && cmp -s {s["key"]} {out}/cal.key; then',
                   f'  echo "  reused, solved $(cat {out}/cal.date 2>/dev/null)"',
                   'else',

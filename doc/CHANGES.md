@@ -18,6 +18,26 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 1 December 2026 (not released yet)
+
+### New
+
+**Thermal models: the npn13G2 emitter's path into Metal1**  
+The SG13G2 stackups have a new thermal-only layer, `EMITTER_CONTACT` (GDS 322): an npn13G2's emitter windows as a tungsten via from the silicon to Metal1, the emitter's direct connection that IHP's LVS deck describes. With it, the thermal resistance of an npn13G2 with 8 emitters comes within 1 % of the PDK's transistor model (8 % above without it). The KLayout EM Export plug-in's thermal export draws it. EM models are unchanged. See "Transistors" in `XML_stackup/latest/IHP/README.md`.
+
+**Date of the last change in the IHP stackups**  
+The stackups in `XML_stackup/latest/IHP` end their file description with the date of their last change, e.g. `Last changed: 2026-12-01`, and setupEM shows it with the description. The Stackup Editor of setupEM and gds2openEMS updates it on every save. See "Header comments" in `doc/XML_stackup_format/XML_stackup_format.md`.
+
+### Changed
+
+**Port walls: the standards are solved at the model's own frequencies**  
+The two calibration standards of a port wall now use the model's sweep (adaptive or not) and its points, instead of ten fixed frequencies. A line needs only a few samples of an adaptive sweep, and the calibration has the port and the line at every frequency of the model, without interpolation. For a zero-length thru (880 µm line, 50 GHz) the standards solve in about half the time and the residual is -67 dB instead of -58 dB; an rfcmim capacitor to 180 GHz is unchanged below 120 GHz, with standards 1.4 times faster. Existing models solve their standards once more.
+
+### Fixes
+
+**Elmer models with many surface groups**  
+In an Elmer model with more than about 1000 surface groups, e.g. a thermal model with via arrays not merged, ElmerGrid ignored the names of the volumes created last, so the dielectrics and heat sources lost their materials and heat without an error. Volumes and surfaces are now numbered separately in Elmer models. A model that still has more volumes or surfaces than ElmerGrid can name stops with a message. Palace models are unchanged.
+
 ## 30 November-2026
 
 gds2palace 0.13.1, released on 30 November.
@@ -29,7 +49,7 @@ gds2palace 0.13.1, released on 30 November.
 
 ## 22 to 29 November-2026
 
-gds2palace 0.12.1 and 0.13.0, released together on 29 November.
+gds2palace 0.13.0, released on 29 November. It includes the changes of the unreleased 0.12.1.
 
 ### New
 
@@ -64,7 +84,7 @@ Every thermal model now writes `thermal_heatflow.dat`: the heat flow through eac
 - The Palace log is shorter: `config.json` now has `"Verbose": 2` instead of 3. With Palace 0.20, level 3 printed a long report of the direct solver for every solve. The log still shows the progress, the iterations of every solve and all warnings. For the old output, set `"Verbose": 3` in `config.json`.
 - A mesh with zero-volume elements now stops the model build for Palace models too, with the location of these elements, and no mesh file is written. Before, this was only a warning for Palace models, and Palace then failed with a message that did not point to the mesh ("STRUMPACK factorization failed" or "requires a finite, nonzero real operator diagonal"). The message now also names layers with a larger mesh size from `refined_cellsize_override`. Typical cause: a mesh size of several µm at shapes with much smaller steps or gaps. Use a finer mesh there.
 - `read_gds()` prints a note when the layout has shapes on the layer number of a stackup layer that are not read, e.g. fill shapes on another datatype. `purposelist` can be left out for datatype 0.
-- Thermal simulation: two metal or via bodies may now touch, e.g. a contact passing through resistor poly; heat flows across the shared face. A resistor's unheated poly heads can be drawn on `HEAT_RESISTOR` (see "Heat source targets" in `XML_stackup/latest/IHP/README.md`). EM models still stop with "touches another conductor layer".
+- Thermal simulation: two metal or via bodies may now touch, e.g. a contact passing through resistor poly; heat flows across the shared face. A resistor's unheated poly heads can be drawn on `HEAT_RESISTOR` (see "Thermal-only layers" in `XML_stackup/latest/IHP/README.md`). EM models still stop with "touches another conductor layer".
 - When gmsh has to use its second 3D meshing method (HXT), the message now says that this can take several minutes for models with thin layers of large area. It is not a hang.
 - Thermal models solve more reliably: the default solver setting was changed, and models that stopped because the solver did not converge now run. If one still fails, set `settings['iterative'] = False` (0.12.1).
 - Elmer EM: `settings['order'] = 3` runs as order 2, with a warning; before, it ran as order 1 without a message. The new `doc/EM_model_limitations_Elmer.md` lists the differences between Elmer and Palace models (0.12.1).
@@ -190,7 +210,7 @@ A box side set to `'PORTWALL'` in `settings['boundary']` is a PEC wall at the la
 `settings['margin']` can be a list `[margin_xmin, margin_xmax, margin_ymin, margin_ymax]`.
 
 **Stackups: target layers for heat sources**  
-The latest IHP stackups have `HEAT_TRANSISTOR` (the top 40 nm of Activ) and `HEAT_RESISTOR` (polysilicon on the field oxide). With `Activ` as the target, heat sources were too thick and came out too cool. See "Heat source targets" in `XML_stackup/latest/IHP/README.md`.
+The latest IHP stackups have `HEAT_TRANSISTOR` (the top 40 nm of Activ) and `HEAT_RESISTOR` (polysilicon on the field oxide). With `Activ` as the target, heat sources were too thick and came out too cool. See "Thermal-only layers" in `XML_stackup/latest/IHP/README.md`.
 
 ### Changed behaviour
 

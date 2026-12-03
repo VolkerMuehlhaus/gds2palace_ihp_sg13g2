@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """L6n2 inductor (IHP SG13G2, 2 um mesh, conformal passivation, 'solve_inside'): distance to the absorbing boundary.
 
-Two sweeps, each solved with Palace 0.19.0 and with Palace 0.18.1 (before its fix of the second-order absorbing
-boundary):
+Two sweeps, each solved with Palace 0.20.0 and with Palace 0.18.1 (before the fix of the second-order absorbing
+boundary in Palace 0.19; 0.19.0 gave the same results as 0.20.0 on the same meshes):
   side margin 100/200/400/800 um, air around kept at 50 um
   air around 50/200/400/800 um at 400 um margin, plus 400 um air above and below only (50 um at the sides)
 
@@ -27,7 +27,7 @@ MEAS = os.path.join(HERE, "..", "..", "..", "measured_vs_simulated", "more_accur
 
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3de"
 BLUE, ORANGE = "#2a78d6", "#eb6834"
-VERSIONS = (("0190", "Palace 0.19", BLUE, "o", "-"), ("0181", "Palace 0.18.1", ORANGE, "s", "--"))
+VERSIONS = (("0200", "Palace 0.19 / 0.20", BLUE, "o", "-"), ("0181", "Palace 0.18.1", ORANGE, "s", "--"))
 
 MARGINS = [100, 200, 400, 800]   # air around 50 um
 AIRS = [50, 200, 400, 800]       # margin 400 um
@@ -100,10 +100,10 @@ def plot():
 
 def print_numbers():
     rows = [(m, 50) for m in MARGINS] + [(400, a) for a in AIRS[1:]] + [(400, "z400")]
-    print(f"\n{'margin':>6s} {'air':>5s} | {'L@1GHz 0.18.1':>13s} {'0.19':>7s} | {'Qpk 0.18.1':>10s} {'0.19':>6s} {'gap':>6s} "
+    print(f"\n{'margin':>6s} {'air':>5s} | {'L@1GHz 0.18.1':>13s} {'0.20':>7s} | {'Qpk 0.18.1':>10s} {'0.20':>6s} {'gap':>6s} "
           f"| {'SRF':>5s}")
     for m, a in rows:
-        r181, r19 = load(m, a, "0181"), load(m, a, "0190")
+        r181, r19 = load(m, a, "0181"), load(m, a, "0200")
         print(f"{m:6d} {str(a):>5s} | {r181['L1']:13.4f} {r19['L1']:7.4f} | {r181['Qpk']:10.2f} {r19['Qpk']:6.2f} "
               f"{(r19['Qpk'] / r181['Qpk'] - 1) * 100:5.1f}% | {r19['SRF']:5.2f}")
     if os.path.isfile(MEAS):

@@ -43,7 +43,7 @@ works is in [Behind the scenes](#behind-the-scenes) at the end.
   fstop/20. The results in this folder are from 0.10.6.
   The [sanity check](#sanity-check-a-zero-length-thru) at the end was run with 0.11.1, which solves the standards
   at more frequencies.
-- **Palace** on Linux. The results in this folder are from Palace 0.19.0.
+- **Palace** on Linux. The results in this folder are from Palace 0.20.0.
 - **An up-to-date `combine_snp`** on the Linux machine, from gds2palace 0.10.0 or newer: copy it once from
   [`scripts/`](../../scripts). An older one leaves the feed lines in the result, without an error, see
   [If the result still contains the feed lines](#if-the-result-still-contains-the-feed-lines).
@@ -169,9 +169,10 @@ On Linux with Palace installed, in `palace_model/rfcmim_boxwall_data/`:
 ./run_sim
 ```
 
-`run_sim` first solves the four standards, at ten frequencies each: nine from fstop/100 to fstop (1.8 to
-180 GHz), and the model's lowest frequency (0.01 GHz), which gives the feed lines' resistance at low frequency.
-(Until gds2palace 0.11.0 these were fstop/20, fstop/5 and fstop only; the results in this folder are from then.) Then it solves the model, and `combine_snp` writes the results into
+`run_sim` first solves the four standards, at the model's own frequencies: its adaptive sweep and its lowest
+points (0.01 and 0.02 GHz), which give the feed lines' resistance at low frequency. (Until gds2palace 0.11.0 they
+were solved at fstop/20, fstop/5 and fstop only, the results in this folder are from then; 0.11.1 to 0.13.1 used
+ten fixed frequencies.) Then it solves the model, and `combine_snp` writes the results into
 `output/rfcmim_boxwall/`:
 
 - `rfcmim_boxwall.s2p`: the raw result, as Palace computed it at the ports on the walls (see below)
@@ -203,7 +204,7 @@ Open `rfcmim_boxwall_deembedding.json` (the one from this run is in [`results/`]
 | | port wall xmin (TopMetal1) | port wall xmax (Metal5) |
 |---|---|---|
 | port capacitance | 2.8 fF | 1.7 fF |
-| port series inductance | 0.04 to 0.06 pH | 0.01 to 0.02 pH |
+| port series inductance | 0.04 to 0.06 pH | 0.004 to 0.02 pH |
 | line Z0 at 9 / 36 / 180 GHz | 44.2 / 42.0 / 41.1 Ω | 43.2 / 37.4 / 36.3 Ω |
 | line n_eff at 9 / 36 / 180 GHz | 2.15 / 2.06 / 2.02 | 2.33 / 2.12 / 2.07 |
 
@@ -256,7 +257,16 @@ wide, and a pair of such lines 10 µm apart, with two ports on each port wall. [
 is the single line, 880 µm long, with a 2 µm mesh and the surface conductor model; its results are in
 [`results/`](results). The other lengths and the pair use the same settings and are not in this folder.
 
-The numbers are the largest values from 0.5 to 50 GHz, with gds2palace 0.11.1:
+The numbers are the largest values from 0.5 to 50 GHz, with the standards solved at the model's own frequencies
+(gds2palace newer than 0.13.1, Palace 0.20):
+
+| Line length (shift on each side) | One line: S11 | One line: phase of S21 | Pair: reflection | Pair: coupling between the lines |
+|---|---|---|---|---|
+| 880 µm (440 µm) | -67 dB | 0.11° | -64 dB | -74 dB |
+| 1760 µm (880 µm) | -53 dB | 0.15° | -55 dB | -54 dB |
+
+With the ten fixed frequencies of gds2palace 0.11.1 to 0.13.1 (Palace 0.19; Palace 0.20 gives the same numbers
+for 880 and 1760 µm on the same meshes):
 
 | Line length (shift on each side) | One line: S11 | One line: phase of S21 | Pair: reflection | Pair: coupling between the lines |
 |---|---|---|---|---|
@@ -265,20 +275,25 @@ The numbers are the largest values from 0.5 to 50 GHz, with gds2palace 0.11.1:
 | 880 µm (440 µm) | -58 dB | 0.13° | -58 dB | -65 dB |
 | 1760 µm (880 µm) | -53 dB | 0.22° | -52 dB | -54 dB |
 
-The magnitude of S21 of the single line stays within 0.004 dB of 0 dB at 880 µm, and within 0.008 dB at 1760 µm.
-For the pair, the differential and the common mode behave alike; the common mode's reflection is about 5 dB higher
-than the differential mode's.
+The magnitude of S21 of the single line stays within 0.002 dB of 0 dB at 880 µm, and within 0.007 dB at 1760 µm.
+For the pair, the common mode's reflection is higher than the differential mode's: by 4 dB at 880 µm, and by 14 dB
+at 1760 µm, where it is -50 dB.
 
 What this shows:
 
-- **The error grows with the shifted length**, by about 6 dB each time the length doubles. Keep a reference plane
-  shift as short as the layout allows.
+- **The error grows with the shifted length**: by about 6 dB each time the length doubles with the ten fixed
+  frequencies, and by 9 to 14 dB from 880 to 1760 µm with the standards at the model's own frequencies. Keep a
+  reference plane shift as short as the layout allows.
 - **The raw result is far from a thru**: before the calibration, S11 of the 880 µm line is up to -28 dB and S21 has
   104° of phase at 50 GHz. The calibration removes that down to the values in the table.
-- **Most of the error was the interpolation of the line between the standards' frequencies.** Until gds2palace
-  0.11.0, the standards were solved at fstop/20, fstop/5 and fstop only, and the same test gave -56 dB at 220 µm and
-  -38 dB at 1760 µm. Since 0.11.1 they are solved at nine frequencies from fstop/100 to fstop, which gains about
-  14 dB.
+- **With a few fixed frequencies, most of the error was the interpolation of the line between the standards'
+  frequencies.** Until gds2palace 0.11.0, the standards were solved at fstop/20, fstop/5 and fstop only, and the same
+  test gave -56 dB at 220 µm and -38 dB at 1760 µm. From 0.11.1 they were solved at ten fixed frequencies, which
+  gained about 14 dB, but the largest error was still an interpolation peak, at 3.5 to 4 GHz between the points at
+  2.5 and 5 GHz. Now they are solved at the model's own frequencies: nothing is interpolated, and the peak is gone.
+  What is left is largest at fstop and grows with the shifted length. At 880 µm this gains 6 to 9 dB; at 1760 µm the
+  error at fstop is about as large as the old peak, so the numbers change little. The standards solve in about half
+  the time (Palace 0.20, 2026-12-01).
 
 The test was also run with other settings. These made no difference, or only little (the last two groups were
 tested with gds2palace 0.11.0 only, at its error of -44 dB for the 880 µm line):

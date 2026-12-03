@@ -2,7 +2,7 @@
 
 Volker Mühlhaus,volker@muehlhaus.com
 ---
-Document version: 2026-11-26
+Document version: 2026-12-01
 
 ## Contents
 [What's New](#whats-new)  
@@ -656,7 +656,7 @@ A via port on a port wall, e.g. from a layout tool's export, can't stay a via po
 
 #### The standards
 
-For each port wall, the tool writes two standards into the model's `_data` folder: the layout's cross-section at the wall, extruded to thru lines of length L and 2 L. They use the model's stackup, conductor model and mesh settings, because each mesh has its own small line error, and the calibration only removes it when model and standards share it. They are solved at nine frequencies from fstop/100 to fstop (fstop times 0.01, 0.02, 0.03, 0.05, 0.1, 0.2, 0.4, 0.7 and 1), and also at the model's lowest frequency when that is lower. Between these frequencies, the port and the line are interpolated, and the points are closer at low frequency, where a line over a thin ground plane changes most. The three points below fstop/20 are used for the line's inductance and capacitance only if they agree with the point at fstop/20; otherwise `combine_snp` prints a note and uses them for the resistance only. The model's lowest frequency is there for the feed line's resistance: a thin line's resistance stays at its DC value at low frequency, and a reference plane shift must remove that, not an extrapolated value. Both ends of a line have the same cross-section, so two such port walls share one pair of standards.
+For each port wall, the tool writes two standards into the model's `_data` folder: the layout's cross-section at the wall, extruded to thru lines of length L and 2 L. They use the model's stackup, conductor model and mesh settings, because each mesh has its own small line error, and the calibration only removes it when model and standards share it. They are solved at the model's own frequencies: its sweep (adaptive or not) and its points; the model's field dump frequencies are solved as plain points, without dumps. So the calibration has the port and the line at every frequency of the model, without interpolation, and a line needs only a few samples of an adaptive sweep. The points between fstop/100 and fstop/20 are used for the line's inductance and capacitance only if they agree with the point at fstop/20; otherwise `combine_snp` prints a note and uses them for the resistance only. The model's lowest frequency is there for the feed line's resistance: a thin line's resistance stays at its DC value at low frequency, and a reference plane shift must remove that, not an extrapolated value. Both ends of a line have the same cross-section, so two such port walls share one pair of standards.
 
 The length follows from the size of the cross-section at the cut:
 
@@ -1391,7 +1391,7 @@ thermal_objects.add_consttemp(simulation_setup.constanttemp(
 
 The marker layers must be in the layer list that `read_gds()` reads, like port layers in an EM model: add `layernumbers.extend(thermal_objects.layers)` before calling `read_gds()`, or the marker polygons are not read.
 
-The target layer for a heat source must be a volume (`Zmax` larger than `Zmin`). In the latest IHP stackups, use `HEAT_TRANSISTOR` for transistors and `HEAT_RESISTOR` for resistors as targets: see "Heat source targets" in [`XML_stackup/latest/IHP/README.md`](../../XML_stackup/latest/IHP/README.md). The target layer for a constant-temperature boundary is usually a zero-thickness sheet layer (`Zmax = Zmin`) — if it has finite thickness instead, two boundaries are created, one at each face.
+The target layer for a heat source must be a volume (`Zmax` larger than `Zmin`). In the latest IHP stackups, use `HEAT_TRANSISTOR` for transistors and `HEAT_RESISTOR` for resistors as targets: see "Thermal-only layers" in [`XML_stackup/latest/IHP/README.md`](../../XML_stackup/latest/IHP/README.md). The target layer for a constant-temperature boundary is usually a zero-thickness sheet layer (`Zmax = Zmin`) — if it has finite thickness instead, two boundaries are created, one at each face.
 
 The reserved material `PEC` has no thermal properties. In a thermal model, PEC sheets are ignored (as a target of a constant-temperature boundary, they only give its z position), and PEC volumes get the thermal conductivity of copper.
 

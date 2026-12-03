@@ -310,16 +310,32 @@ def test_model_files_and_run_script(stack, tmp_path):
     info = json.load(open(os.path.join(sim_path, 'port_information.json')))
     assert info['port_walls'][0]['ports'] == [1, 2] and info['port_walls'][0]['standards'][1]['length'] == 400
     std = json.load(open(os.path.join(sim_path, 'config_cal_xmin_L.json')))
-    assert std['Solver']['Driven']['Samples'] == [{'Type': 'Point', 'Freq': [0.01, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0, 40.0, 70.0, 100.0], 'SaveStep': 0}]
+    model = json.load(open(os.path.join(sim_path, 'config.json')))
+    # the standards are solved at the model's own frequencies (its adaptive sweep and low points): no interpolation
+    assert std['Solver']['Driven'] == model['Solver']['Driven'] and model['Solver']['Driven']['AdaptiveTol'] > 0
     assert std['Problem']['Output'] == 'output/line_cal_xmin_L' and len(std['Boundaries']['LumpedPort']) == 4
     run = open(os.path.join(sim_path, 'run_sim')).read()
     assert run.index('config_cal_xmin_L.json') < run.index('config_cal_xmin_2L.json') < run.index('run_palace config.json')
+    assert 'cal_xmin_L, adaptive sweep, 22 frequencies' in run      # 5 to 100 GHz in 5 GHz steps, and 0.01, 0.02 GHz
     # the model carries the combine script of the gds2palace that wrote it; run_sim warns about a wrapper that
     # would not use it
     assert 'combine_extend_snp.py' in files
     assert run.index('run_palace config.json') < run.index('WARNING: your combine_snp') < run.rindex('combine_snp\n')
     assert open(os.path.join(sim_path, 'combine_extend_snp.py')).read() == \
         open(os.path.join(utilities.get_scripts_dir(), 'combine_extend_snp.py')).read()
+
+
+def test_standards_take_the_model_frequencies(monkeypatch):
+    """a standard keeps the model's sweep and points; field dump frequencies become plain points (no dumps)"""
+    monkeypatch.setattr(calibration, 'standard_model', lambda group, factor, metals: ([], None))
+    group = {'side': 'xmin'}
+    record = {'model': 'dev_cal_xmin_L', 'name': 'cal_xmin_L'}
+    settings = {'fstart': 0, 'fstop': 50e9, 'fstep': 1e9, 'adaptive_sweep': True, 'fpoint': [30e9, 10e9],
+                'fdump': 20e9, 'metals_list': None}
+    std, _ = calibration.standard_settings(settings, group, record, 1, [0, 0, 10, 10], [0, 0, 5, 5, 5, 5],
+                                           ['PORTWALL', 'ABC', 'ABC', 'ABC', 'ABC', 'ABC'])
+    assert (std['fstart'], std['fstop'], std['fstep'], std['adaptive_sweep']) == (0, 50e9, 1e9, True)
+    assert std['fpoint'] == [10e9, 20e9, 30e9] and 'fdump' not in std
 
 
 def test_no_air_on_any_side_wall(stack, tmp_path):
