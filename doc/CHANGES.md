@@ -36,6 +36,9 @@ The stackups in `XML_stackup/latest/IHP` end their file description with the dat
 **Port walls: the standards are solved at the model's own frequencies**  
 The two calibration standards of a port wall now use the model's sweep (adaptive or not) and its points, instead of ten fixed frequencies. A line needs only a few samples of an adaptive sweep, and the calibration has the port and the line at every frequency of the model, without interpolation. For a zero-length thru (880 µm line, 50 GHz) the standards solve in about half the time and the residual is -67 dB instead of -58 dB; an rfcmim capacitor to 180 GHz is unchanged below 120 GHz, with standards 1.4 times faster. Existing models solve their standards once more.
 
+**combine_snp: older models use the installed gds2palace**  
+A model written before gds2palace 0.10.0 has no `combine_extend_snp.py` of its own. For such a model, `combine_snp` now runs the one of the gds2palace in the venv (`python -m gds2palace.scripts.combine_extend_snp`), which is updated with gds2palace. Before, it ran a copy in `~/scripts`, or one the Linux installer had downloaded from GitHub once, which stayed old. This applies to `scripts/combine_snp` and to the `combine_snp` that the Linux installer writes; re-run the installer or update your own `combine_snp` to get it. Under WSL, `install_palace_wsl.sh` keeps a downloaded copy, because its helper venv has no gds2palace. Newer models are not affected: they always use their own copy.
+
 ### Fixes
 
 **Elmer models with many surface groups**  
