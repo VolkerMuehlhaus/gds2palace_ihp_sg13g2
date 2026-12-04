@@ -398,6 +398,11 @@ Simplify GDS), the original vias are gone and no correction is possible.
      `run_palace`: use `ssh host "source ~/.profile && ./run_sim"`.
    - Run several models one after another unless the host has RAM and cores
      for parallel runs; AMR runs can use most of a machine's RAM.
+   Before the first run on a machine, check the Palace installation itself:
+   `python -m gds2palace.scripts.check_palace` (gds2palace 0.13.2 and newer) solves a small
+   thru line that ships with the package through `run_palace` and `combine_snp`, compares
+   with stored values and prints the run times; `Palace <version> is ready` means the chain
+   works. It needs `run_palace` on PATH and scikit-rf.
 4. **Check the run**: [`scripts/palace_summary.py`](scripts/README.md) prints
    degrees of freedom, solve time, peak RAM, GMRES iterations per solve and
    AMR error indicators, and exits non-zero if a run has no results. It warns

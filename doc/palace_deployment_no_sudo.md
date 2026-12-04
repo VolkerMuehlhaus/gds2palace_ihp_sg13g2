@@ -364,9 +364,12 @@ is about a hundred lines and does three things:
 - *At install time*, as the last step of `install_palace`. This is the proof that Palace
   works on this machine. It runs through `run_palace`, not through `palace` directly, so the
   whole chain is tested: the wrapper, the core count, the MPI launcher, the output files.
-- *On demand*, as `python -m gds2palace.scripts.install_palace --test` and as a menu entry in
-  setupEM. When a user reports that a model fails, the first question is whether the test
-  passes. That separates a broken Palace installation from a broken model.
+  The size target for the model was a few seconds of solve time on a workstation, so that
+  the install does not feel stuck; it is a design target for the model, not a limit.
+- *On demand*, as `python -m gds2palace.scripts.check_palace` (implemented 2026-12-04, in
+  `scripts/check_palace.py`) and later as a menu entry in setupEM. When a user reports that a
+  model fails, the first question is whether the test passes. That separates a broken Palace
+  installation from a broken model.
 - *For the maintainer*, as a pytest marker `palace` in gds2palace that runs two or three
   reference models through the installed Palace and compares with stored results. This test
   runs before a new Palace version is accepted and before the version floor in
@@ -376,7 +379,9 @@ is about a hundred lines and does three things:
 What the test checks: 1 rank and 2 ranks give the same S-parameters. The values match the
 stored ones within a tolerance. `combine_snp` produces a Touchstone file. The physics is
 right: S21 near 0 dB and S11 well below -30 dB for a matched thru line. The test prints the
-differences, not only pass or fail.
+differences and the run times, not only pass or fail. Run time is never a criterion: the
+model solves in seconds on a workstation and may take a minute or more on a laptop or in
+WSL. A timeout of 30 minutes catches only a hung run.
 
 Two design points:
 
@@ -384,11 +389,14 @@ Two design points:
   depends on the gmsh version, so the test carries a ready `config.json`, a small `.msh` and
   the expected `port-S.csv`. This isolates Palace. The `line_viaport` example is too big for
   this, 7 MB of mesh and a minute on 16 cores. A short thru line with a coarse mesh and two
-  or three frequencies gives about 1 MB and a few seconds. The budget at install time is
-  15 seconds.
-- The tolerance must allow for Palace versions. Two builds of the same version agreed to
-  5e-7 in Part IV. Different versions change direct solvers and compression, so the stored
-  values get a tolerance of about 1e-3 dB and 0.01 degrees. The physics check catches a gross
+  or three frequencies gives a small file and a few seconds. As built: a 120 µm line written by
+  code, a 25 µm chip, two frequencies, a 0.16 MB mesh, 10 s on one rank and 4 s on two ranks
+  with Palace 0.20.0 on the workstation of Part IV.
+- The tolerance must allow for Palace versions. Measured with the shipped thru line: Palace
+  0.19.0 against the stored 0.20.0 values differs by 8e-4 dB, and 1 against 2 ranks of 0.20.0
+  by 2.6e-4 dB, because the direct solvers partition differently. The stored values therefore
+  get a tolerance of 5e-3 dB and 0.05 degrees, and the rank comparison 2e-3 dB and 0.02
+  degrees. A solver problem shows up as 0.01 dB or more. The physics check catches a gross
   error whatever the version.
 
 Why a written wrapper and not a `run_palace` console script in gds2palace: gds2palace is

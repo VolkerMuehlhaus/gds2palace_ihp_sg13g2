@@ -3,10 +3,13 @@
 ```
 python -m pytest tests                  # everything without meshing the examples, about 1.5 min
 python -m pytest tests -m examples      # the model files of the examples, with meshing, about 5 min
+python -m pytest tests -m palace        # solves the stored reference meshes with the installed Palace, 1 to 3 min
 ```
 
-Needs `pytest` and `scikit-rf` in addition to gds2palace. No Palace run, no gmsh window.
-The same two commands run on GitHub for every push and pull request (`.github/workflows/tests.yml`).
+Needs `pytest` and `scikit-rf` in addition to gds2palace. The first two run no Palace and open no gmsh
+window; they run on GitHub for every push and pull request (`.github/workflows/tests.yml`). The third
+needs `run_palace` on PATH and is skipped without it; it is the maintainer's check of a Palace
+installation or a new Palace version, see "The Palace tests" below.
 
 ## What is tested
 
@@ -23,6 +26,8 @@ The same two commands run on GitHub for every push and pull request (`.github/wo
 | `test_via_merge_ring.py` | Via array merging keeps a ring of vias around an opening (a guard ring) whole |
 | `test_stackup_reader.py` | Stackup reader edge cases: sheets by numeric Zmin/Zmax, negative Substrate Offset, sorted table points, unique layer names |
 | `test_elmer_order.py` | Elmer EM models: FEM order 3 runs as order 2, with a warning |
+| `test_palace_runs.py` | Stored reference meshes solved with the installed Palace, compared with stored results (marker `palace`) |
+| `test_package_data.py` | Files that ship in the wheel: AGENTS.md, the smoke test model |
 | `test_sibling_copies.py` | Files copied by hand between the sibling repositories (stackup reader, Stackup Editor, run scripts, bundled stackups, PDF build) have not drifted apart, and the functions that the GDS readers of gds2palace and gds2openEMS share still have the same code. Intended differences are recorded in `tests/sibling_copies/`; `UPDATE_SIBLING_COPIES=1` rewrites them. Skipped when the sibling repositories are not next to this one |
 
 ## The example tests
@@ -61,6 +66,27 @@ changed:
 ```
 UPDATE_GOLDEN=1 python -m pytest tests -m examples
 ```
+
+## The Palace tests
+
+`tests/golden/palace/` holds small reference models, each a folder with `config.json`, a coarse
+`.msh`, `port_information.json` and `port-S.csv`, the expected result. The meshes are stored, not
+regenerated, so a difference comes from Palace and not from gmsh. `test_palace_runs.py` solves each
+model through `run_palace` and compares with the stored result, within 5e-3 dB and 0.05 degrees (the
+tolerances of `check_palace`). Two builds of the same Palace version agree to about 1e-6, and Palace
+0.19.0 against 0.20.0 differed by about 1e-3 dB on these models; the tolerance leaves room for such
+version differences in the direct solvers. The test prints the largest differences. When a new Palace version
+is accepted, store its results:
+
+```
+UPDATE_GOLDEN=1 python -m pytest tests -m palace
+```
+
+`make_models.py` in that folder rebuilds the models from the example layouts with gds2palace; needed
+only when the config schema that gds2palace writes changes. The README there records the Palace
+version of the stored results. The `smoke_line` model also ships in the package as
+`gds2palace/testdata/palace_smoke`, for `python -m gds2palace.scripts.check_palace`, the smoke test of
+a Palace installation (`scripts/README.md`).
 
 ## Fixtures in `tests/data`
 

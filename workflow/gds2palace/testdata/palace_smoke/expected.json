@@ -1,0 +1,6 @@
+{
+  "palace_version": "v0.20.0",
+  "palace_build": "palace_0200_x86_64_v3.sif (Spack, x86_64_v3), 2 MPI ranks",
+  "date": "2026-12-04",
+  "note": "port-S.csv was written by this Palace version. Another version may differ slightly: 0.19.0 by up to 1e-3 dB, 0.18.1 by up to 0.1 dB in |S11| and 2.4 degrees on the smoke line."
+}

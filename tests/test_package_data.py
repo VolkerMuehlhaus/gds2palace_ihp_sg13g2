@@ -1,4 +1,4 @@
-"""Files that ship with the pip package besides the code: here the agent guide AGENTS.md."""
+"""Files that ship with the pip package besides the code: the agent guide AGENTS.md and the Palace smoke test model."""
 
 import os
 
@@ -22,3 +22,20 @@ def test_agents_guide_is_in_the_wheel():
     assert "gds2palace.guide" in setuptools["packages"]
     assert setuptools["package-dir"]["gds2palace.guide"] == "."
     assert setuptools["package-data"]["gds2palace.guide"] == ["AGENTS.md"]
+
+
+def test_smoke_model_is_found():
+    path = utilities.get_testdata_dir()
+    assert path is not None
+    for name in ("config.json", "port_information.json", "port-S.csv", "expected.json", "README.md"):
+        assert os.path.isfile(os.path.join(path, name)), name
+    assert any(f.endswith(".msh") for f in os.listdir(path))
+
+
+def test_smoke_model_is_in_the_wheel():
+    tomllib = pytest.importorskip("tomllib")
+    with open(os.path.join(ROOT, "pyproject.toml"), "rb") as f:
+        setuptools = tomllib.load(f)["tool"]["setuptools"]
+    # get_testdata_dir() looks for gds2palace/testdata/palace_smoke in an installed package
+    assert "testdata/palace_smoke/*" in setuptools["package-data"]["gds2palace"]
+    assert "gds2palace.scripts.check_palace" in setuptools["py-modules"]

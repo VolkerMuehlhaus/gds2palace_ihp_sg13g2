@@ -30,17 +30,19 @@ version = {attr = "gds2palace.__version__"}
 # The latest IHP stackup files ship inside the wheel as gds2palace.stackups,
 # mapped from XML_stackup/latest/IHP so there is only one copy in the repo.
 # Find them with gds2palace.utilities.get_stackup_path().
-# The result tools combine_extend_snp.py, palace_summary.py and thermal_summary.py ship as
-# gds2palace.scripts (only these three from scripts/, which also holds shell scripts and build tools); they stay
-# in scripts/ because the Linux installer downloads them from there.
+# The result tools combine_extend_snp.py, palace_summary.py and thermal_summary.py, and the Palace smoke test
+# check_palace.py, ship as gds2palace.scripts (only these four from scripts/, which also holds shell scripts and
+# build tools); they stay in scripts/ because the Linux installer downloads them from there.
 # Find them with gds2palace.utilities.get_scripts_dir().
+# The smoke test model (config.json, mesh, expected results) ships as gds2palace/testdata/palace_smoke, built by
+# tests/golden/palace/make_models.py. Find it with gds2palace.utilities.get_testdata_dir().
 # AGENTS.md, the guide for AI coding agents, ships as gds2palace.guide (mapped from the repository root, only
 # that file), so that it matches the installed version and can be read offline.
 # Find it with gds2palace.utilities.get_agents_guide_path().
 [tool.setuptools]
 packages = ["gds2palace", "gds2palace.stackups", "gds2palace.guide"]
 py-modules = ["gds2palace.scripts.combine_extend_snp", "gds2palace.scripts.palace_summary",
-              "gds2palace.scripts.thermal_summary"]
+              "gds2palace.scripts.thermal_summary", "gds2palace.scripts.check_palace"]
 
 [tool.setuptools.package-dir]
 "gds2palace" = "workflow/gds2palace"
@@ -49,6 +51,7 @@ py-modules = ["gds2palace.scripts.combine_extend_snp", "gds2palace.scripts.palac
 "gds2palace.guide" = "."
 
 [tool.setuptools.package-data]
+"gds2palace" = ["testdata/palace_smoke/*"]
 "gds2palace.stackups" = ["*.xml", "README.md"]
 "gds2palace.guide" = ["AGENTS.md"]
 
@@ -56,5 +59,6 @@ py-modules = ["gds2palace.scripts.combine_extend_snp", "gds2palace.scripts.palac
 testpaths = ["tests"]
 markers = [
     "examples: model files of the shipped examples, with meshing (minutes); run with -m examples",
+    "palace: solves stored reference meshes with the installed Palace (run_palace on PATH) and compares with stored results; run with -m palace",
 ]
-addopts = "-m 'not examples'"
+addopts = "-m 'not examples and not palace'"

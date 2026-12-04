@@ -136,6 +136,23 @@ def get_scripts_dir ():
     return None
 
 
+def get_testdata_dir (name='palace_smoke'):
+    """Folder with a small ready-made test model that ships with gds2palace: config.json, mesh,
+    port_information.json and the expected port-S.csv. Used by gds2palace.scripts.check_palace
+    (the Palace smoke test) and by the tests with marker `palace`.
+    Args:
+        name (string): model name, default 'palace_smoke'
+    Returns:
+        string: path of that folder, or None if it is not found
+    """
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidate = os.path.join(here, 'testdata', name)
+    if os.path.isfile(os.path.join(candidate, 'config.json')):
+        return os.path.normpath(candidate)
+    return None
+
+
 def get_agents_guide_path ():
     """AGENTS.md, the guide for AI coding agents that write model scripts, as it ships with this
     version of gds2palace. Its links are relative to the root of the gds2palace_ihp_sg13g2 repository.
