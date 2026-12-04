@@ -63,6 +63,11 @@ setupEM, and Palace on the Linux machine. The **Run** button of setupEM uses
 results back. This needs passwordless ssh, see `scripts/README.md`. On the laptop you need
 only setupEM, nothing from Part I.
 
+If you want setupEM on the Linux machine itself and it does not start, it is missing a few
+X11 libraries that only an administrator can install. Ask for the packages listed under
+"Missing libraries" in the setupEM README, or run setupEM on your laptop. Everything else in
+this part works without them.
+
 On Windows, Palace keeps running in WSL, installed by the Windows installer as today. There
 is a Windows version of `palace-solver`, but it crashes on gds2palace models, see Part IV.
 
@@ -469,11 +474,18 @@ The user view is the last section of Part I.
   CPython. Neither `python3-venv` nor an old system Python matters then. The recommended
   form is `uv venv ~/venv/palace --python 3.12`, followed by `pip install` as today. The venv
   layout and path that all documentation assumes stay the same.
-- **Qt libraries.** Two candidates, both untested: a pixi or micromamba environment with
-  conda-forge `pyside6`, which brings the xcb libraries as dependencies, followed by
-  `pip install setupEM` into it. Or only the xcb libraries from conda-forge on
-  `LD_LIBRARY_PATH`, with PySide6 from PyPI. Headless users need neither. The usual split in
-  Part I keeps the GUI on the laptop.
+- **The GUI.** The setupEM window needs 25 X11 libraries from the host, measured with
+  `ldd` on the PySide6 xcb plugin in a bare `ubuntu:22.04` container: `libxcb` and eleven
+  `libxcb-*` utilities, `libxkbcommon`, `libX11`, `libGL`, `libEGL`, `libdbus-1`,
+  `libfontconfig`, `libfreetype` and `libglib`. Every Linux desktop has them. A server
+  account without sudo may lack the xcb ones. A conda-forge environment could supply all of
+  them, since `qt6-main` depends on exactly this set and conda-forge `pyside6` carries a
+  dist-info that pip accepts. It was not pursued: it means a second package manager and a
+  500 MB environment for the user, a Qt version behind PyPI, an untested mix of conda-forge
+  Mesa with the host's graphics driver for the 3D field viewer, and one more install path to
+  support, for the few users who want a Qt window on a server. The decision: the no-sudo goal
+  is the solver and the headless workflow. The GUI belongs on the laptop, and on a server the
+  administrator installs the packages from the setupEM README.
 
 ## 4.6 Fallbacks and insurance
 
@@ -520,8 +532,9 @@ A sober look at the plan, written for the maintainer.
 - Nothing else gets simpler. The model script, ports, stackup choice, mesh settings and
   `run_sim` are untouched. If most support questions are about modelling and not about
   installation, this plan addresses the smaller share.
-- The GUI stays out of reach without root. The conda-forge route for Qt is untested. The
-  honest Part I is a headless workflow plus a laptop, not a one-command experience.
+- The GUI stays out of reach without root. A conda-forge route exists on paper and was
+  dropped as not worth its cost, see 4.5. The honest Part I is a headless workflow plus a
+  laptop, not a one-command experience.
 - "Always newest" now depends on a third party. Palace 0.20.0 was two weeks old on
   2026-12-04 and `palace-solver` was still at 0.19.0. Our own image was ready three days
   after the tag. Users get new Palace releases later than today, not sooner.
@@ -550,7 +563,7 @@ A sober look at the plan, written for the maintainer.
 **Order of implementation.** The small parts first, because they pay off regardless: the
 process-name fix, the smoke test, the pytest marker, the `combine_snp` fallback. Then the
 extra and `install_palace`. Decide after a few months of `palace-solver` releases whether the
-Apptainer image becomes legacy. Do not expect fewer support questions beyond the
+Apptainer image becomes legacy. The maintainer dropped the conda-forge route for the GUI. Do not expect fewer support questions beyond the
 installation ones.
 
 ## 7. History of this document (2026-12-04)
