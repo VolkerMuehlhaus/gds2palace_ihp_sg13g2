@@ -19,7 +19,7 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## From 1 December 2026 (not released yet)
+## From 1 December 2026 (0.13.2, not released yet)
 
 ### New
 
