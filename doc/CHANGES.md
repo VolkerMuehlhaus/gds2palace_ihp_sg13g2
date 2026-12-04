@@ -45,6 +45,9 @@ The stackups in `XML_stackup/latest/IHP` end their file description with the dat
 
 ### Changed
 
+**gds2palace loads gmsh only when a model is built**  
+`import gds2palace` no longer loads gmsh; the modules are loaded on first use. So the result and check tools (`python -m gds2palace.scripts.check_system_libs`, `check_palace`, `palace_summary`, `combine_extend_snp`) and `stackup_reader` start on a Linux machine without the X11 and OpenGL libraries that gmsh needs, and `check_system_libs` can name the missing ones instead of failing with "libGLU.so.1 not found". Model scripts are unchanged: `from gds2palace import *` gives the same names as before, and without gmsh's libraries it stops at that line, as before.
+
 **Port walls: the standards are solved at the model's own frequencies**  
 The two calibration standards of a port wall now use the model's sweep (adaptive or not) and its points, instead of ten fixed frequencies. A line needs only a few samples of an adaptive sweep, and the calibration has the port and the line at every frequency of the model, without interpolation. For a zero-length thru (880 µm line, 50 GHz) the standards solve in about half the time and the residual is -67 dB instead of -58 dB; an rfcmim capacitor to 180 GHz is unchanged below 120 GHz, with standards 1.4 times faster. Existing models solve their standards once more.
 
