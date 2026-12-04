@@ -399,8 +399,9 @@ Simplify GDS), the original vias are gone and no correction is possible.
    - Run several models one after another unless the host has RAM and cores
      for parallel runs; AMR runs can use most of a machine's RAM.
 4. **Check the run**: [`scripts/palace_summary.py`](scripts/README.md) prints
-   degrees of freedom, solve time, peak RAM and AMR error indicators, and
-   exits non-zero if a run has no results. With only the pip package
+   degrees of freedom, solve time, peak RAM, GMRES iterations per solve and
+   AMR error indicators, and exits non-zero if a run has no results. It warns
+   above 100 iterations per solve (gds2palace models usually need 10 to 40). With only the pip package
    (gds2palace 0.9.2 and newer): `python -m gds2palace.scripts.palace_summary <path>`
    (needs scikit-rf). Search the Palace log for
    `did NOT converge`: S-parameters at those frequencies are unreliable.

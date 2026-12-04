@@ -558,7 +558,7 @@ suffix.
 ### How do I check whether a run actually finished, from a script?
 
 `python scripts/palace_summary.py <path>` prints DOF, mesh size, solve time,
-peak RAM and (for AMR) error indicators, and — usefully for automation —
+peak RAM, GMRES iterations per solve and (for AMR) error indicators, and — usefully for automation —
 **exits with a nonzero status if any run it looked at has no results yet**,
 so it can be chained after `run_palace` to detect completion without parsing
 `palace.json` yourself.

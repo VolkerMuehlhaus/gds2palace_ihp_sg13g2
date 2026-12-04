@@ -25,6 +25,9 @@ Each dated section below lists the new features first, then changed behaviour, t
 **Thermal models: the npn13G2 emitter's path into Metal1**  
 The SG13G2 stackups have a new thermal-only layer, `EMITTER_CONTACT` (GDS 322): an npn13G2's emitter windows as a tungsten via from the silicon to Metal1, the emitter's direct connection that IHP's LVS deck describes. With it, the thermal resistance of an npn13G2 with 8 emitters comes within 1 % of the PDK's transistor model (8 % above without it). The KLayout EM Export plug-in's thermal export draws it. EM models are unchanged. See "Transistors" in `XML_stackup/latest/IHP/README.md`.
 
+**palace_summary.py: GMRES iterations per solve**  
+`palace_summary.py` (and the MCP server's `summarize_results`) now prints the average number of GMRES iterations per linear solve, from `palace.json`, and an AMR run has it as a column. Above 100 it warns: gds2palace's models need 10 to 40 (median 17 in 59 runs of the examples), and solves that reach `settings['solver_maxits']` stop without convergence. If the run has no `ComplexCoarseSolve` (models from before gds2palace 0.8.0, or `settings['complex_coarse_solve'] = False`), the warning suggests turning it on: a 200-300 GHz dipole needed 319 iterations and 6 h 40 min without it, and 31 to 36 iterations with it. See "Show simulation log / report" in `scripts/README.md`.
+
 **Date of the last change in the IHP stackups**  
 The stackups in `XML_stackup/latest/IHP` end their file description with the date of their last change, e.g. `Last changed: 2026-12-01`, and setupEM shows it with the description. The Stackup Editor of setupEM and gds2openEMS updates it on every save. See "Header comments" in `doc/XML_stackup_format/XML_stackup_format.md`.
 

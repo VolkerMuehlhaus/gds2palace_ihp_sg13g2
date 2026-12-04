@@ -45,7 +45,10 @@ This script was successfully used to send simulation from setupEM + gds2palace o
 - mesh size
 - simulation time
 - peak RAM
+- GMRES iterations per linear solve, on average
 - adaptive-mesh-refinement error indicators 
+
+gds2palace models usually need 10 to 40 GMRES iterations per solve. Above 100, palace_summary.py prints a warning: the preconditioner works poorly for that model, which costs run time, and solves that reach `settings['solver_maxits']` stop without convergence (`did NOT converge` in the Palace log). For a run without `ComplexCoarseSolve` (models from before gds2palace 0.8.0, or `settings['complex_coarse_solve'] = False`), the warning suggests turning it on, which is the usual remedy.
 
 Run `palace_summary.py` with no arguments from inside the `<model>_data` directory that contains `config.json`, or pass a path as an argument. That path is searched recursively for every `<model>_data` directory (identified by containing a `config.json`).  
 

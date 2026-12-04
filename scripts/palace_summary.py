@@ -37,9 +37,14 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 from combine_extend_snp import parse_palace_csv
 
-__version__ = "1.0"
+__version__ = "1.1"
 
 _ITERATION_RE = re.compile(r'^iteration(\d+)$')
+
+# GMRES iterations per solve above which the summary warns. gds2palace's models need 10 to 40 (median 17
+# in 59 runs of the examples). Without ComplexCoarseSolve a 200-300 GHz dipole needed 319 (6 h 40 min,
+# Palace 0.14), with it 31 to 36; a 24 GHz Rotman lens on a PCB 203 instead of 40 (4.6 times the run time).
+_HIGH_ITERATIONS = 100
 
 
 def _find_output_dir(run_path, model_basename):
@@ -58,6 +63,18 @@ def _find_output_dir(run_path, model_basename):
     return os.path.normpath(os.path.join(run_path, output_rel))
 
 
+def _read_linear_config(run_path):
+    """(MaxIts, ComplexCoarseSolve) of the run's config.json Solver.Linear, with Palace's defaults
+    (100, False) for keys not set, or (None, None) without a readable config.json."""
+    try:
+        with open(os.path.join(run_path, 'config.json'), 'r', encoding='utf-8') as f:
+            config = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return None, None
+    linear = config.get('Solver', {}).get('Linear', {})
+    return linear.get('MaxIts', 100), bool(linear.get('ComplexCoarseSolve', False))
+
+
 def _read_palace_json(dir_path):
     path = os.path.join(dir_path, 'palace.json')
     if not os.path.isfile(path):
@@ -72,7 +89,37 @@ def _read_palace_json(dir_path):
         'peak_ram_mb': data.get('PeakMemoryMegabytes', {}).get('Total'),
         'dof': data.get('Problem', {}).get('DegreesOfFreedom'),
         'mesh_elements': data.get('Problem', {}).get('MeshElements'),
+        # driven solves and their GMRES iterations, summed (no maximum in palace.json)
+        'linear_solves': data.get('LinearSolver', {}).get('TotalSolves'),
+        'linear_its': data.get('LinearSolver', {}).get('TotalIts'),
     }
+
+
+def _average_iterations(summary):
+    """GMRES iterations per solve of a _read_palace_json() result, or None."""
+    if not summary or not summary.get('linear_solves') or summary.get('linear_its') is None:
+        return None
+    return summary['linear_its'] / summary['linear_solves']
+
+
+def _iteration_warning(avg_its, max_its, complex_coarse):
+    """Lines that explain a high average GMRES iteration count, or [] when it is normal."""
+    if avg_its is None or avg_its <= _HIGH_ITERATIONS:
+        return []
+    limit = f" ({max_its})" if max_its else ""
+    lines = [
+        f"WARNING: {avg_its:.0f} GMRES iterations per solve on average; gds2palace models usually need 10 to 40.",
+        "         The preconditioner works poorly for this model, which costs run time, and solves that",
+        f"         reach settings['solver_maxits']{limit} stop without convergence: search the Palace log",
+        "         for 'did NOT converge'.",
+    ]
+    if complex_coarse is False:
+        lines += [
+            "         This run has no ComplexCoarseSolve: create the model again with",
+            "         settings['complex_coarse_solve'] = True (the default since gds2palace 0.8.0), which",
+            "         brought such models down to 30 to 40 iterations.",
+        ]
+    return lines
 
 
 def _read_error_indicators(dir_path):
@@ -229,6 +276,10 @@ def _format_delta(x):
     return 'n/a' if x is None else f"{x:.4f}"
 
 
+def _format_its(x):
+    return 'n/a' if x is None else f"{x:.1f}"
+
+
 def _save_convergence_summary(run_path, summary_text):
     """Save the AMR summary table alongside the run's config.json /
     port_information.json, so it's available on disk without re-running the
@@ -253,6 +304,7 @@ def build_results_summary(run_path, model_basename):
                  "-- has the simulation finished?"), None
 
     iteration_dirs = _list_iteration_dirs(output_dir)
+    max_its, complex_coarse = _read_linear_config(run_path)
 
     if not iteration_dirs:
         summary = _read_palace_json(output_dir)
@@ -267,11 +319,16 @@ def build_results_summary(run_path, model_basename):
             f"Simulation time    : {_format_duration(summary['duration_s'])}",
             f"Peak RAM           : {_format_ram(summary['peak_ram_mb'])}",
         ]
+        avg_its = _average_iterations(summary)
+        if avg_its is not None:
+            lines.append(f"Linear solves      : {summary['linear_solves']}, "
+                         f"{avg_its:.1f} GMRES iterations per solve on average")
         if errors:
             lines.append(
                 f"Error indicator    : Norm={_format_sci(errors['norm'])}  "
                 f"Max={_format_sci(errors['maximum'])}"
             )
+        lines.extend(_iteration_warning(avg_its, max_its, complex_coarse))
         lines.append("=" * 40)
         return "\n".join(lines), None
 
@@ -279,9 +336,13 @@ def build_results_summary(run_path, model_basename):
     rows = _collect_amr_rows(output_dir, iteration_dirs)
 
     headers = ["Iteration", "DOF", "Mesh elems", "Error Norm", "Error Max",
-               "Max dS", "Time", "Peak RAM"]
+               "Max dS", "Avg its", "Time", "Peak RAM"]
     table_rows = []
+    worst_its = None
     for label, summary, errors, delta_s in rows:
+        avg_its = _average_iterations(summary)
+        if avg_its is not None and (worst_its is None or avg_its > worst_its):
+            worst_its = avg_its
         summary = summary or {}
         errors = errors or {}
         table_rows.append([
@@ -291,6 +352,7 @@ def build_results_summary(run_path, model_basename):
             _format_sci(errors.get('norm')),
             _format_sci(errors.get('maximum')),
             _format_delta(delta_s),
+            _format_its(avg_its),
             _format_duration(summary.get('duration_s')),
             _format_ram(summary.get('peak_ram_mb')),
         ])
@@ -309,6 +371,8 @@ def build_results_summary(run_path, model_basename):
     lines.append("-+-".join("-" * w for w in widths))
     for row in table_rows:
         lines.append(fmt_row(row))
+    lines.append("Avg its: GMRES iterations per linear solve, on average")
+    lines.extend(_iteration_warning(worst_its, max_its, complex_coarse))
     lines.append("=" * len(header_line))
     summary_text = "\n".join(lines)
     _save_convergence_summary(run_path, summary_text)
@@ -377,8 +441,9 @@ def print_run_config(parser, args):
 def main():
     parser = argparse.ArgumentParser(
         description="Print a summary of AWS Palace solver results (degrees of "
-                     "freedom, mesh size, runtime, peak RAM, adaptive-mesh-"
-                     "refinement error indicators). Recursively searches "
+                     "freedom, mesh size, runtime, peak RAM, GMRES iterations "
+                     "per solve, adaptive-mesh-refinement error indicators). "
+                     "Recursively searches "
                      "search_path for every gds2palace run directory (one "
                      "containing config.json) and prints a summary for each "
                      "one found."
