@@ -376,6 +376,16 @@ runs the same module in a worker thread and shows its output. `install_palace_ws
 the same inside WSL. This removes Apptainer and its PPA from the Windows installation. WSL
 stays, but sudo inside WSL is no longer needed for Palace.
 
+**Process names in setupEM and the MCP server.** Both find running Palace processes by the
+name `palace-x86_64`. setupEM sums the memory of these processes for its status line and
+kills them when the RAM limit is reached (`setupEM.py`, `_measure_palace_memory_gb` and
+`_kill_palace_process_for_ram_limit`). The MCP server uses the name in `palace_run.py` to
+see whether Palace runs on a target. The binary inside `palace-solver` is called
+`palace-real`. With the wheel, setupEM therefore shows 0 GB and the RAM limit never fires,
+see Part IV, 7.3. Both places must match `palace-real` as well, or better take the name from
+`run_palace` instead of hard-coding it. The Stop button is not affected. This is the first
+implementation item.
+
 ## 4.3 Windows
 
 The `win_amd64` wheel installs, and `palace --help` runs without an MS-MPI installation. But
@@ -544,6 +554,27 @@ Python 3.13 venv, with `pip install palace_solver-0.19.0-py3-none-win_amd64.whl`
 - Not tried, because the investigation was stopped there: 1 and 4 ranks, and a libCEED
   backend without xsmm. The 1 MB default thread stack of Windows, against 8 MB on Linux, is a
   plausible cause, but not a proven one.
+
+## 7.3 Linux: setupEM's RAM poll, RAM-limit kill and Stop button with `palace-solver`
+
+Tested on the same workstation with the line model and 16 ranks, started through `run_sim`
+with a `run_palace` that calls the `palace` command of the wheel. setupEM itself was not
+clicked. Its three mechanisms were reproduced from the source: the RAM poll is
+`ps -eo rss,args` filtered for `palace-x86_64`, the RAM-limit kill is
+`pkill -f palace-x86_64`, and the Stop button is `QProcess.terminate()`, two seconds,
+`QProcess.kill()` on the `run_sim` shell. The Stop button was run with a real `QProcess`
+whose stdout is piped, as in setupEM.
+
+| Mechanism | With `palace-solver` | With the Apptainer image, as control |
+|---|---|---|
+| RAM poll | 0.00 GB, while 16 `palace-real` processes used 7.8 GB | works |
+| RAM-limit kill | matches no process. The run continued and wrote its results. | works |
+| Stop button | all 18 processes gone after 3 s, no results written | all 20 processes gone after 8 s, no results written |
+
+The Stop button works although it only signals the shell. setupEM holds the output pipe of
+the run. When the shell exits and the pipe closes, the MPI launcher gets a write error and
+ends its ranks. An emulation with the output redirected to a file instead of a pipe left all
+ranks running for both builds. That emulation does not describe setupEM and was discarded.
 
 ## 8. Sources
 
