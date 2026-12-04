@@ -350,11 +350,41 @@ is about a hundred lines and does three things:
   edit by hand in today's `run_palace`. The comment line is a marker. A later run of the
   script overwrites its own wrapper, but keeps a hand-written `run_palace` unless `--force`
   is given. Section 4.4 has the variant for job schedulers.
-- **Runs a real test.** A small gds2palace model ships with the package, a thru line that
-  solves in a few seconds. The script runs it with 1 and 2 ranks, compares the S-parameters
-  with stored values, and prints `Palace 0.19.0 is ready: <path>`. It then prints which
-  `run_palace` comes first on `PATH` and which Palace that one starts. A stale wrapper from an
-  older installation cannot hide the new one unnoticed.
+- **Runs the Palace smoke test**, described below, and prints `Palace 0.19.0 is ready:
+  <path>`. It then prints which `run_palace` comes first on `PATH` and which Palace that one
+  starts. A stale wrapper from an older installation cannot hide the new one unnoticed.
+
+**The Palace smoke test.** One small test model, used in three places.
+
+- *At install time*, as the last step of `install_palace`. This is the proof that Palace
+  works on this machine. It runs through `run_palace`, not through `palace` directly, so the
+  whole chain is tested: the wrapper, the core count, the MPI launcher, the output files.
+- *On demand*, as `python -m gds2palace.scripts.install_palace --test` and as a menu entry in
+  setupEM. When a user reports that a model fails, the first question is whether the test
+  passes. That separates a broken Palace installation from a broken model.
+- *For the maintainer*, as a pytest marker `palace` in gds2palace that runs two or three
+  reference models through the installed Palace and compares with stored results. This test
+  runs before a new Palace version is accepted and before the version floor in
+  `pyproject.toml` is raised. `pytest -m examples` meshes the examples today but never
+  solves them, so this gap exists regardless of `palace-solver`.
+
+What the test checks: 1 rank and 2 ranks give the same S-parameters. The values match the
+stored ones within a tolerance. `combine_snp` produces a Touchstone file. The physics is
+right: S21 near 0 dB and S11 well below -30 dB for a matched thru line. The test prints the
+differences, not only pass or fail.
+
+Two design points:
+
+- The package ships the mesh, not the layout. Meshing takes longer than the solve and
+  depends on the gmsh version, so the test carries a ready `config.json`, a small `.msh` and
+  the expected `port-S.csv`. This isolates Palace. The `line_viaport` example is too big for
+  this, 7 MB of mesh and a minute on 16 cores. A short thru line with a coarse mesh and two
+  or three frequencies gives about 1 MB and a few seconds. The budget at install time is
+  15 seconds.
+- The tolerance must allow for Palace versions. Two builds of the same version agreed to
+  5e-7 in Part IV. Different versions change direct solvers and compression, so the stored
+  values get a tolerance of about 1e-3 dB and 0.01 degrees. The physics check catches a gross
+  error whatever the version.
 
 Why a written wrapper and not a `run_palace` console script in gds2palace: gds2palace is
 also installed on Windows. A `run_palace.exe` in the Windows venv would compete with the
