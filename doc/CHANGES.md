@@ -31,6 +31,12 @@ The SG13G2 stackups have a new thermal-only layer, `EMITTER_CONTACT` (GDS 322): 
 **Date of the last change in the IHP stackups**  
 The stackups in `XML_stackup/latest/IHP` end their file description with the date of their last change, e.g. `Last changed: 2026-12-01`, and setupEM shows it with the description. The Stackup Editor of setupEM and gds2openEMS updates it on every save. See "Header comments" in `doc/XML_stackup_format/XML_stackup_format.md`.
 
+**Palace smoke test: check_palace**  
+`python -m gds2palace.scripts.check_palace` checks a Palace installation. It solves a small thru line that ships with the package (a 0.16 MB mesh, two frequencies) through `run_palace` and `combine_snp`, the same chain as a real model. It compares 1 against 2 MPI ranks where the wrapper takes them from `PALACE_NP`, compares the S-parameters with stored values from Palace 0.20.0 (with another Palace version, a difference is reported as a version effect, not a failure), and checks the physics of the line and the Touchstone conversion. It prints the differences and the run times and ends with `Palace <version> is ready`, or names what failed. Use it before the first model on a new machine, and when a model fails: if the check passes, the problem is in the model. Needs `run_palace` on PATH and scikit-rf. See "Check the Palace installation" in `scripts/README.md`.
+
+**Reference tests for Palace (for maintainers)**  
+`python -m pytest tests -m palace` solves three stored reference meshes (the smoke line, the L_2n0 inductor and the rfcmim capacitor, in `tests/golden/palace/`) with the installed Palace and compares with stored results, within 5e-3 dB and 0.05 degrees. Run it before accepting a new Palace version. Skipped without `run_palace`, and not part of the default test run. `UPDATE_GOLDEN=1` stores the results of a new Palace version. Measured: Palace 0.19.0 is within 6e-4 dB of 0.20.0 on these models; 0.18.1 differs by 0.09 dB in |S11| on the smoke line.
+
 ### Changed
 
 **Port walls: the standards are solved at the model's own frequencies**  

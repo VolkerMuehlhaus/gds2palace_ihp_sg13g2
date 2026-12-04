@@ -37,6 +37,22 @@ Given the config.json model file, that entire directory (including mesh) is copi
 This script was successfully used to send simulation from setupEM + gds2palace on MacOS to an Ubuntu simulation server running Ubuntu 24.02.  On the remote system, script run_sim (no parameters) is executed to start Palace for model config.json in the current directory 
 
 
+## Check the Palace installation
+
+**check_palace.py** tests the Palace installation that gds2palace models use. It solves a small thru line that ships with the package (a 0.16 MB mesh, two frequencies) through `run_palace` and `combine_snp`, the same chain as a real model, and checks:
+
+- the S-parameters against stored values from Palace 0.20.0; with another Palace version, a difference is reported as a version effect, not a failure;
+- the physics of the line (S21 near 0 dB, S11 well below -30 dB) and the Touchstone conversion;
+- 1 against 2 MPI ranks, if `run_palace` takes the number of ranks from `PALACE_NP` (a wrapper with a fixed `-np` skips this comparison and says so).
+
+It prints the differences and the run times, and ends with `Palace <version> is ready` or names what failed. Run it before the first model on a new machine, and when a model fails: if the check passes, Palace works and the problem is in the model. It needs `run_palace` on PATH and scikit-rf. With the pip package (gds2palace 0.13.2 and newer):
+
+```
+python -m gds2palace.scripts.check_palace
+```
+
+Run it on the machine where `run_palace` is. The run takes seconds on a workstation and may take a minute or more on a laptop or in WSL. `--help` lists the options, e.g. `--run-palace` for another wrapper, `--testdata` for the folder of the test model when gds2palace is not installed there, and `--keep` to keep the run folder.
+
 ## Show simulation log / report
 
 **palace_summary.py** prints a human-readable summary of AWS Palace solver results for a completed or in-progress run. 
