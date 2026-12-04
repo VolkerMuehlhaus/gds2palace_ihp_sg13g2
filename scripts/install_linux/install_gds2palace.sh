@@ -11,8 +11,12 @@
 #   2. Adds that venv's bin/ to PATH via ~/.profile, so setupEM/run_palace/
 #      combine_snp are typeable directly in any new terminal - no manual
 #      "source .../activate" needed.
-#   3. Installs the AWS Palace FEM solver itself via a prebuilt Apptainer
-#      container image, unless --skip-palace is given.
+#   3. Installs the AWS Palace FEM solver itself: by default as a prebuilt
+#      Apptainer container image; without sudo, or when Apptainer cannot be
+#      installed or is declined, as the pip package palace-solver instead
+#      (--palace pip|apptainer chooses on purpose). --skip-palace skips it.
+#      Without python3-venv and without sudo, the Python environment is made
+#      with uv, installed into ~/.local/bin, so no sudo is needed anywhere.
 #   4. Downloads the helper script palace_summary.py
 #      from the gds2palace repo and generates ready-to-use wrapper scripts
 #      (run_palace, combine_snp) with the correct, literal paths for THIS
@@ -32,6 +36,9 @@
 #
 # Options:
 #   --venv-dir PATH     Where to create the Python venv (default: ~/venv/palace)
+#   --palace pip|apptainer  How to install Palace: the Apptainer container
+#                        (default) or the pip package palace-solver (the
+#                        fallback without sudo)
 #   --palace-version X   Palace container tag to pull (default: 0200)
 #   --np N               Default core count baked into run_palace (default:
 #                        number of CPU cores, minimum 4, no upper limit)
@@ -57,7 +64,9 @@ set -euo pipefail
 
 VENV_DIR="${HOME}/venv/palace"
 PALACE_VERSION="0200"
+PALACE_ROUTE="apptainer"   # or "pip": Palace from the PyPI package palace-solver
 RUN_NP=""
+NP_GIVEN=0
 SKIP_PALACE=0
 WITH_KLAYOUT=0
 ASSUME_YES=0
@@ -82,8 +91,12 @@ What this does:
   2. Adds that venv's bin/ to PATH via ~/.profile, so setupEM/run_palace/
      combine_snp are typeable directly in any new terminal - no manual
      "source .../activate" needed.
-  3. Installs the AWS Palace FEM solver itself via a prebuilt Apptainer
-     container image, unless --skip-palace is given.
+  3. Installs the AWS Palace FEM solver itself: by default as a prebuilt
+     Apptainer container image; without sudo, or when Apptainer cannot be
+     installed or is declined, as the pip package palace-solver instead
+     (--palace pip|apptainer chooses on purpose). --skip-palace skips it.
+     Without python3-venv and without sudo, the Python environment is made
+     with uv, installed into ~/.local/bin, so no sudo is needed anywhere.
   4. Downloads the helper script palace_summary.py
      from the gds2palace repo and generates ready-to-use wrapper scripts
      (run_palace, combine_snp) with the correct, literal paths for THIS
@@ -103,9 +116,14 @@ automatic, script-friendly behavior below instead.
 
 Options:
   --venv-dir PATH     Where to create the Python venv (default: ~/venv/palace)
+  --palace pip|apptainer  How to install Palace: the Apptainer container
+                       (default) or the pip package palace-solver, the fallback
+                       taken without sudo, when Apptainer cannot be installed,
+                       or when its installation is declined
   --palace-version X   Palace container tag to pull (default: 0200)
   --np N               Default core count baked into run_palace (default:
-                       number of CPU cores, minimum 4, no upper limit)
+                       number of CPU cores, minimum 4, no upper limit; the pip
+                       route caps the default at 16)
   --skip-palace        Only set up the Python side (venv, setupEM,
                        gds2palace); skip installing the Palace solver itself
   --with-klayout       Also download the KLayout integration helper script
@@ -134,7 +152,13 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --venv-dir) VENV_DIR="$2"; shift 2 ;;
     --palace-version) PALACE_VERSION="$2"; shift 2 ;;
-    --np) RUN_NP="$2"; shift 2 ;;
+    --palace)
+      case "$2" in
+        pip|apptainer) PALACE_ROUTE="$2" ;;
+        *) echo "--palace takes pip or apptainer, not '$2'" >&2; exit 1 ;;
+      esac
+      shift 2 ;;
+    --np) RUN_NP="$2"; NP_GIVEN=1; shift 2 ;;
     --skip-palace) SKIP_PALACE=1; shift ;;
     --with-klayout) WITH_KLAYOUT=1; shift ;;
     --yes) ASSUME_YES=1; shift ;;
@@ -206,6 +230,43 @@ require_sudo() {
   return 0
 }
 
+switch_to_pip() {
+  # Called where today's Apptainer route would stop. Explains why and continues with palace-solver.
+  PALACE_ROUTE="pip"
+  warn "$1"
+  info "Installing Palace as a pip package (palace-solver) instead. It needs no sudo and no Apptainer."
+}
+
+have_sudo() {
+  # True when this account can get root: running as root, or sudo works without a prompt or with one.
+  [ "$(id -u)" = "0" ] && return 0
+  command -v sudo >/dev/null 2>&1 || return 1
+  if [ -t 0 ]; then sudo -v 2>/dev/null; else sudo -n -v 2>/dev/null; fi
+}
+
+fetch() {
+  # fetch URL FILE: download with curl or wget, whichever exists. Returns 1 when neither exists.
+  if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$2" "$1"
+  elif command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"
+  else return 1; fi
+}
+
+install_uv() {
+  # uv, installed into ~/.local/bin without root. It brings its own Python for the venv.
+  UV="$HOME/.local/bin/uv"
+  if [ -x "$UV" ]; then ok "uv found: $($UV --version)"; return 0; fi
+  step "Installing uv into ~/.local/bin (a Python installer that needs no sudo)"
+  UV_SCRIPT="$(mktemp)"
+  fetch https://astral.sh/uv/install.sh "$UV_SCRIPT" || fail "Neither curl nor wget is installed, so uv cannot be
+    downloaded (https://astral.sh/uv). Ask an administrator for curl, or for python3-venv with Python 3.10 or
+    newer, then re-run this script."
+  env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh "$UV_SCRIPT" \
+    || fail "The uv installer failed. See https://docs.astral.sh/uv/getting-started/installation/ and re-run."
+  rm -f "$UV_SCRIPT"
+  [ -x "$UV" ] || fail "uv was not installed to $UV."
+  ok "uv installed: $($UV --version)"
+}
+
 interactive_wizard() {
   step "No options given - interactive setup. Press Enter to accept each default shown in brackets."
   echo
@@ -226,7 +287,7 @@ interactive_wizard() {
       read -r -p "Palace container version [$PALACE_VERSION]: " reply
       [ -n "$reply" ] && PALACE_VERSION="$reply"
       read -r -p "Cores for run_palace, blank = auto [auto]: " reply
-      [ -n "$reply" ] && RUN_NP="$reply"
+      [ -n "$reply" ] && { RUN_NP="$reply"; NP_GIVEN=1; }
       ;;
   esac
   echo
@@ -276,8 +337,8 @@ if [ -z "$RUN_NP" ]; then
 fi
 
 info "venv directory:    $VENV_DIR"
-info "Palace container:  $PALACE_VERSION"
-info "run_palace cores:  $RUN_NP  (override with --venv-dir / --palace-version / --np)"
+info "Palace route:      $PALACE_ROUTE (container $PALACE_VERSION, or the pip package palace-solver)"
+info "run_palace cores:  $RUN_NP  (override with --venv-dir / --palace / --palace-version / --np)"
 
 # ---------------------------------------------------------------------------
 # Step 1: system prerequisites (Python venv module, Qt runtime libs)
@@ -285,34 +346,53 @@ info "run_palace cores:  $RUN_NP  (override with --venv-dir / --palace-version /
 
 step "Checking system prerequisites"
 
-command -v python3 >/dev/null 2>&1 || fail "python3 not found. Install Python 3.9+ first (e.g. 'sudo apt install python3 python3-venv' on Ubuntu/Debian), then re-run this script."
-ok "python3 found: $(python3 --version)"
+USE_UV=0
+UV=""
+if command -v python3 >/dev/null 2>&1 && python3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"; then
+  ok "python3 found: $(python3 --version)"
+elif command -v python3 >/dev/null 2>&1; then
+  warn "python3 found, but $(python3 --version) is older than 3.10, which the Palace pip package needs."
+  info "Python 3.12 comes from uv instead (installed into your home folder)."
+  install_uv
+  USE_UV=1
+else
+  warn "python3 not found. Without sudo, Python comes from uv instead (installed into your home folder)."
+  install_uv
+  USE_UV=1
+fi
 
-if ! command -v curl >/dev/null 2>&1; then
-  if command -v apt-get >/dev/null 2>&1; then
-    step "Installing curl (needed to download helper scripts)"
-    require_sudo || fail "Install curl yourself (as an account with sudo/root access): sudo apt-get update && sudo apt-get install -y curl - then re-run this script."
+if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+  if command -v apt-get >/dev/null 2>&1 && have_sudo; then
+    step "Installing curl (used to download helper scripts)"
     sudo apt-get update -y || warn "apt-get update reported errors (continuing anyway)"
-    sudo apt-get install -y curl || fail "Could not install curl automatically. Install it manually: sudo apt-get install -y curl - then re-run this script."
-  else
-    fail "curl not found and could not be auto-installed on this system (no apt-get found). Install it manually with your distro's package manager (it's needed to download helper scripts later in this script) and re-run."
+    sudo apt-get install -y curl || warn "Could not install curl with apt-get."
   fi
 fi
-ok "curl found: $(curl --version | head -1)"
+if command -v curl >/dev/null 2>&1; then
+  ok "curl found: $(curl --version | head -1)"
+elif command -v wget >/dev/null 2>&1; then
+  ok "wget found (used instead of curl)"
+else
+  warn "Neither curl nor wget is installed: the optional helper downloads (run_palace_remote template, KLayout
+    script) are skipped. Everything else comes through pip."
+fi
 
-if ! python3 -c "import venv" >/dev/null 2>&1; then
-  if command -v apt-get >/dev/null 2>&1; then
+if [ "$USE_UV" = 0 ] && ! python3 -c "import venv, ensurepip" >/dev/null 2>&1; then
+  if command -v apt-get >/dev/null 2>&1 && have_sudo; then
     step "Installing python3-venv (needed to create the venv)"
-    require_sudo || fail "Install python3-venv yourself (as an account with sudo/root access): sudo apt-get update && sudo apt-get install -y python3-venv - then re-run this script."
     sudo apt-get update -y || warn "apt-get update reported errors (continuing anyway)"
-    sudo apt-get install -y python3-venv || fail "Could not install python3-venv automatically. Install it manually: sudo apt-get install -y python3-venv - then re-run this script."
-  else
-    fail "Python's 'venv' module is missing and could not be auto-installed on this system. Install it manually with your distro's package manager and re-run."
+    sudo apt-get install -y python3-venv || warn "Could not install python3-venv with apt-get."
+  fi
+  if ! python3 -c "import venv, ensurepip" >/dev/null 2>&1; then
+    warn "Python's venv module (python3-venv) is missing and cannot be installed without sudo."
+    info "The Python environment is made with uv instead, which brings its own Python."
+    install_uv
+    USE_UV=1
   fi
 fi
-ok "python3 'venv' module available"
+[ "$USE_UV" = 1 ] || ok "python3 'venv' module available"
 
-if command -v apt-get >/dev/null 2>&1; then
+if [ "$USE_UV" = 0 ] && command -v apt-get >/dev/null 2>&1; then
   # On Debian/Ubuntu, "import venv" above can succeed even when ensurepip's
   # bundled pip wheels are missing - those live in a SEPARATE, Python-version
   # -specific package (e.g. python3.12-venv) that the generic python3-venv
@@ -380,8 +460,13 @@ if [ -f "$VENV_DIR/bin/activate" ]; then
   ok "venv already exists, reusing it"
 else
   mkdir -p "$(dirname "$VENV_DIR")"
-  python3 -m venv "$VENV_DIR"
-  ok "Created venv"
+  if [ "$USE_UV" = 1 ]; then
+    "$UV" venv --seed --python 3.12 "$VENV_DIR" || fail "uv could not create the venv at $VENV_DIR."
+    ok "Created venv with uv's Python 3.12"
+  else
+    python3 -m venv "$VENV_DIR"
+    ok "Created venv"
+  fi
 fi
 
 # shellcheck disable=SC1091
@@ -390,8 +475,28 @@ python -m pip install --upgrade pip --quiet
 
 step "Installing setupEM (this also installs gds2palace, gds_prepare_for_EM, scikit-rf, and every other Python dependency)"
 pip install --upgrade setupEM --quiet
+if [ -n "${GDS2PALACE_WHEEL:-}" ]; then
+  # for testing this installer with an unreleased gds2palace: path of a wheel file
+  pip install --quiet --force-reinstall --no-deps "$GDS2PALACE_WHEEL"
+fi
 ok "setupEM installed: $(python -c 'import setupEM; print(getattr(setupEM, "__version__", "unknown"))' 2>/dev/null || echo 'installed')"
 ok "gds2palace installed: $(python -c 'import gds2palace; print(getattr(gds2palace, "__version__", "unknown"))' 2>/dev/null || echo 'installed')"
+
+# Can gds2palace mesh and can the setupEM window start here? gmsh needs about ten X11/OpenGL libraries
+# from the system even without a window, PySide6's xcb plugin about 25. The check runs ldd on both and
+# names the missing packages for the administrator (gds2palace 0.13.2+). It is run as a file, not as
+# python -m gds2palace..., because that would import gmsh, which is what may be broken here.
+GDS2PALACE_SCRIPTS="$(python -c 'import importlib.util as u, os; s=u.find_spec("gds2palace"); print(os.path.join(list(s.submodule_search_locations)[0], "scripts") if s else "")' 2>/dev/null)"
+SYSLIBS_RC=0
+if [ -n "$GDS2PALACE_SCRIPTS" ] && [ -f "$GDS2PALACE_SCRIPTS/check_system_libs.py" ]; then
+  set +e
+  python "$GDS2PALACE_SCRIPTS/check_system_libs.py"
+  SYSLIBS_RC=$?
+  set -e
+  if [ "$SYSLIBS_RC" = 3 ]; then
+    warn "gds2palace cannot generate models on this machine until the mesher libraries above are installed."
+  fi
+fi
 
 # ---------------------------------------------------------------------------
 # Step 3: put $VENV_DIR/bin on PATH for LOGIN shells
@@ -410,44 +515,49 @@ fi
 if [ "$WITH_KLAYOUT" = 1 ]; then
   step "Downloading KLayout integration script"
   mkdir -p "$HOME/scripts"
-  curl -fsSL -o "$HOME/scripts/klayout_setupEM.py" "$SETUPEM_REPO_RAW/src/scripts/klayout_setupEM.py"
-  ok "Saved to ~/scripts/klayout_setupEM.py - see setupEM README, 'KLayout Integration', to wire this into KLayout's Tools menu."
+  if fetch "$SETUPEM_REPO_RAW/src/scripts/klayout_setupEM.py" "$HOME/scripts/klayout_setupEM.py"; then
+    ok "Saved to ~/scripts/klayout_setupEM.py - see setupEM README, 'KLayout Integration', to wire this into KLayout's Tools menu."
+  else
+    warn "Could not download klayout_setupEM.py (no curl or wget)."
+  fi
 fi
 
 # ---------------------------------------------------------------------------
-# Step 4: AWS Palace solver itself (prebuilt Apptainer container)
+# Step 4: AWS Palace solver itself: Apptainer container (default) or pip package
 # ---------------------------------------------------------------------------
 
 PALACE_SIF=""   # absolute path to the .sif container image, set below if installed
+PALACE_PIP_OK=0  # 1 when palace-solver was set up and its smoke test passed
 
 if [ "$SKIP_PALACE" = 1 ]; then
   step "Skipping Palace solver installation (--skip-palace)"
   warn "You'll need to install Palace yourself and re-run with --skip-palace
     omitted (or edit $VENV_DIR/bin/run_palace by hand) before you can run
     simulations."
-else
+fi
+
+if [ "$SKIP_PALACE" != 1 ] && [ "$PALACE_ROUTE" = apptainer ]; then
   step "Installing AWS Palace via prebuilt Apptainer container (version $PALACE_VERSION)"
 
   if ! command -v apptainer >/dev/null 2>&1; then
-    if command -v apt-get >/dev/null 2>&1; then
-      if confirm "Apptainer is not installed. Install it now via the Apptainer PPA?" && require_sudo; then
-        sudo add-apt-repository -y ppa:apptainer/ppa
-        sudo apt-get update -y
-        sudo apt-get install -y apptainer
-      else
-        fail "Apptainer is required for this. Install it yourself (as an account
-    with sudo/root access): sudo add-apt-repository -y ppa:apptainer/ppa &&
-    sudo apt-get update && sudo apt-get install -y apptainer - or see
-    (https://apptainer.org/docs/admin/main/installation.html) and re-run, or
-    re-run with --skip-palace."
-      fi
+    if ! have_sudo; then
+      switch_to_pip "No sudo rights, so Apptainer cannot be installed."
+    elif ! command -v apt-get >/dev/null 2>&1; then
+      switch_to_pip "Apptainer is not installed and this is not an apt-based system, so this script cannot install it
+    (see https://apptainer.org/docs/admin/main/installation.html for your distribution)."
+    elif ! confirm "Apptainer is not installed. Install it now via the Apptainer PPA?"; then
+      switch_to_pip "Apptainer installation declined."
     else
-      fail "Apptainer is required and could not be auto-installed on this
-    system (no apt-get found). Install it manually
-    (https://apptainer.org/docs/admin/main/installation.html) and re-run, or
-    re-run with --skip-palace."
+      if sudo add-apt-repository -y ppa:apptainer/ppa && sudo apt-get update -y && sudo apt-get install -y apptainer; then
+        ok "apptainer installed"
+      else
+        switch_to_pip "Apptainer could not be installed (the PPA or apt-get failed)."
+      fi
     fi
   fi
+fi
+
+if [ "$SKIP_PALACE" != 1 ] && [ "$PALACE_ROUTE" = apptainer ]; then
   ok "apptainer found: $(apptainer --version)"
 
   PALACE_SIF="$HOME/palace_${PALACE_VERSION}.sif"
@@ -463,16 +573,49 @@ else
   apptainer exec "$PALACE_SIF" palace --version || fail "Palace container did not run correctly."
 fi
 
+if [ "$SKIP_PALACE" != 1 ] && [ "$PALACE_ROUTE" = pip ]; then
+  step "Installing AWS Palace as the pip package palace-solver"
+  info "palace-solver (https://github.com/benvial/palace-solver) is Palace with all its libraries and its own
+    MPI, installed with pip: no sudo, no Apptainer. One machine, any number of its cores."
+  pip install --upgrade --quiet "palace-solver>=0.19" || fail "pip could not install palace-solver. Is there internet
+    access? palace-solver has wheels for Linux x86_64 and aarch64 with Python 3.10 or newer."
+  # install_palace checks the machine (glibc, libatomic), writes run_palace (and combine_snp if missing) into the
+  # venv, and runs the smoke test check_palace through them. Its exit code: 0 ready, 1 test failed, 2 not usable.
+  NP_ARG=""
+  [ "$NP_GIVEN" = 1 ] && NP_ARG="--np $RUN_NP"
+  [ -n "$GDS2PALACE_SCRIPTS" ] && [ -f "$GDS2PALACE_SCRIPTS/install_palace.py" ] || fail "install_palace.py not found in the installed
+    gds2palace (needs gds2palace 0.13.2 or newer)."
+  set +e
+  # run as a file, see the system library check above
+  # shellcheck disable=SC2086 # NP_ARG is empty or two words
+  python "$GDS2PALACE_SCRIPTS/install_palace.py" --bin-dir "$VENV_DIR/bin" --force --no-libs-check $NP_ARG
+  rc=$?
+  set -e
+  case $rc in
+    0) PALACE_PIP_OK=1; ok "Palace (palace-solver) is set up and passed the smoke test" ;;
+    1) warn "palace-solver is installed, but the smoke test reported a problem (see above)." ;;
+    *) fail "palace-solver cannot be used on this machine (see above). Alternatives: Apptainer, if an
+    administrator installs it (then re-run with --palace apptainer), or Palace on another Linux computer
+    with run_palace_remote (scripts/README.md)." ;;
+  esac
+fi
+
 # ---------------------------------------------------------------------------
 # Step 5: helper scripts, with real paths already filled in
 # ---------------------------------------------------------------------------
 
 step "Installing helper scripts into $VENV_DIR/bin"
 
-curl -fsSL -o "$VENV_DIR/bin/palace_summary.py" "$GDS2PALACE_REPO_RAW/scripts/palace_summary.py"
-chmod +x "$VENV_DIR/bin/palace_summary.py"
-ok "Downloaded palace_summary.py"
+if fetch "$GDS2PALACE_REPO_RAW/scripts/palace_summary.py" "$VENV_DIR/bin/palace_summary.py"; then
+  chmod +x "$VENV_DIR/bin/palace_summary.py"
+  ok "Downloaded palace_summary.py"
+else
+  info "palace_summary.py not downloaded (no curl or wget); python -m gds2palace.scripts.palace_summary does the same."
+fi
 
+if [ "$PALACE_ROUTE" = pip ] && [ -f "$VENV_DIR/bin/combine_snp" ]; then
+  ok "combine_snp written by install_palace"
+else
 cat > "$VENV_DIR/bin/combine_snp" <<EOF
 #!/bin/sh
 # Auto-generated by install_gds2palace.sh - converts Palace S-parameter
@@ -487,6 +630,7 @@ exec "$VENV_DIR/bin/python" -m gds2palace.scripts.combine_extend_snp "\$@"
 EOF
 chmod +x "$VENV_DIR/bin/combine_snp"
 ok "Generated combine_snp"
+fi
 
 if [ "$SKIP_PALACE" != 1 ] && [ -n "$PALACE_SIF" ]; then
   cat > "$VENV_DIR/bin/run_palace" <<EOF
@@ -502,7 +646,7 @@ fi
 # Also fetch the remote-simulation template for users who want to send jobs
 # to a separate simulation server - left unconfigured (needs a real
 # USERNAME/SERVER/TARGETDIR), since that's specific to each user's setup.
-curl -fsSL -o "$VENV_DIR/bin/run_palace_remote.template" "$GDS2PALACE_REPO_RAW/scripts/run_palace_remote" 2>/dev/null || true
+fetch "$GDS2PALACE_REPO_RAW/scripts/run_palace_remote" "$VENV_DIR/bin/run_palace_remote.template" 2>/dev/null || true
 if [ -f "$VENV_DIR/bin/run_palace_remote.template" ]; then
   info "Also saved run_palace_remote.template - edit USERNAME/SERVER/TARGETDIR
     and rename to 'run_palace' if you want to simulate on a remote machine
@@ -528,6 +672,11 @@ fi
 echo "  What was installed:"
 echo "    - setupEM + gds2palace (Python GUI and workflow)              -> $VENV_DIR"
 [ -n "$PALACE_SIF" ] && echo "    - AWS Palace (container)                                       -> $PALACE_SIF"
+if [ "$PALACE_ROUTE" = pip ] && [ "$SKIP_PALACE" != 1 ]; then
+  echo "    - AWS Palace (pip package palace-solver, one machine only)     -> $VENV_DIR"
+  echo "      To switch to the Apptainer container later: ask an administrator to install Apptainer, then"
+  echo "      re-run this script with --palace apptainer."
+fi
 echo "    - run_palace / combine_snp (already pointing at the above)    -> $VENV_DIR/bin"
 echo
 echo "  Re-run this script any time - it will skip anything already done."

@@ -390,7 +390,11 @@ Simplify GDS), the original vias are gone and no correction is possible.
 3. **Run Palace** with `run_sim` in that folder, on Linux. It calls
    `run_palace config.json` (a wrapper the user adapts to their Palace
    installation: native, apptainer, number of processes) and then
-   `combine_snp`. `run_palace_remote` copies the model to a remote Linux host
+   `combine_snp`. On a Linux machine without sudo,
+   `python -m gds2palace.scripts.install_palace --install` (gds2palace 0.13.2 and newer)
+   installs Palace as the pip package palace-solver, writes `run_palace` and runs the smoke
+   test; the Linux installer does the same when it finds no sudo.
+   `run_palace_remote` copies the model to a remote Linux host
    by scp, runs it there and copies the results back; it needs passwordless
    SSH. See [`scripts/README.md`](scripts/README.md). Ask the user how they run
    Palace; don't assume.

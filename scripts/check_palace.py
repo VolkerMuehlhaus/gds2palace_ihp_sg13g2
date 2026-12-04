@@ -48,14 +48,39 @@ TIMEOUT_S = 1800     # per Palace run; only catches a hung run. Run time is repo
                      # solves in seconds on a workstation and may take a minute or more on a laptop or in WSL
 
 
+def package_dir():
+    """The folder of the installed gds2palace package, found without importing it (its imports need gmsh
+    and gdstk, which the Palace check does not). None when gds2palace is not installed."""
+    import importlib.util
+    try:
+        spec = importlib.util.find_spec("gds2palace")
+    except (ImportError, ValueError):
+        spec = None
+    if spec is not None and spec.submodule_search_locations:
+        return list(spec.submodule_search_locations)[0]
+    here = os.path.dirname(os.path.abspath(__file__))           # a repository clone: scripts/ next to workflow/
+    candidate = os.path.join(here, "..", "workflow", "gds2palace")
+    return os.path.normpath(candidate) if os.path.isdir(candidate) else None
+
+
 def testdata_dir():
     """The folder with the shipped smoke model, or None."""
-    try:
-        import gds2palace
-    except ImportError:
+    pkg = package_dir()
+    if pkg is None:
         return None
-    candidate = os.path.join(os.path.dirname(os.path.abspath(gds2palace.__file__)), "testdata", "palace_smoke")
+    candidate = os.path.join(pkg, "testdata", "palace_smoke")
     return candidate if os.path.isfile(os.path.join(candidate, "config.json")) else None
+
+
+def copy_combine_script(workdir):
+    """The combine_extend_snp.py of this gds2palace, next to the model, as create_run_script() does."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for candidate in (os.path.join(here, "combine_extend_snp.py"),
+                      os.path.join(package_dir() or "", "scripts", "combine_extend_snp.py")):
+        if os.path.isfile(candidate):
+            shutil.copy(candidate, os.path.join(workdir, "combine_extend_snp.py"))
+            return True
+    return False
 
 
 def read_port_s(path):
@@ -180,11 +205,7 @@ def main(argv=None):
     for name in os.listdir(data):
         if name.endswith((".json", ".msh")) and name != "port-S.csv":
             shutil.copy(os.path.join(data, name), workdir)
-    try:
-        from gds2palace import utilities
-        utilities.copy_combine_script(workdir)
-    except ImportError:
-        pass
+    copy_combine_script(workdir)
 
     print(f"Palace smoke test: {os.path.basename(data)} model, run_palace = {run_palace}")
     print(f"   run folder {workdir}")

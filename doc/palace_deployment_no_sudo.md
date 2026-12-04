@@ -63,10 +63,14 @@ setupEM, and Palace on the Linux machine. The **Run** button of setupEM uses
 results back. This needs passwordless ssh, see `scripts/README.md`. On the laptop you need
 only setupEM, nothing from Part I.
 
-If you want setupEM on the Linux machine itself and it does not start, it is missing a few
-X11 libraries that only an administrator can install. Ask for the packages listed under
-"Missing libraries" in the setupEM README, or run setupEM on your laptop. Everything else in
-this part works without them.
+Two groups of system libraries matter on the Linux machine, and step 2 checks both. The
+mesher of gds2palace, gmsh, needs about ten X11 and OpenGL libraries even without a window
+(libGLU, libX11, libXrender and others). Servers used with a graphical EDA tool have them.
+Without them, gds2palace cannot generate models on that machine; the check prints the
+package names for the administrator, and until then you generate the models on your laptop
+and run only Palace on the server. The setupEM window needs about 25 more libraries. If it
+does not start, ask the administrator for the packages the check names, or run setupEM on
+your laptop. The solver itself needs none of these.
 
 On Windows, Palace keeps running in WSL, installed by the Windows installer as today. There
 is a Windows version of `palace-solver`, but it crashes on gds2palace models, see Part IV.
@@ -334,13 +338,15 @@ We add little:
 `combine_snp`. Both must be on `PATH`. setupEM checks for exactly these two commands. The MCP
 server's `submit_simulation` starts the `run_palace` of a target. None of this changes.
 
-`python -m gds2palace.scripts.install_palace` is planned, with a console script as well. It
-is about a hundred lines and does three things:
+`python -m gds2palace.scripts.install_palace` (implemented 2026-12-04 in
+`scripts/install_palace.py`, about 200 lines) does three things:
 
-- **Checks.** The system is Linux. `palace-solver` is importable in this venv. If not, the
-  script says so, and `--install` runs the pip install. `libatomic.so.1` can be loaded. It is
-  missing on minimal RHEL 8 systems. The message names the package, `libatomic` on RHEL and
-  `libatomic1` on Debian and Ubuntu, and the alternatives if it cannot be installed.
+- **Checks.** The system is Linux on x86_64 or aarch64 with glibc 2.28 or newer.
+  `palace-solver` is importable in this venv. If not, the script says so, and `--install`
+  runs the pip install. `libatomic.so.1` can be loaded. It is missing on minimal RHEL
+  systems. The message names the package, `libatomic` on RHEL and `libatomic1` on Debian
+  and Ubuntu, and the alternatives if it cannot be installed. It also runs the GUI library
+  check of `check_system_libs` (section 4.5) and prints what the user has and its limits.
 - **Writes `run_palace`** into `sys.prefix/bin`, and says so if that directory is not on
   `PATH`:
 
@@ -412,9 +418,14 @@ time, which goes stale. The fallback should become
 `python -m gds2palace.scripts.combine_extend_snp` from the venv. Then it always matches the
 installed gds2palace, and the installers stop downloading helper scripts.
 
-**Installers and setupEM.** `install_gds2palace.sh` installs `gds2palace[palace]` and runs
-`install_palace`. The Apptainer branch stays available behind `--apptainer` for machines
-where the wheel's checks fail. setupEM gets a menu entry "Install Palace solver..." that
+**Installers and setupEM.** `install_gds2palace.sh` keeps the Apptainer container as the
+default (decided 2026-12-04) and takes the pip route when there is no sudo, when Apptainer
+cannot be installed, or when the user declines it; `--palace pip|apptainer` chooses on
+purpose. It says why it switches, installs `palace-solver`, runs `install_palace`, and ends
+with the smoke test result and how to switch later. Without `python3-venv`, or with a system
+Python older than 3.10 (RHEL 9 has 3.9, too old for palace-solver), and without sudo, it
+installs uv into `~/.local/bin` and makes the venv with uv's Python 3.12. curl is optional
+(wget is used instead, or the optional downloads are skipped). setupEM gets a menu entry "Install Palace solver..." that
 runs the same module in a worker thread and shows its output. `install_palace_wsl.sh` does
 the same inside WSL. This removes Apptainer and its PPA from the Windows installation. WSL
 stays, but sudo inside WSL is no longer needed for Palace.
@@ -482,6 +493,21 @@ The user view is the last section of Part I.
   CPython. Neither `python3-venv` nor an old system Python matters then. The recommended
   form is `uv venv ~/venv/palace --python 3.12`, followed by `pip install` as today. The venv
   layout and path that all documentation assumes stay the same.
+- **The mesher, a finding of 2026-12-04.** gmsh's library needs about ten host libraries
+  even headless: libGL, libGLU, libX11, libXcursor, libXext, libXfixes, libXft, libXinerama,
+  libXrender, libfontconfig and libgomp (measured in bare Debian 13, Ubuntu 22.04 and Rocky 9
+  images). Without them `import gmsh` fails with `libGLU.so.1: cannot open shared object
+  file`, so gds2palace cannot generate a model there, and `python -m gds2palace.scripts.X`
+  cannot even start, because it imports the gds2palace package first. The no-sudo story is
+  therefore: the solver needs nothing from the host but glibc and libatomic; the mesher needs
+  these ten libraries; the GUI needs 25 more. Servers used with graphical EDA tools have the
+  first ten. The installer and `install_palace` run the scripts as files, found through
+  `importlib.util.find_spec`, so they work where gmsh does not.
+- **The system library check.** `python -m gds2palace.scripts.check_system_libs` (implemented
+  2026-12-04; as a file where gmsh fails) runs `ldd` on gmsh's library and on PySide6's xcb
+  plugin, lists the missing libraries of each group, and prints the one-line install command
+  for the administrator with the package names of the detected distribution family
+  (Debian/Ubuntu or RHEL/Rocky). The installer runs it after installing setupEM.
 - **The GUI.** The setupEM window needs 25 X11 libraries from the host, measured with
   `ldd` on the PySide6 xcb plugin in a bare `ubuntu:22.04` container: `libxcb` and eleven
   `libxcb-*` utilities, `libxkbcommon`, `libX11`, `libGL`, `libEGL`, `libdbus-1`,

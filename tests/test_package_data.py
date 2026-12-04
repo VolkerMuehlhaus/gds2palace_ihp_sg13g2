@@ -38,4 +38,5 @@ def test_smoke_model_is_in_the_wheel():
         setuptools = tomllib.load(f)["tool"]["setuptools"]
     # get_testdata_dir() looks for gds2palace/testdata/palace_smoke in an installed package
     assert "testdata/palace_smoke/*" in setuptools["package-data"]["gds2palace"]
-    assert "gds2palace.scripts.check_palace" in setuptools["py-modules"]
+    for module in ("check_palace", "install_palace", "check_system_libs"):
+        assert f"gds2palace.scripts.{module}" in setuptools["py-modules"], module
