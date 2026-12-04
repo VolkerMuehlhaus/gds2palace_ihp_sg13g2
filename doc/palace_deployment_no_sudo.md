@@ -412,7 +412,7 @@ kills them when the RAM limit is reached (`setupEM.py`, `_measure_palace_memory_
 `_kill_palace_process_for_ram_limit`). The MCP server uses the name in `palace_run.py` to
 see whether Palace runs on a target. The binary inside `palace-solver` is called
 `palace-real`. With the wheel, setupEM therefore shows 0 GB and the RAM limit never fires,
-see Part IV, 7.3. Both places must match `palace-real` as well, or better take the name from
+see Part IV, 8.3. Both places must match `palace-real` as well, or better take the name from
 `run_palace` instead of hard-coding it. The Stop button is not affected. This is the first
 implementation item.
 
@@ -506,7 +506,54 @@ The user view is the last section of Part I.
   `--require-hashes`.
 - **Windows.** No native path for now. WSL stays.
 
-## 6. History of this document (2026-12-04)
+## 6. Assessment: how much this helps
+
+A sober look at the plan, written for the maintainer.
+
+**For users**
+
+- The plan removes one real blocker for a small group: Linux users without sudo on a
+  workstation or server. For them the install goes from "impossible without an
+  administrator" to five commands. Linux users with sudo already have a working installer.
+  Windows users, probably the majority, see no change. WSL stays. The only gain there is that
+  Apptainer disappears inside WSL, where sudo was rarely the problem.
+- Nothing else gets simpler. The model script, ports, stackup choice, mesh settings and
+  `run_sim` are untouched. If most support questions are about modelling and not about
+  installation, this plan addresses the smaller share.
+- The GUI stays out of reach without root. The conda-forge route for Qt is untested. The
+  honest Part I is a headless workflow plus a laptop, not a one-command experience.
+- "Always newest" now depends on a third party. Palace 0.20.0 was two weeks old on
+  2026-12-04 and `palace-solver` was still at 0.19.0. Our own image was ready three days
+  after the tag. Users get new Palace releases later than today, not sooner.
+- Untested where it matters: glibc 2.28 was tested in a container, not on a real RHEL 8
+  login node with environment modules loaded. Run times were measured on one-minute models
+  only. The uv path was never run end to end.
+
+**For the maintainer**
+
+- Work saved: no CI build of Palace, no `palace-runtime` repository, no fetcher, and the
+  manual Apptainer builds can stop. That is the real saving, about a day per Palace release.
+- Work added: the `install_palace` script with the smoke test model, extras in two
+  `pyproject.toml` files, three installer scripts, a setupEM menu entry, the process-name fix
+  in setupEM and the MCP server, the pytest marker, and the documentation that mentions
+  Apptainer today in the README, the user's guide, the FAQ and `AGENTS.md`. Several days
+  once. Then ongoing: every `palace-solver` release needs the regression run, and every
+  config schema change needs new stored values for the smoke test.
+- Two install paths instead of one. Unless the Apptainer image becomes legacy, the support
+  matrix grows. Keeping it as a fallback is the right first step and the wrong steady state.
+- Problems we cannot fix: a broken wheel, the Windows crash or a lagging release live in
+  another person's repository, and our users report them to us. The smoke test helps triage.
+  The fork is the insurance, but a fork means doing the build work the plan saved.
+- This document will rot once Part I moves into the README. Cut it to the decision and the
+  measurements after implementation.
+
+**Order of implementation.** The small parts first, because they pay off regardless: the
+process-name fix, the smoke test, the pytest marker, the `combine_snp` fallback. Then the
+extra and `install_palace`. Decide after a few months of `palace-solver` releases whether the
+Apptainer image becomes legacy. Do not expect fewer support questions beyond the
+installation ones.
+
+## 7. History of this document (2026-12-04)
 
 The first version planned an own build: a relocatable tarball from a Spack build on Rocky 9,
 in a new repository `palace-runtime`, with a fetcher script. Two reviews changed it. A
@@ -528,7 +575,7 @@ dependency extra, and the cluster case is a less common item kept apart from the
 
 # Part IV: measurements (2026-12-04)
 
-## 7.1 Linux: `palace-solver` 0.19.0 against the `palace_0190` Apptainer image
+## 8.1 Linux: `palace-solver` 0.19.0 against the `palace_0190` Apptainer image
 
 Workstation: AMD Ryzen 9, 32 logical cores, Ubuntu 25.10 with glibc 2.43. Both builds are
 Palace v0.19.0. The models were generated once with gds2palace 0.13.1 and `no_gui`. The same
@@ -566,7 +613,7 @@ Portability checks of the wheel on the same day:
   `rings` still completed, and `LD_DEBUG` shows that the included files were loaded.
   `DT_RPATH` wins.
 
-## 7.2 Windows: `palace-solver` 0.19.0 `win_amd64`
+## 8.2 Windows: `palace-solver` 0.19.0 `win_amd64`
 
 This test was done in a second session on a Windows 11 laptop with 16 logical CPUs, in a
 Python 3.13 venv, with `pip install palace_solver-0.19.0-py3-none-win_amd64.whl`.
@@ -585,7 +632,7 @@ Python 3.13 venv, with `pip install palace_solver-0.19.0-py3-none-win_amd64.whl`
   backend without xsmm. The 1 MB default thread stack of Windows, against 8 MB on Linux, is a
   plausible cause, but not a proven one.
 
-## 7.3 Linux: setupEM's RAM poll, RAM-limit kill and Stop button with `palace-solver`
+## 8.3 Linux: setupEM's RAM poll, RAM-limit kill and Stop button with `palace-solver`
 
 Tested on the same workstation with the line model and 16 ranks, started through `run_sim`
 with a `run_palace` that calls the `palace` command of the wheel. setupEM itself was not
@@ -606,7 +653,7 @@ the run. When the shell exits and the pipe closes, the MPI launcher gets a write
 ends its ranks. An emulation with the output redirected to a file instead of a pipe left all
 ranks running for both builds. That emulation does not describe setupEM and was discarded.
 
-## 8. Sources
+## 9. Sources
 
 - Palace repository, releases, workflows: <https://github.com/awslabs/palace>, issue #60,
   PRs #698 and #714, `.github/workflows/publish-containers.yml`
