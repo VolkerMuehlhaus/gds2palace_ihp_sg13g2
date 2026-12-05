@@ -53,6 +53,22 @@ python -m gds2palace.scripts.check_palace
 
 Run it on the machine where `run_palace` is. The run takes seconds on a workstation and may take a minute or more on a laptop or in WSL. `--help` lists the options, e.g. `--run-palace` for another wrapper, `--testdata` for the folder of the test model when gds2palace is not installed there, and `--keep` to keep the run folder.
 
+## Check the Elmer installation
+
+**check_elmer.py** tests the Elmer FEM installation that gds2palace models use, with two small models that ship with the package. It finds ElmerGrid and ElmerSolver as gds2palace does (in `ELMER_HOME/bin`, else on PATH), converts each mesh with ElmerGrid and solves with ElmerSolver, the same chain as a real model, and checks:
+
+- a thermal model (10 mW in a short TopMetal2 line, the chip backside at 300 K): the heat that leaves through the backside equals the input power, and the peak temperature matches the stored value;
+- an EM model (the thru line of the Palace check): the S-parameters against stored values from Elmer 26.2, the physics of the line and the Touchstone conversion. gds2palace's Elmer EM recipes use the direct solver MUMPS; with an Elmer build without MUMPS this part fails, and the check says so;
+- the EM model on 2 MPI processes against 1, when the MPI launcher that `run_elmer` uses is found (`mpiexec` on Windows, `mpirun` on Linux).
+
+With another Elmer version, a difference from the stored values is reported as a version effect, not a failure. It prints the differences and the run times and ends with `Elmer <version> is ready for thermal and EM models`, or names what failed. Elmer runs natively on Windows and Linux, so run it where you run Elmer. It needs only the Python standard library (scikit-rf for the Touchstone step). With the pip package (gds2palace 0.13.2 and newer):
+
+```
+python -m gds2palace.scripts.check_elmer
+```
+
+`--thermal-only` skips the EM model, `--np 1` the MPI run; `--help` lists the other options.
+
 ## Show simulation log / report
 
 **palace_summary.py** prints a human-readable summary of AWS Palace solver results for a completed or in-progress run. 

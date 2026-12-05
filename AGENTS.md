@@ -488,6 +488,12 @@ Simplify GDS), the original vias are gone and no correction is possible.
     recover boundary mesh`, volumes without mesh. A finer mesh doesn't reliably
     help; model a smaller region.
 
+  Before the first Elmer model on a machine, check the Elmer installation:
+  `python -m gds2palace.scripts.check_elmer` (gds2palace 0.13.2 and newer) solves a small
+  thermal and a small EM model that ship with the package and compares with stored values;
+  `--thermal-only` for thermal use only. It also tells whether the Elmer build has MUMPS,
+  which Elmer EM models need.
+
   Full guide: [`Elmer_Thermal_Workflow.md`](more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md).
 
 ## 8. Choosing settings

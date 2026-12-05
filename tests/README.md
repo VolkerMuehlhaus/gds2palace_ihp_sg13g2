@@ -4,12 +4,14 @@
 python -m pytest tests                  # everything without meshing the examples, about 1.5 min
 python -m pytest tests -m examples      # the model files of the examples, with meshing, about 5 min
 python -m pytest tests -m palace        # solves the stored reference meshes with the installed Palace, 1 to 3 min
+python -m pytest tests -m elmer         # the Elmer smoke test (check_elmer) with the installed Elmer, seconds
 ```
 
 Needs `pytest` and `scikit-rf` in addition to gds2palace. The first two run no Palace and open no gmsh
 window; they run on GitHub for every push and pull request (`.github/workflows/tests.yml`). The third
 needs `run_palace` on PATH and is skipped without it; it is the maintainer's check of a Palace
-installation or a new Palace version, see "The Palace tests" below.
+installation or a new Palace version, see "The Palace tests" below. The fourth needs Elmer (`ELMER_HOME`
+or PATH) and is skipped without it.
 
 ## What is tested
 
@@ -27,7 +29,8 @@ installation or a new Palace version, see "The Palace tests" below.
 | `test_stackup_reader.py` | Stackup reader edge cases: sheets by numeric Zmin/Zmax, negative Substrate Offset, sorted table points, unique layer names |
 | `test_elmer_order.py` | Elmer EM models: FEM order 3 runs as order 2, with a warning |
 | `test_palace_runs.py` | Stored reference meshes solved with the installed Palace, compared with stored results (marker `palace`) |
-| `test_package_data.py` | Files that ship in the wheel: AGENTS.md, the smoke test model |
+| `test_package_data.py` | Files that ship in the wheel: AGENTS.md, the smoke test models |
+| `test_elmer_smoke.py` | The Elmer smoke test `check_elmer`: its result readers on the stored results, finding Elmer, the message without Elmer; with marker `elmer` the whole check with the installed Elmer. The models are built by `tests/golden/elmer/make_models.py` (`--store` solves them and stores the results) |
 | `test_sibling_copies.py` | Files copied by hand between the sibling repositories (stackup reader, Stackup Editor, run scripts, bundled stackups, PDF build) have not drifted apart, and the functions that the GDS readers of gds2palace and gds2openEMS share still have the same code. Intended differences are recorded in `tests/sibling_copies/`; `UPDATE_SIBLING_COPIES=1` rewrites them. Skipped when the sibling repositories are not next to this one |
 
 ## The example tests

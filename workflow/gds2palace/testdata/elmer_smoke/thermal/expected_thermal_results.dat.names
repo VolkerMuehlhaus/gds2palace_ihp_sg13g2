@@ -1,0 +1,10 @@
+Metadata for SaveScalars file: mesh/../thermal_results.dat
+Elmer version: 26.2
+Elmer revision: ec425e40a
+Elmer compilation date: 2026-11-23
+Solver input file: case.sif
+File started at: 2026/12/05 11:37:07
+ 
+Variables in columns of matrix: 
+   1: min: temperature
+   2: max: temperature

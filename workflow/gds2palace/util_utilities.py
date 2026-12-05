@@ -137,9 +137,10 @@ def get_scripts_dir ():
 
 
 def get_testdata_dir (name='palace_smoke'):
-    """Folder with a small ready-made test model that ships with gds2palace: config.json, mesh,
-    port_information.json and the expected port-S.csv. Used by gds2palace.scripts.check_palace
-    (the Palace smoke test) and by the tests with marker `palace`.
+    """Folder with small ready-made test models that ship with gds2palace. 'palace_smoke': config.json,
+    mesh, port_information.json and the expected port-S.csv, used by gds2palace.scripts.check_palace
+    (the Palace smoke test) and by the tests with marker `palace`. 'elmer_smoke': a thermal and an EM
+    model for Elmer with their expected results (expected.json), used by gds2palace.scripts.check_elmer.
     Args:
         name (string): model name, default 'palace_smoke'
     Returns:
@@ -148,7 +149,7 @@ def get_testdata_dir (name='palace_smoke'):
 
     here = os.path.dirname(os.path.abspath(__file__))
     candidate = os.path.join(here, 'testdata', name)
-    if os.path.isfile(os.path.join(candidate, 'config.json')):
+    if os.path.isfile(os.path.join(candidate, 'config.json')) or os.path.isfile(os.path.join(candidate, 'expected.json')):
         return os.path.normpath(candidate)
     return None
 

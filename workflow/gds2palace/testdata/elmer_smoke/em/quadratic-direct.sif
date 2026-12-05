@@ -1,0 +1,6 @@
+
+    Quadratic Approximation = true
+    second kind basis = false
+    Linear System Solver = direct
+    Linear System Direct Method = zmumps
+    

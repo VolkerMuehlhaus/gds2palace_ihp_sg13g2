@@ -378,7 +378,7 @@ server's `submit_simulation` starts the `run_palace` of a target. None of this c
   The size target for the model was a few seconds of solve time on a workstation, so that
   the install does not feel stuck; it is a design target for the model, not a limit.
 - *On demand*, as `python -m gds2palace.scripts.check_palace` (implemented 2026-12-04, in
-  `scripts/check_palace.py`), and in setupEM as Simulator > Check Palace Installation (setupEM
+  `scripts/check_palace.py`), and in setupEM as Simulator > Check Solver Installation (setupEM
   0.21.1). When a user reports that a
   model fails, the first question is whether the test passes. That separates a broken Palace
   installation from a broken model.
@@ -439,9 +439,10 @@ installs uv into `~/.local/bin` and makes the venv with uv's Python 3.12. curl i
 (wget is used instead, or the optional downloads are skipped). All of this is implemented
 (2026-12-04, tested in containers).
 
-setupEM (0.21.1, implemented 2026-12-05) has one entry, Simulator > Check Palace
+setupEM (0.21.1, implemented 2026-12-05) has one entry, Simulator > Check Solver
 Installation, and no separate install entry, so that a user meets one route per machine.
-It runs `check_palace` in a window, in WSL on Windows. When the check finds no `run_palace`,
+It checks the solver selected in the Simulator menu; for Palace it runs `check_palace` in a
+window, in WSL on Windows (for Elmer, `check_elmer`, natively). When the check finds no `run_palace`,
 the window offers the install route of the machine: on Linux a button that runs
 `install_palace --install` in the same window, ending with the check; on Windows a pointer to
 the Windows installer. setupEM runs both scripts as files of the installed gds2palace, so an
@@ -648,7 +649,7 @@ installation ones.
 - gds2palace loads gmsh only when a model is built;
 - `AGENTS.md` names `install_palace` and `check_palace`; `scripts/README.md` has
   `check_palace`;
-- setupEM: Simulator > Check Palace Installation, with the install button on Linux when no
+- setupEM: Simulator > Check Solver Installation, with the install button on Linux when no
   Palace is found.
 
 Open:

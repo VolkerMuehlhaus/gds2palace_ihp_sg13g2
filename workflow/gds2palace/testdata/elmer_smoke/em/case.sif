@@ -1,0 +1,97 @@
+
+    Check Keywords "warn"
+
+    Header
+    Mesh DB "mesh" "."
+    End
+
+    Simulation
+    Coordinate Mapping(3) = Integer 1 2 3
+    Coordinate Scaling = Real 1e-6
+    Coordinate System = String "Cartesian"
+    Simulation Type = String "Scanning"
+    timestep sizes(1) = 1
+    Steady State Max Iterations = Integer 1
+    Steady State Min Iterations = Integer 0
+    Use Mesh Names = Logical True
+    output level = 10
+    mesh levels = 1
+    End
+
+    Solver 1
+    Procedure = File "VectorHelmholtz" "VectorHelmholtzSolver"
+    Equation = String "curlcurl"
+    Exec Solver = String "Always"
+    
+    use piola transform = true
+
+    ! Here add option: 
+    ! - quadratic approximation true
+    !   - direct solver
+    !   - iterative solver
+    ! - quadratic approximation false
+    
+    quadratic approximation = true
+    include "quadratic-direct.sif"
+    
+    Mumps percentage increase working space = integer 0 ! table lookup for 1 MPI parallel runs
+
+    constraint modes analysis = true
+    Constraint Modes Matrix Results = true
+    End
+
+
+    Solver 2
+    Equation = "calcfields"
+
+    Procedure = "VectorHelmholtz" "VectorHelmholtzCalcFields"
+
+    Calculate Elemental Fields = True
+    Calculate Magnetic Field Strength = Logical True
+    Calculate Magnetic Flux Density = Logical True
+    !Calculate Poynting vector = Logical True
+    !Calculate Div of Poynting Vector = Logical True
+    Calculate Electric field = Logical True
+    Calculate Energy Functional = Logical True
+
+    Steady State Convergence Tolerance = 1
+    Linear System Solver = "Iterative"
+    Linear System Preconditioning = None
+    Linear System Residual Output = 1000
+    Linear System Max Iterations = 5000
+    Linear System Iterative Method = CG
+    Linear System Convergence Tolerance = 1.0e-9
+    show angular frequency = logical true
+    End
+
+    Solver 3
+    Ascii Output = Logical True
+    Coordinate Scaling Revert = Logical True
+    Equation = String "ResultOutput"
+    Output File Name = File "fields"
+    Procedure = File "ResultOutputSolve" "ResultOutputSolver"
+    Vtu Format = Logical True
+    Vtu Time Collection = Logical True
+    save geometry ids = true
+    End
+
+    Solver 4
+    Equation = "save scalars"
+    procedure = "SaveData" "SaveScalars"
+    Filename = scalar_results
+    echo values = logical true
+    parallel reduce = true
+    End
+
+    Equation 1
+    Active Solvers(3) = Integer 1 2 3
+    End
+
+    Constants
+    Permittivity Of Vacuum = Real 8.85419e-12
+    End
+
+    !!!!!!!!!!!
+
+    include physics.sif
+    
