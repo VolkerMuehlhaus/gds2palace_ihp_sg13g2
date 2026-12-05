@@ -2,7 +2,7 @@
 
 Volker Mühlhaus,volker@muehlhaus.com
 ---
-Document version: 2026-12-01
+Document version: 2026-12-05
 
 ## Contents
 [What's New](#whats-new)  
@@ -14,8 +14,10 @@ Document version: 2026-12-01
 &ensp;[External tools (not Python modules)](#external-tools-not-python-modules)  
 [Installing AWS Palace](#installing-aws-palace)  
 &ensp;[Installing the Palace solver using Apptainer](#installing-the-palace-solver-using-apptainer)  
+&ensp;[Installing the Palace solver as a pip package (without sudo)](#installing-the-palace-solver-as-a-pip-package-without-sudo)  
 &ensp;[Installing the Palace solver using spack package manager](#installing-the-palace-solver-using-spack-package-manager)  
 &ensp;[Running Palace (after installation)](#running-palace-after-installation)  
+&ensp;[Checking the Palace installation](#checking-the-palace-installation)  
 [Quick tour](#quick-tour)  
 &ensp;[Simulation model: Input files](#simulation-model-input-files)  
 &ensp;[Simulation model: Simulation control](#simulation-model-simulation-control)  
@@ -107,7 +109,7 @@ An installation script for Linux is available, which
 
 - creates the Python venv for gds2palace and its user interface setupEM
 - installs gds2palace, setupEM and all dependencies
-- installs the AWS Palace solver as an Apptainer container image, and checks that it runs
+- installs the AWS Palace solver as an Apptainer container image, and checks that it runs. Without sudo, or if Apptainer can't be installed, it installs Palace as the pip package palace-solver instead (see "Installing the Palace solver as a pip package" below). `--palace pip` or `--palace apptainer` chooses the route yourself.
 - installs the scripts to run Palace models from gds2palace (run_palace, combine_snp)
 
 See <https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/scripts/install_linux>
@@ -191,6 +193,26 @@ A pre-built container image for Palace 0.20.0 is also available, if you'd rather
 $ apptainer pull palace_0200.sif oras://ghcr.io/volkermuehlhaus/palace_0200:latest
 ```
 
+### Installing the Palace solver as a pip package (without sudo)
+
+On a Linux machine where you have no sudo, such as a shared server or the login node of a cluster, Apptainer is often not available. Palace can then be installed as the pip package [palace-solver](https://github.com/benvial/palace-solver). It is a third-party package that contains Palace, its libraries and its own MPI (about 100 MB). The Linux installation script takes this route by itself when it has no sudo. To do it by hand, in the gds2palace venv (gds2palace 0.13.2 and newer):
+
+```
+source ~/venv/palace/bin/activate
+python -m gds2palace.scripts.install_palace --install
+```
+
+The script checks the machine (glibc 2.28 or newer, the system library `libatomic`), installs palace-solver, and writes the `run_palace` script into the venv, plus `combine_snp` if there is none yet. At the end it runs the installation check described in "Checking the Palace installation" below.
+
+Compared with the container:
+
+- It runs on one machine, with any number of its cores. The container has the same limit in practice.
+- Its Palace version may differ from the container's (0.19.0 against 0.20.0 at the time of writing), so results can differ slightly from a colleague's.
+- It is about 5 to 10 % slower than a Palace built for the processor.
+- It needs the system library `libatomic.so.1`. Debian and Ubuntu always have it; on RHEL 8 or 9, an administrator installs it with `sudo dnf install libatomic`.
+
+On Windows, use Palace in WSL, as the Windows installation script does.
+
 ### Installing the Palace solver using spack package manager 
 
 Palace can also be created from source with a few simple commands. All tools required by the build process will be downloaded and installed automatically by spack, so you can sit and watch while your system builds the software.  
@@ -200,7 +222,23 @@ A step-by-step guide for compiling Palace using the **spack package manager for 
 
 You can use any of the installation methods described on the AWS Palace web site. The gds2palace workflow does not change, it only creates the input files for Palace and does not care how you installed Palace, or on what platform you run the actual Palace simulation from these model files.  
 
-To start Palace from setupEM, a wrapper script **run_palace** is used, and this is where you point to your actual installation (even remote copy & remote simulation is possible). This script is available in the scripts folder in gds2palace repository, and needs to be adjusted for your path settings and number of processor cores.  
+To start Palace from setupEM, a wrapper script **run_palace** is used, and this is where you point to your actual installation (even remote copy & remote simulation is possible). The installation scripts write run_palace for you. If you installed Palace another way, take the run_palace script from the scripts folder in the gds2palace repository and adjust it to your path settings and number of processor cores.  
+
+The run_palace written by `install_palace` (pip package) takes the number of processes from the environment variable `PALACE_NP`, else from the job scheduler (Slurm), else the default chosen at installation. For one run with 8 processes: `PALACE_NP=8 ./run_sim`.
+
+### Checking the Palace installation
+
+Before the first model on a new machine, check the Palace installation itself (gds2palace 0.13.2 and newer):
+
+```
+python -m gds2palace.scripts.check_palace
+```
+
+The check solves a small thru line that ships with gds2palace. It uses run_palace and combine_snp, the same chain as a real model. It compares the S-parameters with stored values, checks the physics of the line, and prints the run times. It ends with `Palace <version> is ready`, or names what failed. With another Palace version than the stored one, a small difference is reported as a version effect, not as a failure.
+
+Run it on the machine where run_palace is. It needs scikit-rf. The run takes seconds on a workstation and may take a minute or more on a laptop or in WSL. The check is also useful when a model fails: if the check passes, Palace works and the problem is in the model.
+
+In setupEM (0.21.1 and newer), **Simulator > Check Solver Installation** runs the same check, on Windows inside WSL. On Linux without Palace, it offers to install the pip package.
 
 ## Quick tour 
 
@@ -387,7 +425,7 @@ combine_snp
 (The `run_sim` of a model with port walls first solves the calibration standards, and since gds2palace 0.10.0 the `_data` folder also holds a copy of `combine_extend_snp.py`, the result script matching this gds2palace, which `combine_snp` runs when present.)
 
 
-This starts a script *run_palace* where you can define in detail how to run Palace. It is recommended that you place this run_palace script in your PATH, configured for the actual machine where you want to run Palace.  
+This starts a script *run_palace* where you can define in detail how to run Palace. It is recommended that you place this run_palace script in your PATH, configured for the actual machine where you want to run Palace. The installation scripts do this for you.  
 
 For workflow development and test, Palace was installed into an apptainer container, as documented in the Palace documentation in chapter “**Build using Singularity/Apptainer**”.  
 
@@ -1241,6 +1279,14 @@ Elmer FEM is not distributed with gds2palace and must be installed separately, s
 - **Linux/macOS:** make sure `ElmerGrid` and `ElmerSolver` are available on your `PATH`.
 
 If you use `settings['ELMER_MPI_THREADS']` to run Elmer across multiple processes, you also need an MPI implementation installed (see "External tools (not Python modules)" above) — on Windows this is Microsoft MPI, providing the `mpiexec`/`mpirun` launcher the generated `run_elmer` script uses.
+
+Before the first Elmer model on a machine, check the Elmer installation (gds2palace 0.13.2 and newer):
+
+```
+python -m gds2palace.scripts.check_elmer
+```
+
+The check solves a small thermal model and a small EM model that ship with gds2palace. It finds ElmerGrid and ElmerSolver the same way as gds2palace does, and compares the results with stored values. It also tells whether your Elmer build has the MUMPS solver, which Elmer EM models need (see the notes on `settings['iterative']` below). For thermal models only, add `--thermal-only`. In setupEM (0.21.1 and newer), **Simulator > Check Solver Installation** runs this check when Elmer is the selected solver; setupThermal has **Tools > Check Elmer Installation**.
 
 ### From a Palace model to an Elmer model
 
