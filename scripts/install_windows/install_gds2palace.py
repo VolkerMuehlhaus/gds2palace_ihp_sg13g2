@@ -349,8 +349,8 @@ def maybe_download_klayout_script(scripts_dir: Path) -> None:
     try:
         download(f"{SETUPEM_REPO_RAW}/src/scripts/klayout_setupEM.py",
                  scripts_dir / "klayout_setupEM.py")
-        ok(f"Saved to {scripts_dir}\\klayout_setupEM.py - see setupEM README, "
-           "'KLayout Integration', to wire this into KLayout's Tools menu.")
+        ok(f"Saved to {scripts_dir}\\klayout_setupEM.py - see the setupEM User's Guide, "
+           "'KLayout integration', to wire this into KLayout's Tools menu.")
     except Exception as e:
         warn(f"Could not download klayout_setupEM.py: {e}")
 
