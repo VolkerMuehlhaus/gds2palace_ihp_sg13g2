@@ -1,6 +1,8 @@
 # Installing Palace on Linux without sudo
 
-Status: decision document, draft of 2026-12-04. Nothing in it is implemented yet.
+Status: decision document of 2026-12-04, status updated 2026-12-05. Most of it is implemented in
+gds2palace 0.13.2, setupEM 0.21.1 and gds2palace_mcp 0.11.1; the end of section 6 lists what is
+done and what is open.
 
 Part I shows what a user will type. Parts II and III explain the problem and the design, for
 the maintainer. Part IV holds the measurements.
@@ -10,8 +12,8 @@ the maintainer. Part IV holds the measurements.
 # Part I: what a user will type
 
 This part is written for a designer who has a Linux account without sudo, for example on a
-university compute server, and a Windows or Linux laptop for layout work. Commands marked
-*planned* do not exist yet.
+university compute server, and a Windows or Linux laptop for layout work. The commands need
+gds2palace 0.13.2 or newer.
 
 ## On the Linux machine that will run Palace
 
@@ -22,7 +24,7 @@ uv venv ~/venv/palace --python 3.12
 source ~/venv/palace/bin/activate
 pip install gds2palace palace-solver
 
-# 2. Write the run_palace command and check that Palace works here.      (planned)
+# 2. Write the run_palace command and check that Palace works here.
 python -m gds2palace.scripts.install_palace
 ```
 
@@ -81,7 +83,7 @@ Palace gets faster with each release. Update a few times a year:
 
 ```bash
 pip install -U palace-solver
-python -m gds2palace.scripts.install_palace      # rewrites run_palace and reruns the test  (planned)
+python -m gds2palace.scripts.install_palace      # rewrites run_palace and reruns the test
 ```
 
 `pip install -U gds2palace[palace]` updates gds2palace and Palace together. pip then also
@@ -131,11 +133,11 @@ and `pip install` them from the copy.
 
 ## 1. The problem
 
-Today a Linux user installs the toolchain with
+Before gds2palace 0.13.2, a Linux user installed the toolchain only with
 [`scripts/install_linux/install_gds2palace.sh`](../scripts/install_linux/README.md). The
 script creates a venv, installs setupEM and gds2palace from PyPI, and installs Palace as the
-prebuilt Apptainer image `oras://ghcr.io/volkermuehlhaus/palace_0200`, 370 MB. Three steps
-of the script need `sudo`:
+prebuilt Apptainer image `oras://ghcr.io/volkermuehlhaus/palace_0200`, 370 MB. This is still
+the default route. Three of its steps need `sudo`:
 
 | Step | Why root is needed | Who is affected |
 |---|---|---|
@@ -311,7 +313,8 @@ The solver is installed with `pip install palace-solver` into the same venv as g
 We add little:
 
 - **A dependency extra, not a hard dependency.** `gds2palace[palace]` requires
-  `palace-solver>=0.19; sys_platform == "linux"`. setupEM gets the same extra. It is not a
+  `palace-solver>=0.19; sys_platform == "linux"` (implemented in 0.13.2). setupEM is to get the
+  same extra (open). It is not a
   hard dependency because many users run Palace elsewhere, on a remote server, in Apptainer
   or from Spack, and Windows users run it in WSL. The installers use the extra.
 - **The version floor lives only in that specifier.** gds2palace writes config options that
@@ -324,7 +327,7 @@ We add little:
   Palace stops at startup with an error that names the unknown key. A too-old Palace
   therefore fails early and clearly on its own. A check inside gds2palace would also be wrong
   whenever the Palace that runs the model is not the one in the venv, as with
-  `run_palace_remote`, WSL or Apptainer. Instead, the FAQ gets an entry: "Palace stops with
+  `run_palace_remote`, WSL or Apptainer. Instead, the FAQ gets an entry (open): "Palace stops with
   a schema error after a gds2palace update. That Palace is older than the option named in
   the error." `palace_summary` already reads the Palace version from `palace.json`.
 - **Newest by default.** pip installs the newest release, and `pip install -U palace-solver`
@@ -339,7 +342,7 @@ We add little:
 server's `submit_simulation` starts the `run_palace` of a target. None of this changes.
 
 `python -m gds2palace.scripts.install_palace` (implemented 2026-12-04 in
-`scripts/install_palace.py`, about 200 lines) does three things:
+`scripts/install_palace.py`, about 250 lines) does three things:
 
 - **Checks.** The system is Linux on x86_64 or aarch64 with glibc 2.28 or newer.
   `palace-solver` is importable in this venv. If not, the script says so, and `--install`
@@ -360,7 +363,9 @@ server's `submit_simulation` starts the `run_palace` of a target. None of this c
   another value. `PALACE_NP` overrides it for one run. This replaces the `-np 8` that users
   edit by hand in today's `run_palace`. The comment line is a marker. A later run of the
   script overwrites its own wrapper, but keeps a hand-written `run_palace` unless `--force`
-  is given. Section 4.4 has the variant for job schedulers.
+  is given. Section 4.4 has the variant for job schedulers, which the script writes on every
+  machine. If no `combine_snp` is on `PATH`, it writes one next to `run_palace`, with the same
+  marker rule.
 - **Runs the Palace smoke test**, described below, and prints `Palace 0.19.0 is ready:
   <path>`. It then prints which `run_palace` comes first on `PATH` and which Palace that one
   starts. A stale wrapper from an older installation cannot hide the new one unnoticed.
@@ -373,11 +378,13 @@ server's `submit_simulation` starts the `run_palace` of a target. None of this c
   The size target for the model was a few seconds of solve time on a workstation, so that
   the install does not feel stuck; it is a design target for the model, not a limit.
 - *On demand*, as `python -m gds2palace.scripts.check_palace` (implemented 2026-12-04, in
-  `scripts/check_palace.py`) and later as a menu entry in setupEM. When a user reports that a
+  `scripts/check_palace.py`) and later as a menu entry in setupEM (open). When a user reports that a
   model fails, the first question is whether the test passes. That separates a broken Palace
   installation from a broken model.
-- *For the maintainer*, as a pytest marker `palace` in gds2palace that runs two or three
-  reference models through the installed Palace and compares with stored results. This test
+- *For the maintainer*, as a pytest marker `palace` in gds2palace that runs reference models
+  through the installed Palace and compares with stored results (implemented 2026-12-04 in
+  `tests/test_palace_runs.py`: the smoke test thru line, the L2n0 inductor and the rfcmim
+  capacitor, stored in `tests/golden/palace/`). This test
   runs before a new Palace version is accepted and before the version floor in
   `pyproject.toml` is raised. `pytest -m examples` meshes the examples today but never
   solves them, so this gap exists regardless of `palace-solver`.
@@ -413,10 +420,13 @@ first on `PATH`. An explicit step with a printed result is safer.
 
 **`combine_snp` stays with gds2palace.** `combine_extend_snp.py` has changed with gds2palace
 releases. That is why `create_run_script()` copies it next to each model, and why the
-wrapper prefers that copy. Today the fallback is a copy downloaded from `main` at install
-time, which goes stale. The fallback should become
-`python -m gds2palace.scripts.combine_extend_snp` from the venv. Then it always matches the
-installed gds2palace, and the installers stop downloading helper scripts.
+wrapper prefers that copy. The fallback for models without that copy, older than 0.10.0, was
+a copy downloaded from `main` at install time, which goes stale. On Linux it is now
+`python -m gds2palace.scripts.combine_extend_snp` from the venv (implemented 2026-12-04), so
+it always matches the installed gds2palace, and the Linux installer no longer downloads it.
+The installer still downloads `palace_summary.py`; `python -m gds2palace.scripts.palace_summary`
+does the same. The WSL helper venv keeps its downloaded copy (decided 2026-12-04): it has no
+gds2palace, and a gds2palace there would drift from the one in the Windows venv anyway.
 
 **Installers and setupEM.** `install_gds2palace.sh` keeps the Apptainer container as the
 default (decided 2026-12-04) and takes the pip route when there is no sudo, when Apptainer
@@ -425,20 +435,33 @@ purpose. It says why it switches, installs `palace-solver`, runs `install_palace
 with the smoke test result and how to switch later. Without `python3-venv`, or with a system
 Python older than 3.10 (RHEL 9 has 3.9, too old for palace-solver), and without sudo, it
 installs uv into `~/.local/bin` and makes the venv with uv's Python 3.12. curl is optional
-(wget is used instead, or the optional downloads are skipped). setupEM gets a menu entry "Install Palace solver..." that
-runs the same module in a worker thread and shows its output. `install_palace_wsl.sh` does
-the same inside WSL. This removes Apptainer and its PPA from the Windows installation. WSL
-stays, but sudo inside WSL is no longer needed for Palace.
+(wget is used instead, or the optional downloads are skipped). All of this is implemented
+(2026-12-04, tested in containers).
+
+Open: setupEM is to get a menu entry "Install Palace solver..." that runs the same module in
+a worker thread and shows its output. Also open is the WSL side. The plan was that
+`install_palace_wsl.sh` does the same inside WSL, which would remove Apptainer and its PPA
+from the Windows installation. But the WSL helper venv has no gds2palace (see
+`combine_snp` above), and the smoke test data of `install_palace` ships with gds2palace. It
+would have to be downloaded too, as `check_palace --testdata` allows. So WSL keeps Apptainer
+until that route is chosen.
 
 **Process names in setupEM and the MCP server.** Both find running Palace processes by the
 name `palace-x86_64`. setupEM sums the memory of these processes for its status line and
 kills them when the RAM limit is reached (`setupEM.py`, `_measure_palace_memory_gb` and
 `_kill_palace_process_for_ram_limit`). The MCP server uses the name in `palace_run.py` to
 see whether Palace runs on a target. The binary inside `palace-solver` is called
-`palace-real`. With the wheel, setupEM therefore shows 0 GB and the RAM limit never fires,
-see Part IV, 8.3. Both places must match `palace-real` as well, or better take the name from
-`run_palace` instead of hard-coding it. The Stop button is not affected. This is the first
-implementation item.
+`palace-real`. With the wheel, setupEM therefore showed 0 GB and the RAM limit never fired,
+see Part IV, 8.3. The Stop button is not affected.
+
+Implemented 2026-12-04 (setupEM 0.21.1, gds2palace_mcp 0.11.1): both match a fixed list of
+the Palace binaries, `palace-x86_64` (Apptainer image, Spack), `palace-aarch64` and
+`palace-arm64` (ARM) and `palace-real` (`palace-solver`). Taking the name from `run_palace`
+was not done: `run_palace` is a user's script and need not name the binary. A second bug
+came up on the way. Under WSL, setupEM ran the RAM-limit kill as
+`bash -lc "pkill -f palace-x86_64 || pkill -f run_palace"`. The names stood in the command
+line of that shell, so `pkill` killed its own shell, and the second name was never tried. It
+now runs `wsl.exe -e pkill -f "<name>|<name>|..."` without a shell.
 
 ## 4.3 Windows
 
@@ -454,8 +477,8 @@ For the record, the Windows session read the source of setupEM and the installer
   already writes `run_elmer.bat` for Elmer on Windows.
 - setupEM checks WSL with `wsl.exe -l -q` and `bash -lc "command -v run_palace"`. These would
   become `shutil.which`, as on Linux. The memory poll runs `ps -eo rss,args` through WSL and
-  sums the processes named `palace-x86_64`. The Stop button and the RAM-limit kill run
-  `pkill -f palace-x86_64`. Both need native versions with the executable names of the wheel.
+  sums the Palace processes. The RAM-limit kill runs `pkill -f` through WSL. Both need native
+  versions with the executable names of the Windows wheel.
 - After the crash, the wheel's `smpd.exe` kept running and locked the venv until it was
   killed by hand. A native Stop would have to clean up `smpd` and `mpiexec` too. pip cannot
   upgrade or remove the wheel while they run.
@@ -470,8 +493,8 @@ Revisit this when a later `palace-solver` release runs a gds2palace model on Win
 This applies to clusters with SLURM or PBS, where programs must not run on the login node.
 The user view is the last section of Part I.
 
-- Install on the login node, including the few-second test of `install_palace`. Solve inside
-  a job. `run_sim` goes into the job script unchanged.
+- Install on the login node, including the smoke test of `install_palace`, a small model on 1
+  and 2 ranks. Solve inside a job. `run_sim` goes into the job script unchanged.
 - Inside a job, the wrapper should use the core count of the allocation. For this,
   `install_palace` writes the line
   `np="${PALACE_NP:-${SLURM_CPUS_PER_TASK:-${SLURM_CPUS_ON_NODE:-N}}}"` instead of the plain
@@ -497,12 +520,14 @@ The user view is the last section of Part I.
   even headless: libGL, libGLU, libX11, libXcursor, libXext, libXfixes, libXft, libXinerama,
   libXrender, libfontconfig and libgomp (measured in bare Debian 13, Ubuntu 22.04 and Rocky 9
   images). Without them `import gmsh` fails with `libGLU.so.1: cannot open shared object
-  file`, so gds2palace cannot generate a model there, and `python -m gds2palace.scripts.X`
-  cannot even start, because it imports the gds2palace package first. The no-sudo story is
+  file`, so gds2palace cannot generate a model there. Up to 0.13.1, `python -m
+  gds2palace.scripts.X` could not even start, because importing the package imported gmsh.
+  Since 0.13.2 the package loads its modules on first use, and only `simulation_setup`
+  imports gmsh, so the check and result tools start without these libraries. The no-sudo story is
   therefore: the solver needs nothing from the host but glibc and libatomic; the mesher needs
   these ten libraries; the GUI needs 25 more. Servers used with graphical EDA tools have the
-  first ten. The installer and `install_palace` run the scripts as files, found through
-  `importlib.util.find_spec`, so they work where gmsh does not.
+  first ten. The installer runs the scripts as files, found through
+  `importlib.util.find_spec`, which also works with older gds2palace versions.
 - **The system library check.** `python -m gds2palace.scripts.check_system_libs` (implemented
   2026-12-04; as a file where gmsh fails) runs `ldd` on gmsh's library and on PySide6's xcb
   plugin, lists the missing libraries of each group, and prints the one-line install command
@@ -537,8 +562,8 @@ The user view is the last section of Part I.
 - **One third-party maintainer** stands between us and the solver. The scripted build and the
   license limit the risk, see 4.6. We pin nothing, so a stalled package shows up as "no new
   Palace version", not as a breakage.
-- **Release lag.** Palace 0.20.0 was tagged on 2026-11-23. On 2026-12-04, `palace-solver` is
-  still at 0.19.0. The weekly bump workflow exists, but the release itself is a manual step.
+- **Release lag.** Palace 0.20.0 was tagged on 2026-11-23. On 2026-12-04 and 2026-12-05,
+  `palace-solver` is still at 0.19.0. The weekly bump workflow exists, but the release itself is a manual step.
 - **`libatomic.so.1` comes from the host.** The manylinux policy allows this. On Ubuntu and
   Debian the package has priority "important" and is always installed. On RHEL 8 it is a
   separate package, and minimal container images lack it. `install_palace` checks for it.
@@ -591,14 +616,45 @@ A sober look at the plan, written for the maintainer.
 - Problems we cannot fix: a broken wheel, the Windows crash or a lagging release live in
   another person's repository, and our users report them to us. The smoke test helps triage.
   The fork is the insurance, but a fork means doing the build work the plan saved.
-- This document will rot once Part I moves into the README. Cut it to the decision and the
-  measurements after implementation.
+- Once Part I is in the README and the user's guide, this document is the record of the
+  decision and the measurements.
 
 **Order of implementation.** The small parts first, because they pay off regardless: the
 process-name fix, the smoke test, the pytest marker, the `combine_snp` fallback. Then the
 extra and `install_palace`. Decide after a few months of `palace-solver` releases whether the
 Apptainer image becomes legacy. The maintainer dropped the conda-forge route for the GUI. Do not expect fewer support questions beyond the
 installation ones.
+
+**Status on 2026-12-05.** Done, in gds2palace 0.13.2, setupEM 0.21.1 and gds2palace_mcp
+0.11.1 (pull requests open, not released):
+
+- the process names in setupEM and the MCP server, and the shell-free RAM-limit kill under WSL;
+- the smoke test `check_palace` with its shipped thru line;
+- the pytest marker `palace` with three reference models;
+- the `combine_snp` fallback, Linux only;
+- the extra `gds2palace[palace]`;
+- `install_palace`, including the job scheduler line;
+- `check_system_libs`;
+- the fallback in `install_gds2palace.sh`: pip route without sudo, `--palace pip|apptainer`,
+  uv for Python;
+- gds2palace loads gmsh only when a model is built;
+- `AGENTS.md` names `install_palace` and `check_palace`; `scripts/README.md` has
+  `check_palace`.
+
+Open:
+
+- the user documentation: README, user's guide and FAQ still describe only Apptainer; the FAQ
+  entry on schema errors (4.1);
+- setupEM: the extra and the menu entries for `install_palace` and `check_palace`;
+- WSL: Palace from `palace-solver` instead of Apptainer, see 4.2;
+- `check_palace` on Windows through `run_palace.bat`;
+- the MCP server's `submit_simulation` on a scheduler host (4.4);
+- a test on a real cluster login node with environment modules, and an end-to-end run of the
+  uv path on a real machine;
+- an empty `scripts/__init__.py`, so that `python -m gds2palace.scripts.X` also works in an
+  editable install;
+- the decision whether the Apptainer image becomes legacy, after a few `palace-solver`
+  releases.
 
 ## 7. History of this document (2026-12-04)
 
