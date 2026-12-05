@@ -28,6 +28,9 @@ The installers are downloaded from GitHub, so these changes apply without a new 
 **Linux installer piped through curl | bash**  
 Run as `curl ... | bash` without options, `install_gds2palace.sh` asked its questions and read the answers from its own text, so it used wrong settings and skipped some of its lines. Without a terminal it now asks nothing and uses the defaults, as with `--yes`. The installer READMEs for Linux and Windows now start with what to do: download, run, answer the questions, then check Palace.
 
+**Linux installer with tcsh or csh as the login shell**  
+On servers where the login shell is tcsh or csh (common on RHEL), `setupEM`, `run_palace` and `combine_snp` were not found in a new terminal, because the installer added the venv to the PATH only in `~/.profile`, which these shells don't read, and its closing message named the bash `activate` script, which fails there (`Bad : modifier in $`). The installer now also adds the PATH line to `~/.tcshrc` or `~/.cshrc` and names `activate.csh`. With the next release, `install_palace` also prints the csh form of its PATH hint.
+
 ## From 1 December 2026 (0.13.2, released on 5 December)
 
 ### New

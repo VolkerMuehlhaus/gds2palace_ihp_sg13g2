@@ -19,7 +19,7 @@ Without curl, download it with `wget` and the same URL.
 
 **3. Read the end of the output.** The script ends with `Setup complete` and a list of what it installed. If something is missing that only an administrator can install, it says so and prints the command to give them.
 
-**4. Open a new terminal** (or run `source ~/.profile`), then:
+**4. Open a new terminal**, then:
 
 ```bash
 setupEM                                       # start the user interface
@@ -28,6 +28,8 @@ python -m gds2palace.scripts.check_palace     # check that the Palace solver wor
 
 `check_palace` ends with `Palace <version> is ready`, or names what failed.
 
+To use the venv in the terminal where you ran the installer, without opening a new one, activate it: `source ~/venv/palace/bin/activate`, or `source ~/venv/palace/bin/activate.csh` if your shell is tcsh or csh (common on RHEL servers; `echo $SHELL` tells).
+
 You can run the script again at any time, for example after an administrator installed something or to update. It keeps what is already installed.
 
 `bash install_gds2palace.sh --help` lists the options. Any option skips the questions; `--yes` accepts all defaults without asking.
@@ -35,7 +37,7 @@ You can run the script again at any time, for example after an administrator ins
 ## What the script installs
 
 - A Python venv (default `~/venv/palace`) with setupEM, gds2palace, gds_prepare_for_EM and scikit-rf, all from PyPI. Without `python3-venv`, or with a system Python older than 3.10, and without sudo, it installs [uv](https://docs.astral.sh/uv/) into `~/.local/bin` and makes the venv with uv's own Python 3.12.
-- That venv's `bin/` on your `PATH` via `~/.profile`, so `setupEM`, `run_palace` and `combine_snp` work in any new terminal without activating the venv.
+- That venv's `bin/` on your `PATH` via `~/.profile`, and via `~/.tcshrc` or `~/.cshrc` when your login shell is tcsh or csh, so `setupEM`, `run_palace` and `combine_snp` work in any new terminal without activating the venv.
 - The `run_palace` and `combine_snp` scripts, which start Palace and convert its results to Touchstone files.
 - The AWS Palace solver: as a prebuilt Apptainer container, or as the pip package palace-solver, see below.
 - A check of the system libraries that the mesher (gmsh) and the setupEM window need. If some are missing, it prints the package names for the administrator (`python -m gds2palace.scripts.check_system_libs` does the same later).

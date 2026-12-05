@@ -8,7 +8,8 @@
 #      there, which pulls in gds2palace, gds_prepare_for_EM, and every other
 #      Python dependency (including scikit-rf, needed by combine_snp below) -
 #      one venv holds everything, since Palace runs on this same machine.
-#   2. Adds that venv's bin/ to PATH via ~/.profile, so setupEM/run_palace/
+#   2. Adds that venv's bin/ to PATH via ~/.profile (and ~/.tcshrc or ~/.cshrc
+#      when the login shell is tcsh or csh), so setupEM/run_palace/
 #      combine_snp are typeable directly in any new terminal - no manual
 #      "source .../activate" needed.
 #   3. Installs the AWS Palace FEM solver itself: by default as a prebuilt
@@ -94,7 +95,8 @@ What this does:
      there, which pulls in gds2palace, gds_prepare_for_EM, and every other
      Python dependency (including scikit-rf, needed by combine_snp below) -
      one venv holds everything, since Palace runs on this same machine.
-  2. Adds that venv's bin/ to PATH via ~/.profile, so setupEM/run_palace/
+  2. Adds that venv's bin/ to PATH via ~/.profile (and ~/.tcshrc or ~/.cshrc
+     when the login shell is tcsh or csh), so setupEM/run_palace/
      combine_snp are typeable directly in any new terminal - no manual
      "source .../activate" needed.
   3. Installs the AWS Palace FEM solver itself: by default as a prebuilt
@@ -526,6 +528,22 @@ else
   ok "Added to ~/.profile (new terminals/logins pick this up automatically)"
 fi
 
+# tcsh and csh (the login shell on many RHEL servers, where csh is tcsh) never read ~/.profile: they read
+# ~/.cshrc, and tcsh reads ~/.tcshrc instead when it exists. They read it in every shell, also for commands run over ssh.
+CSH_RC=""
+case "$(basename "${SHELL:-}")" in
+  tcsh|csh) if [ -f "$HOME/.tcshrc" ]; then CSH_RC="$HOME/.tcshrc"; else CSH_RC="$HOME/.cshrc"; fi ;;
+esac
+if [ -n "$CSH_RC" ]; then
+  step "Your login shell is $(basename "$SHELL"): adding $VENV_DIR/bin to PATH in ${CSH_RC/#$HOME/\~}"
+  if grep -qF "$VENV_DIR/bin" "$CSH_RC" 2>/dev/null; then
+    ok "${CSH_RC/#$HOME/\~} already updated"
+  else
+    echo "setenv PATH \"$VENV_DIR/bin:\${PATH}\"" >> "$CSH_RC"
+    ok "Added to ${CSH_RC/#$HOME/\~} (new terminals pick this up automatically)"
+  fi
+fi
+
 if [ "$WITH_KLAYOUT" = 1 ]; then
   step "Downloading KLayout integration script"
   mkdir -p "$HOME/scripts"
@@ -673,11 +691,17 @@ fi
 
 step "Setup complete"
 
-info "Everything below \$VENV_DIR/bin is already on your PATH in any NEW terminal (~/.profile)."
+if [ -n "$CSH_RC" ]; then
+  info "Everything below \$VENV_DIR/bin is already on your PATH in any NEW terminal (${CSH_RC/#$HOME/\~})."
+  ACTIVATE="$VENV_DIR/bin/activate.csh"
+else
+  info "Everything below \$VENV_DIR/bin is already on your PATH in any NEW terminal (~/.profile)."
+  ACTIVATE="$VENV_DIR/bin/activate"
+fi
 echo
 echo "  To start working right now in THIS terminal, run:"
 echo
-echo "      source $VENV_DIR/bin/activate"
+echo "      source $ACTIVATE"
 echo "      setupEM"
 echo
 if [ "$SKIP_PALACE" = 1 ]; then
