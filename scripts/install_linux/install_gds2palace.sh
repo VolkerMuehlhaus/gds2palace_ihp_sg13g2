@@ -548,7 +548,7 @@ if [ "$WITH_KLAYOUT" = 1 ]; then
   step "Downloading KLayout integration script"
   mkdir -p "$HOME/scripts"
   if fetch "$SETUPEM_REPO_RAW/src/scripts/klayout_setupEM.py" "$HOME/scripts/klayout_setupEM.py"; then
-    ok "Saved to ~/scripts/klayout_setupEM.py - see setupEM README, 'KLayout Integration', to wire this into KLayout's Tools menu."
+    ok "Saved to ~/scripts/klayout_setupEM.py - see the setupEM User's Guide, 'KLayout integration', to wire this into KLayout's Tools menu."
   else
     warn "Could not download klayout_setupEM.py (no curl or wget)."
   fi
