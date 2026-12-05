@@ -23,6 +23,11 @@ Each dated section below lists the new features first, then changed behaviour, t
 
 The installers are downloaded from GitHub, so these changes apply without a new gds2palace release.
 
+### Changed
+
+**PALACE_NP with the container too**
+The `run_palace` that the Linux and Windows installers write for the Apptainer container now takes the number of processes from `PALACE_NP`, else from a Slurm allocation, else the default chosen at installation, as the one for the pip package already did. For one run with 8 processes: `PALACE_NP=8 ./run_sim` (bash), `env PALACE_NP=8 ./run_sim` (any shell). Run the installer again once to get the new `run_palace`. `check_palace` then also compares 1 against 2 processes with the container.
+
 ### Fixes
 
 **Linux installer piped through curl | bash**  
