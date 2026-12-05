@@ -19,6 +19,15 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 5 December 2026 (after 0.13.2)
+
+The installers are downloaded from GitHub, so these changes apply without a new gds2palace release.
+
+### Fixes
+
+**Linux installer piped through curl | bash**  
+Run as `curl ... | bash` without options, `install_gds2palace.sh` asked its questions and read the answers from its own text, so it used wrong settings and skipped some of its lines. Without a terminal it now asks nothing and uses the defaults, as with `--yes`. The installer READMEs for Linux and Windows now start with what to do: download, run, answer the questions, then check Palace.
+
 ## From 1 December 2026 (0.13.2, released on 5 December)
 
 ### New
