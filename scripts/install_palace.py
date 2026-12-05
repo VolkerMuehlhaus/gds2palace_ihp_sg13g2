@@ -211,8 +211,14 @@ def main(argv=None):
     else:
         print(f"   combine_snp: using the one on PATH, {shutil.which('combine_snp')}")
     if not on_path(bin_dir):
-        print(f"   NOTE: {bin_dir} is not on your PATH. Add this line to ~/.profile and open a new terminal:")
-        print(f'      export PATH="{bin_dir}:$PATH"')
+        if os.path.basename(os.environ.get("SHELL", "")) in ("tcsh", "csh"):
+            # tcsh and csh don't read ~/.profile; tcsh reads ~/.tcshrc instead of ~/.cshrc when it exists
+            rc = "~/.tcshrc" if os.path.isfile(os.path.expanduser("~/.tcshrc")) else "~/.cshrc"
+            print(f"   NOTE: {bin_dir} is not on your PATH. Add this line to {rc} and open a new terminal:")
+            print(f'      setenv PATH "{bin_dir}:${{PATH}}"')
+        else:
+            print(f"   NOTE: {bin_dir} is not on your PATH. Add this line to ~/.profile and open a new terminal:")
+            print(f'      export PATH="{bin_dir}:$PATH"')
 
     print()
     print("   What you have:")

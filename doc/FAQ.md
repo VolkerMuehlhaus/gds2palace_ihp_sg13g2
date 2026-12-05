@@ -514,7 +514,7 @@ command, e.g. `ssh host "source ~/.profile && ./run_sim"`.
 Yes — Palace supports MPI-parallel runs (`palace -np N config.json`, however
 your `run_palace` wrapper invokes it), whether from an apptainer container,
 a native/spack build or the pip package palace-solver. The `run_palace` that
-`install_palace` writes for the pip package takes the number of processes
+the installers write (container or pip package) takes the number of processes
 from `PALACE_NP`, else from the Slurm allocation. Scaling to a full cluster
 (several nodes) is possible the same way it would be for any Palace install,
 but not with the pip package, which runs on one machine; this workflow only

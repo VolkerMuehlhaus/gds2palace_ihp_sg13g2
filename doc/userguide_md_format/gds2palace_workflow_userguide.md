@@ -207,9 +207,11 @@ The script checks the machine (glibc 2.28 or newer, the system library `libatomi
 Compared with the container:
 
 - It runs on one machine, with any number of its cores. The container has the same limit in practice.
-- Its Palace version may differ from the container's (0.19.0 against 0.20.0 at the time of writing), so results can differ slightly from a colleague's.
+- Its Palace version can differ from the container's (both are Palace 0.20.0 at the time of writing), so results can differ slightly from a colleague's.
 - It is about 5 to 10 % slower than a Palace built for the processor.
 - It needs the system library `libatomic.so.1`. Debian and Ubuntu always have it; on RHEL 8 or 9, an administrator installs it with `sudo dnf install libatomic`.
+
+Everything is installed inside the venv, nothing system-wide. `pip install -U palace-solver` updates it. To remove it, run `pip uninstall palace-solver` and delete `run_palace` in the venv's `bin` folder. Where the files are: see "Where things are" in the [Linux installation README](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/scripts/install_linux).
 
 On Windows, use Palace in WSL, as the Windows installation script does.
 
@@ -224,7 +226,7 @@ You can use any of the installation methods described on the AWS Palace web site
 
 To start Palace from setupEM, a wrapper script **run_palace** is used, and this is where you point to your actual installation (even remote copy & remote simulation is possible). The installation scripts write run_palace for you. If you installed Palace another way, take the run_palace script from the scripts folder in the gds2palace repository and adjust it to your path settings and number of processor cores.  
 
-The run_palace written by `install_palace` (pip package) takes the number of processes from the environment variable `PALACE_NP`, else from the job scheduler (Slurm), else the default chosen at installation. For one run with 8 processes: `PALACE_NP=8 ./run_sim`.
+The run_palace that the installation scripts write (container or pip package) takes the number of processes from the environment variable `PALACE_NP`, else from the job scheduler (Slurm), else the default chosen at installation. For one run with 8 processes: `PALACE_NP=8 ./run_sim` in bash, or `env PALACE_NP=8 ./run_sim` in any shell, also tcsh. A container run_palace written before December 2026 has a fixed number: run the installation script again once to get the new one.
 
 ### Checking the Palace installation
 

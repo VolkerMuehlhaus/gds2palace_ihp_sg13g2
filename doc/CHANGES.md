@@ -23,10 +23,18 @@ Each dated section below lists the new features first, then changed behaviour, t
 
 The installers are downloaded from GitHub, so these changes apply without a new gds2palace release.
 
+### Changed
+
+**PALACE_NP with the container too**
+The `run_palace` that the Linux and Windows installers write for the Apptainer container now takes the number of processes from `PALACE_NP`, else from a Slurm allocation, else the default chosen at installation, as the one for the pip package already did. For one run with 8 processes: `PALACE_NP=8 ./run_sim` (bash), `env PALACE_NP=8 ./run_sim` (any shell). Run the installer again once to get the new `run_palace`. `check_palace` then also compares 1 against 2 processes with the container.
+
 ### Fixes
 
 **Linux installer piped through curl | bash**  
 Run as `curl ... | bash` without options, `install_gds2palace.sh` asked its questions and read the answers from its own text, so it used wrong settings and skipped some of its lines. Without a terminal it now asks nothing and uses the defaults, as with `--yes`. The installer READMEs for Linux and Windows now start with what to do: download, run, answer the questions, then check Palace.
+
+**Linux installer with tcsh or csh as the login shell**  
+On servers where the login shell is tcsh or csh (common on RHEL), `setupEM`, `run_palace` and `combine_snp` were not found in a new terminal, because the installer added the venv to the PATH only in `~/.profile`, which these shells don't read, and its closing message named the bash `activate` script, which fails there (`Bad : modifier in $`). The installer now also adds the PATH line to `~/.tcshrc` or `~/.cshrc` and names `activate.csh`. With the next release, `install_palace` also prints the csh form of its PATH hint.
 
 ## From 1 December 2026 (0.13.2, released on 5 December)
 
