@@ -1,0 +1,34 @@
+{
+    "ports": [
+        {
+            "portnumber": 1,
+            "Z0": 50,
+            "direction": "Z",
+            "length": 9.770300000000006,
+            "width": 10.0,
+            "xmin": 0.0,
+            "xmax": 0.0,
+            "ymin": -5.0,
+            "ymax": 5.0,
+            "zmin": 10.330000000000002,
+            "zmax": 20.100300000000008,
+            "element": 1
+        },
+        {
+            "portnumber": 2,
+            "Z0": 50,
+            "direction": "Z",
+            "length": 9.770300000000006,
+            "width": 10.0,
+            "xmin": 120.0,
+            "xmax": 120.0,
+            "ymin": -5.0,
+            "ymax": 5.0,
+            "zmin": 10.330000000000002,
+            "zmax": 20.100300000000008,
+            "element": 1
+        }
+    ],
+    "unit": 1e-06,
+    "name": "smoke_line"
+}

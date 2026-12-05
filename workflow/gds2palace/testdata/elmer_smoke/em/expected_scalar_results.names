@@ -1,0 +1,21 @@
+Metadata for SaveScalars file: mesh/scalar_results
+Elmer version: 26.2
+Elmer revision: ec425e40a
+Elmer compilation date: 2026-11-23
+Solver input file: case.sif
+File started at: 2026/12/05 11:37:09
+ 
+Variables in columns of matrix: 
+   1: res: energy functional
+   2: res: energy functional im
+   3: res: angular frequency
+   4: res: cmf 1 1
+   5: res: cmf 1 2
+   6: res: cmf 2 1
+   7: res: cmf 2 2
+   8: res: cmf im 1 1
+   9: res: cmf im 1 2
+  10: res: cmf im 2 1
+  11: res: cmf im 2 2
+  12: res: integral of div poynting vector
+  13: res: integral of div poynting vector im

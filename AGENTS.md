@@ -390,7 +390,11 @@ Simplify GDS), the original vias are gone and no correction is possible.
 3. **Run Palace** with `run_sim` in that folder, on Linux. It calls
    `run_palace config.json` (a wrapper the user adapts to their Palace
    installation: native, apptainer, number of processes) and then
-   `combine_snp`. `run_palace_remote` copies the model to a remote Linux host
+   `combine_snp`. On a Linux machine without sudo,
+   `python -m gds2palace.scripts.install_palace --install` (gds2palace 0.13.2 and newer)
+   installs Palace as the pip package palace-solver, writes `run_palace` and runs the smoke
+   test; the Linux installer does the same when it finds no sudo.
+   `run_palace_remote` copies the model to a remote Linux host
    by scp, runs it there and copies the results back; it needs passwordless
    SSH. See [`scripts/README.md`](scripts/README.md). Ask the user how they run
    Palace; don't assume.
@@ -398,9 +402,15 @@ Simplify GDS), the original vias are gone and no correction is possible.
      `run_palace`: use `ssh host "source ~/.profile && ./run_sim"`.
    - Run several models one after another unless the host has RAM and cores
      for parallel runs; AMR runs can use most of a machine's RAM.
+   Before the first run on a machine, check the Palace installation itself:
+   `python -m gds2palace.scripts.check_palace` (gds2palace 0.13.2 and newer) solves a small
+   thru line that ships with the package through `run_palace` and `combine_snp`, compares
+   with stored values and prints the run times; `Palace <version> is ready` means the chain
+   works. It needs `run_palace` on PATH and scikit-rf.
 4. **Check the run**: [`scripts/palace_summary.py`](scripts/README.md) prints
-   degrees of freedom, solve time, peak RAM and AMR error indicators, and
-   exits non-zero if a run has no results. With only the pip package
+   degrees of freedom, solve time, peak RAM, GMRES iterations per solve and
+   AMR error indicators, and exits non-zero if a run has no results. It warns
+   above 100 iterations per solve (gds2palace models usually need 10 to 40). With only the pip package
    (gds2palace 0.9.2 and newer): `python -m gds2palace.scripts.palace_summary <path>`
    (needs scikit-rf). Search the Palace log for
    `did NOT converge`: S-parameters at those frequencies are unreliable.
@@ -477,6 +487,12 @@ Simplify GDS), the original vias are gone and no correction is possible.
     micron thick, hundreds of microns wide) often fails to mesh: `Could not
     recover boundary mesh`, volumes without mesh. A finer mesh doesn't reliably
     help; model a smaller region.
+
+  Before the first Elmer model on a machine, check the Elmer installation:
+  `python -m gds2palace.scripts.check_elmer` (gds2palace 0.13.2 and newer) solves a small
+  thermal and a small EM model that ship with the package and compares with stored values;
+  `--thermal-only` for thermal use only. It also tells whether the Elmer build has MUMPS,
+  which Elmer EM models need.
 
   Full guide: [`Elmer_Thermal_Workflow.md`](more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md).
 

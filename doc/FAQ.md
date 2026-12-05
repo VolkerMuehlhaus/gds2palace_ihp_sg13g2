@@ -465,9 +465,12 @@ including Windows — that part has no Palace dependency. The Palace *solver*
 itself needs Linux: WSL, a native Linux machine, or a remote Linux host
 reachable over SSH. The install script for Windows
 ([`scripts/install_windows`](../scripts/install_windows/README.md)) sets up
-both sides: gds2palace and setupEM on Windows, Palace in WSL. To install
-Palace by hand, see the [top-level README](../README.md)'s system
-requirements and [`building-palace-apptainer.md`](building-palace-apptainer.md)/
+both sides: gds2palace and setupEM on Windows, Palace in WSL. On a Linux
+machine without sudo, the Linux install script installs Palace as the pip
+package palace-solver instead of the Apptainer container
+(`python -m gds2palace.scripts.install_palace --install` does this step on
+its own). To install Palace by hand, see the
+[top-level README](../README.md)'s system requirements and [`building-palace-apptainer.md`](building-palace-apptainer.md)/
 [`building-palace-spack.md`](building-palace-spack.md) for installing it.
 
 ### How do I actually run a model once it's generated?
@@ -484,6 +487,19 @@ apptainer) and `run_palace_remote` (scp the model over, run it, scp results
 back over SSH). Passwordless SSH (key-based auth) is required for the
 remote variant to work non-interactively.
 
+### How do I know that Palace (or Elmer) is installed correctly?
+
+Run the installation check on the machine where the solver runs
+(gds2palace 0.13.2 and newer): `python -m gds2palace.scripts.check_palace`
+for Palace, `python -m gds2palace.scripts.check_elmer` for Elmer. Each one
+solves a small model that ships with gds2palace, through the same scripts a
+real model uses, and compares the results with stored values. It ends with
+`Palace <version> is ready` (or the same for Elmer) or names what failed.
+The Elmer check also tells whether your Elmer build has MUMPS, which Elmer EM
+models need. When a model fails but the check passes, look for the problem
+in the model. In setupEM, **Simulator > Check Solver Installation** runs the
+check for the selected solver. See [`scripts/README.md`](../scripts/README.md).
+
 ### My `run_sim` script can't find `run_palace`/`combine_snp` when run from a remote script, but it works fine when I SSH in interactively. Why?
 
 A non-interactive `ssh host "command"` typically does **not** source
@@ -496,10 +512,14 @@ command, e.g. `ssh host "source ~/.profile && ./run_sim"`.
 ### Can this scale out to a cluster or run multiple MPI ranks?
 
 Yes — Palace supports MPI-parallel runs (`palace -np N config.json`, however
-your `run_palace` wrapper invokes it), whether from an apptainer container or
-a native/spack build. Scaling to a full cluster is possible the same way it
-would be for any Palace install; this workflow only generates the input
-files and a simple run wrapper, not cluster job submission.
+your `run_palace` wrapper invokes it), whether from an apptainer container,
+a native/spack build or the pip package palace-solver. The `run_palace` that
+`install_palace` writes for the pip package takes the number of processes
+from `PALACE_NP`, else from the Slurm allocation. Scaling to a full cluster
+(several nodes) is possible the same way it would be for any Palace install,
+but not with the pip package, which runs on one machine; this workflow only
+generates the input files and a simple run wrapper, not cluster job
+submission.
 
 ### What's the difference between `preview_only`, `no_preview`, and `no_gui`?
 
@@ -558,7 +578,7 @@ suffix.
 ### How do I check whether a run actually finished, from a script?
 
 `python scripts/palace_summary.py <path>` prints DOF, mesh size, solve time,
-peak RAM and (for AMR) error indicators, and — usefully for automation —
+peak RAM, GMRES iterations per solve and (for AMR) error indicators, and — usefully for automation —
 **exits with a nonzero status if any run it looked at has no results yet**,
 so it can be chained after `run_palace` to detect completion without parsing
 `palace.json` yourself.

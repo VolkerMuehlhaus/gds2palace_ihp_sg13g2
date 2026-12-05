@@ -1,0 +1,182 @@
+{
+    "Problem": {
+        "Type": "Driven",
+        "Verbose": 2,
+        "Output": "output/capacitor_rfcmim"
+    },
+    "Model": {
+        "Mesh": "capacitor_rfcmim.msh",
+        "L0": 1e-06,
+        "Refinement": {
+            "UniformLevels": 0,
+            "Tol": 0.01,
+            "MaxIts": 0,
+            "MaxSize": 2000000.0,
+            "Nonconformal": true,
+            "UpdateFraction": 0.7,
+            "SaveAdaptMesh": false
+        }
+    },
+    "Solver": {
+        "Linear": {
+            "Type": "Default",
+            "KSPType": "GMRES",
+            "Tol": 1e-06,
+            "MaxIts": 400,
+            "ComplexCoarseSolve": true,
+            "EstimatorTol": 0.01
+        },
+        "Order": 2,
+        "Device": "CPU",
+        "Driven": {
+            "Samples": [
+                {
+                    "Type": "Point",
+                    "Freq": [
+                        1.0,
+                        20.0,
+                        60.0
+                    ],
+                    "SaveStep": 0
+                }
+            ],
+            "AdaptiveTol": 0.02
+        }
+    },
+    "Domains": {
+        "Materials": [
+            {
+                "Attributes": [
+                    1
+                ],
+                "Permittivity": 1.0,
+                "Conductivity": [
+                    239000.0,
+                    239000.0,
+                    2390000.0
+                ]
+            },
+            {
+                "Attributes": [
+                    2
+                ],
+                "Permittivity": 1.0,
+                "Conductivity": [
+                    219100.0,
+                    219100.0,
+                    2191000.0
+                ]
+            },
+            {
+                "Attributes": [
+                    8
+                ],
+                "Permittivity": 1.0,
+                "Conductivity": 0.0
+            },
+            {
+                "Attributes": [
+                    9
+                ],
+                "Permittivity": 6.6,
+                "Conductivity": 0.0
+            },
+            {
+                "Attributes": [
+                    10
+                ],
+                "Permittivity": 4.1,
+                "Conductivity": 0.0
+            },
+            {
+                "Attributes": [
+                    11
+                ],
+                "Permittivity": 11.9,
+                "Conductivity": 5.0
+            },
+            {
+                "Attributes": [
+                    12
+                ],
+                "Permittivity": 11.9,
+                "Conductivity": 2.0
+            },
+            {
+                "Attributes": [
+                    13
+                ],
+                "Permittivity": 1.0
+            }
+        ],
+        "Postprocessing": {
+            "Energy": [],
+            "Probe": []
+        }
+    },
+    "Boundaries": {
+        "Conductivity": [
+            {
+                "Attributes": [
+                    3
+                ],
+                "Conductivity": 357141.0,
+                "Thickness": 0.4000000000000057
+            },
+            {
+                "Attributes": [
+                    4
+                ],
+                "Conductivity": 21640000.0,
+                "Thickness": 0.4199999999999875
+            },
+            {
+                "Attributes": [
+                    5
+                ],
+                "Conductivity": 23190000.0,
+                "Thickness": 0.4900000000000091
+            },
+            {
+                "Attributes": [
+                    6
+                ],
+                "Conductivity": 500000.0,
+                "Thickness": 0.14969999999999573
+            },
+            {
+                "Attributes": [
+                    7
+                ],
+                "Conductivity": 27800000.0,
+                "Thickness": 2.0
+            }
+        ],
+        "LumpedPort": [
+            {
+                "Index": 1,
+                "R": 50,
+                "Direction": "Z",
+                "Excitation": 1,
+                "Attributes": [
+                    14
+                ]
+            },
+            {
+                "Index": 2,
+                "R": 50,
+                "Direction": "Z",
+                "Excitation": 2,
+                "Attributes": [
+                    15
+                ]
+            }
+        ],
+        "Absorbing": {
+            "Attributes": [
+                16
+            ],
+            "Order": 2
+        }
+    }
+}

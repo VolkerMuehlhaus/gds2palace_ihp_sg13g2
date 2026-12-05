@@ -19,6 +19,12 @@ dependencies = [
     "shapely>=2.0",
 ]
 
+# pip install "gds2palace[palace]" adds the Palace solver itself as the PyPI package palace-solver (Linux only;
+# on Windows, Palace runs in WSL). The version floor is the oldest Palace that accepts the config files
+# gds2palace writes; raise it here when a new config option is adopted.
+[project.optional-dependencies]
+palace = ["palace-solver>=0.19; sys_platform == 'linux'"]
+
 [project.urls]
 Homepage = "https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2"
 Repository = "https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2"
@@ -30,17 +36,23 @@ version = {attr = "gds2palace.__version__"}
 # The latest IHP stackup files ship inside the wheel as gds2palace.stackups,
 # mapped from XML_stackup/latest/IHP so there is only one copy in the repo.
 # Find them with gds2palace.utilities.get_stackup_path().
-# The result tools combine_extend_snp.py, palace_summary.py and thermal_summary.py ship as
-# gds2palace.scripts (only these three from scripts/, which also holds shell scripts and build tools); they stay
-# in scripts/ because the Linux installer downloads them from there.
+# The result tools combine_extend_snp.py, palace_summary.py and thermal_summary.py, the Palace and Elmer smoke tests
+# check_palace.py and check_elmer.py, the palace-solver setup install_palace.py and the system library check check_system_libs.py ship as
+# gds2palace.scripts (only these from scripts/, which also holds shell scripts and build tools); they stay in
+# scripts/ because the Linux installer downloads them from there.
 # Find them with gds2palace.utilities.get_scripts_dir().
+# The smoke test model (config.json, mesh, expected results) ships as gds2palace/testdata/palace_smoke, built by
+# tests/golden/palace/make_models.py; the Elmer smoke test models as gds2palace/testdata/elmer_smoke, built by
+# tests/golden/elmer/make_models.py. Find them with gds2palace.utilities.get_testdata_dir().
 # AGENTS.md, the guide for AI coding agents, ships as gds2palace.guide (mapped from the repository root, only
 # that file), so that it matches the installed version and can be read offline.
 # Find it with gds2palace.utilities.get_agents_guide_path().
 [tool.setuptools]
 packages = ["gds2palace", "gds2palace.stackups", "gds2palace.guide"]
 py-modules = ["gds2palace.scripts.combine_extend_snp", "gds2palace.scripts.palace_summary",
-              "gds2palace.scripts.thermal_summary"]
+              "gds2palace.scripts.thermal_summary", "gds2palace.scripts.check_palace",
+              "gds2palace.scripts.install_palace", "gds2palace.scripts.check_system_libs",
+              "gds2palace.scripts.check_elmer"]
 
 [tool.setuptools.package-dir]
 "gds2palace" = "workflow/gds2palace"
@@ -49,6 +61,8 @@ py-modules = ["gds2palace.scripts.combine_extend_snp", "gds2palace.scripts.palac
 "gds2palace.guide" = "."
 
 [tool.setuptools.package-data]
+"gds2palace" = ["testdata/palace_smoke/*", "testdata/elmer_smoke/*", "testdata/elmer_smoke/em/*",
+                 "testdata/elmer_smoke/thermal/*"]
 "gds2palace.stackups" = ["*.xml", "README.md"]
 "gds2palace.guide" = ["AGENTS.md"]
 
@@ -56,5 +70,7 @@ py-modules = ["gds2palace.scripts.combine_extend_snp", "gds2palace.scripts.palac
 testpaths = ["tests"]
 markers = [
     "examples: model files of the shipped examples, with meshing (minutes); run with -m examples",
+    "palace: solves stored reference meshes with the installed Palace (run_palace on PATH) and compares with stored results; run with -m palace",
+    "elmer: runs the Elmer smoke test (check_elmer) with the installed Elmer (ELMER_HOME or PATH); run with -m elmer",
 ]
-addopts = "-m 'not examples'"
+addopts = "-m 'not examples and not palace and not elmer'"

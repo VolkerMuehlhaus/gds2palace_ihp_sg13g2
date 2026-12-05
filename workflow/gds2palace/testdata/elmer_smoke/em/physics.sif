@@ -1,0 +1,132 @@
+! Dont save vtu files (other options: "after timestep", "after all")
+Solver 3 :: Exec Solver = String "never"
+
+
+Simulation
+  timestep intervals(1) = 2
+end
+
+Solver 1
+   frequency = variable time
+     real
+       include frequencies.dat
+     end
+End
+
+Material 1
+   name = string "AIR"
+   relative permittivity = 1.0
+   electric conductivity = 0.0
+   relative permeability = 1.0
+End
+
+Material 2
+   name = string "Passive"
+   relative permittivity = 6.6
+   electric conductivity = 0.0
+   relative permeability = 1.0
+End
+
+Material 3
+   name = string "SiO2"
+   relative permittivity = 4.1
+   electric conductivity = 0.0
+   relative permeability = 1.0
+End
+
+Material 4
+   name = string "EPI"
+   relative permittivity = 11.9
+   electric conductivity = 5.0
+   relative permeability = 1.0
+End
+
+Material 5
+   name = string "Substrate"
+   relative permittivity = 11.9
+   electric conductivity = 2.0
+   relative permeability = 1.0
+End
+
+Material 6
+   name = string "airbox"
+   relative permittivity = 1.0
+   electric conductivity = 0.0
+   relative permeability = 1.0
+End
+
+Body 1
+   Equation = Integer 1
+   Name = "AIR"
+   material = 1
+End
+
+Body 2
+   Equation = Integer 1
+   Name = "Passive"
+   material = 2
+End
+
+Body 3
+   Equation = Integer 1
+   Name = "SiO2"
+   material = 3
+End
+
+Body 4
+   Equation = Integer 1
+   Name = "EPI"
+   material = 4
+End
+
+Body 5
+   Equation = Integer 1
+   Name = "Substrate"
+   material = 5
+End
+
+Body 6
+   Equation = Integer 1
+   Name = "airbox"
+   material = 6
+End
+
+Boundary Condition 1
+   Name = "Metal1_1"
+   Layer Relative Reluctivity = Real 1.0
+   Layer Electric Conductivity = Real 21640000.000
+   Good Conductor BC = True
+   ! Either use "good conductor" or give layer thickness.
+   !Layer Thickness = 4.200e-07
+End
+
+Boundary Condition 2
+   Name = "TopMetal2_1"
+   Layer Relative Reluctivity = Real 1.0
+   Layer Electric Conductivity = Real 30300000.000
+   Good Conductor BC = True
+   ! Either use "good conductor" or give layer thickness.
+   !Layer Thickness = 3.000e-06
+End
+
+Boundary Condition 3
+   Name = "P1"
+   Constraint Mode = 1
+   Port Type = String "rectangular"
+   Port Impedance = Real 50
+   Port Direction = Integer 3
+End
+
+Boundary Condition 4
+   Name = "P2"
+   Constraint Mode = 2
+   Port Type = String "rectangular"
+   Port Impedance = Real 50
+   Port Direction = Integer 3
+End
+
+Boundary Condition 5
+   Name = "Absorbing_boundary"
+   Absorbing BC = True
+End
+

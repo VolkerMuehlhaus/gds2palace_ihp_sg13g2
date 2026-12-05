@@ -1,0 +1,10 @@
+{
+  "elmer_version": "26.2 (ec425e40a, 2026-11-23)",
+  "elmer_build": "self-built Windows build of Elmer 26.2-devel with MUMPS, one process",
+  "date": "2026-12-05",
+  "thermal": {
+    "power_w": 0.01,
+    "fixed_temperature_k": 300.0
+  },
+  "note": "expected_* were written by this Elmer version. The Ubuntu package of Elmer 26.2 (in WSL) gave the same results to 1e-7 dB; other versions are not measured. The public Windows download of Elmer has no MUMPS, so its EM part fails."
+}
