@@ -6,7 +6,7 @@ This is an (incomplete) list of changes and new features.
 
 The main new features of the last months, with the version that brought them:
 
-- **Linux installation without sudo**: Palace as a pip package when the container can't be installed, with a check of the installation (0.13.2, not released yet)
+- **Linux installation without sudo**: Palace as a pip package when the container can't be installed, with a check of the installation (0.13.2)
 - **Ready-made Palace 0.20.0 container image**, the default of the install scripts (26 November)
 - **Overlapping materials with Priority**, e.g. mold compound drawn over a die (0.13.0)
 - **Thermal conductivity lateral and vertical**, and **limits for stackup variables** (0.13.0)
@@ -19,7 +19,7 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## From 1 December 2026 (0.13.2, not released yet)
+## From 1 December 2026 (0.13.2, released on 5 December)
 
 ### New
 
