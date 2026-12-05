@@ -44,8 +44,9 @@ except ImportError:
 
 __version__ = "0.1.0"
 
-# Tolerances. Elmer 26.2 on Windows and on Linux (Ubuntu package) gave the same results to 1e-12 on
-# 2026-12-05, and 1 against 2 MPI processes to 1e-12; other Elmer versions are not measured yet.
+# Tolerances. A self-built Windows Elmer 26.2 with MUMPS and the Ubuntu package of Elmer 26.2 gave the same
+# results to 1e-7 dB on 2026-12-05, and 1 against 2 MPI processes to 1e-6 dB; other Elmer versions are not
+# measured yet.
 TOL_DB = 5e-3        # S-parameters against the stored values
 TOL_DEG = 0.05
 RANKS_TOL_DB = 2e-3  # 1 against N MPI processes

@@ -110,11 +110,11 @@ def store():
         print(f"[make_models] {part}: solved in {seconds:.1f} s with Elmer {version}")
     expected = {
         "elmer_version": version,
-        "elmer_build": f"{platform.system()} build, one process",
+        "elmer_build": f"{platform.system()} build, one process",   # say if it is self-built
         "date": datetime.date.today().isoformat(),
         "thermal": {"power_w": POWER_W, "fixed_temperature_k": FIXED_K},
-        "note": "expected_* were written by this Elmer version. Elmer 26.2 on Windows and on Linux gave the same "
-                "results to 1e-12; other versions are not measured.",
+        "note": "expected_* were written by this Elmer version. The Ubuntu package of Elmer 26.2 (in WSL) gave the "
+                "same results to 1e-7 dB as a self-built Windows Elmer 26.2; other versions are not measured.",
     }
     with open(os.path.join(TARGET, "expected.json"), "w", newline="\n") as f:
         json.dump(expected, f, indent=2)

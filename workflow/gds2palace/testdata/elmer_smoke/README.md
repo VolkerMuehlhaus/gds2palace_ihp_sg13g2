@@ -12,8 +12,10 @@ a Metal1 ground, with the IHP SG13G2 stackup with a 25 µm chip and 40 µm of ai
 Each folder holds the sif files, `ELMERSOLVER_STARTINFO` and the gmsh mesh; check_elmer converts the
 mesh with ElmerGrid and solves with ElmerSolver. The expected results are the `expected_*` files
 (Elmer's own output files, renamed), and `expected.json` names the Elmer version that wrote them
-(26.2) and the heat source power. Elmer 26.2 on Windows and on Linux gave the same results to 1e-7
-dB; another Elmer version may differ, which check_elmer reports as a version effect, not as a failure.
+(26.2) and the heat source power. They come from a self-built Windows Elmer 26.2 with MUMPS; the
+Ubuntu package of Elmer 26.2 gave the same results to 1e-7 dB. Another Elmer version may differ,
+which check_elmer reports as a version effect, not as a failure. The public Windows download of
+Elmer has no MUMPS: with it, the thermal part passes and the EM part fails with that message.
 
 The models are built by `tests/golden/elmer/make_models.py` in the gds2palace repository
 (`--store` also solves them and stores the results).
