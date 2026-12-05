@@ -24,11 +24,12 @@
 #   5. Prints a short verification report and "what to type next".
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/main/scripts/install_linux/install_gds2palace.sh | bash
-#   # or, downloaded locally:
-#   ./install_gds2palace.sh [options]
+#   curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/main/scripts/install_linux/install_gds2palace.sh
+#   bash install_gds2palace.sh [options]
+#   # or in one line, without questions (all defaults, as with --yes):
+#   curl -fsSL https://raw.githubusercontent.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/main/scripts/install_linux/install_gds2palace.sh | bash -s -- [options]
 #
-# Run with NO options at all for an interactive wizard instead (asks for the
+# Run in a terminal with NO options at all for an interactive wizard instead (asks for the
 # venv location, whether to add KLayout integration, and whether to set up
 # Palace now, with defaults shown in brackets - just press Enter to accept).
 # Any option at all (even just --yes) skips the wizard and uses the fully
@@ -46,7 +47,7 @@
 #                        gds2palace); skip installing the Palace solver itself
 #   --with-klayout       Also download the KLayout integration helper script
 #   --yes                Non-interactive: never prompt, accept all defaults
-#                        (needed when piping this script through curl | bash)
+#                        (automatic when the script is piped, e.g. curl | bash)
 #   -h, --help            Show this help and exit
 #
 # Safe to re-run: every step below is idempotent (skips work that is already
@@ -57,6 +58,11 @@
 # there instead). Works the same whether run on native Linux or inside WSL2.
 
 set -euo pipefail
+
+# The whole script is one block: bash reads all of it before running any of it. Piped through
+# curl | bash, the script comes in on stdin, and a command that reads stdin would otherwise take
+# the script's own next lines as its input.
+{
 
 # ---------------------------------------------------------------------------
 # Defaults / option parsing
@@ -104,11 +110,12 @@ What this does:
   5. Prints a short verification report and "what to type next".
 
 Usage:
-  curl -fsSL https://raw.githubusercontent.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/main/scripts/install_linux/install_gds2palace.sh | bash
-  # or, downloaded locally:
-  ./install_gds2palace.sh [options]
+  curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/main/scripts/install_linux/install_gds2palace.sh
+  bash install_gds2palace.sh [options]
+  # or in one line, without questions (all defaults, as with --yes):
+  curl -fsSL https://raw.githubusercontent.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/main/scripts/install_linux/install_gds2palace.sh | bash -s -- [options]
 
-Run with NO options at all for an interactive wizard instead (asks for the
+Run in a terminal with NO options at all for an interactive wizard instead (asks for the
 venv location, whether to add KLayout integration, and whether to set up
 Palace now, with defaults shown in brackets - just press Enter to accept).
 Any option at all (even just --yes) skips the wizard and uses the fully
@@ -128,7 +135,7 @@ Options:
                        gds2palace); skip installing the Palace solver itself
   --with-klayout       Also download the KLayout integration helper script
   --yes                Non-interactive: never prompt, accept all defaults
-                       (needed when piping this script through curl | bash)
+                       (automatic when the script is piped, e.g. curl | bash)
   -h, --help            Show this help and exit
 
 Safe to re-run: every step below is idempotent (skips work that is already
@@ -293,6 +300,13 @@ interactive_wizard() {
   echo
 }
 
+if [ ! -t 0 ]; then
+  # No terminal (piped through curl | bash, or started by another program): nobody can answer, and a
+  # question would read the pipe instead. Use the defaults, as with --yes.
+  NO_ARGS=0
+  ASSUME_YES=1
+  info "No terminal for questions (e.g. piped through curl | bash): using the defaults, as with --yes."
+fi
 [ "$NO_ARGS" = 1 ] && interactive_wizard
 
 # ---------------------------------------------------------------------------
@@ -680,3 +694,5 @@ fi
 echo "    - run_palace / combine_snp (already pointing at the above)    -> $VENV_DIR/bin"
 echo
 echo "  Re-run this script any time - it will skip anything already done."
+
+}

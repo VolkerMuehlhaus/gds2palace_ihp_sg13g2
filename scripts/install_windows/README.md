@@ -2,13 +2,36 @@
 
 ← back to [scripts overview](../README.md)
 
-## Do I need to clone/download this whole repository to install?
+## What to do
 
-No. **install_gds2palace.bat** is a single downloadable file, designed to be downloaded on its own, with **no repo checkout required**. It fetches everything else it needs: Python packages from PyPI and its own companion helper scripts from this repo's raw GitHub URLs. So a bare copy of just `install_gds2palace.bat` still works - everything else it needs is fetched on demand.
+You need only the one file `install_gds2palace.bat`, no copy of this repository.
 
-The installation script pulls `setupEM`/`gds2palace` from PyPI, so you always get those from the public package index, not from any local checkout.
+**1. Install Python** (3.9 or newer) from [python.org](https://www.python.org/downloads/windows/), if you don't have it. Tick "Add python.exe to PATH" in its installer.
 
-## Installing
+**2. Install WSL with Ubuntu**, if you don't have it: Palace runs there. Open PowerShell as administrator, run `wsl --install`, restart the computer, then open the "Ubuntu" app once from the Start menu and choose a Linux user name and password. You can also skip this step: the installer then sets up the Windows part, tells you what is missing, and you run it again later.
+
+**3. Download the installer and run it** in a Command Prompt (cmd), not by double-click: the window of a double-clicked script closes at the end, before you can read it.
+
+```bat
+curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/main/scripts/install_windows/install_gds2palace.bat
+install_gds2palace.bat
+```
+
+**4. Answer the questions.** Enter accepts the default shown in brackets: the Python venv in `%USERPROFILE%\venv\palace`, the launcher commands in `%USERPROFILE%\scripts`, and Palace installed in WSL now. For the WSL part, it may ask for your Linux password (sudo) to install Apptainer and missing packages there.
+
+**5. Read the end of the output.** The script ends with a summary of what it installed. If WSL or a Linux distribution is missing, it says what to do; do it and run the script again.
+
+**6. Open a new Command Prompt**, so that the new `PATH` takes effect, and start setupEM:
+
+```bat
+setupEM
+```
+
+In setupEM, **Simulator > Check Solver Installation** checks that Palace works in WSL.
+
+You can run the installer again at any time, for example after installing WSL or to update. It keeps what is already installed. `install_gds2palace.bat --help` lists the options; any option skips the questions.
+
+## What the script installs
 
 **install_gds2palace.bat** is a one-shot installer for Windows - a thin `.bat` stub that just checks for Python and then runs **install_gds2palace.py**, where all the actual logic lives.  
 
@@ -46,10 +69,7 @@ This container image is saved to `~/palace_0200.sif` (exact name depends on Pala
 
 If you wish to build a container image yourself, see [`doc/building-palace-apptainer.md`](../../doc/building-palace-apptainer.md) 
 
-## Left for you, to have a fully working setup
-When the installation script is finished, these are the remaining steps:
+## After the installation
 
-- Open a **new** terminal window after the script finishes, so the updated PATH takes effect.
-- If WSL wasn't installed yet, you still need to run the printed `wsl --install` command yourself, reboot, and re-run the script.
-- The setupEM GUI includes a simple 3D results viewer to visualize fields. You could install the optional [ParaView](https://www.paraview.org/) tool for a full-featured 3D results viewer.
-- The installation script only installs the klayout *integration script*, not the KLayout tool itself.
+- The setupEM window includes a simple 3D viewer for field results. For a full-featured one, install [ParaView](https://www.paraview.org/).
+- With `--with-klayout`, the installer adds the KLayout integration script, not KLayout itself.

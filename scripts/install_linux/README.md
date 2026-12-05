@@ -2,25 +2,44 @@
 
 ← back to [scripts overview](../README.md)
 
-## Do I need to clone/download this whole repository to install?
+## What to do
 
-No. **install_gds2palace.sh** is fully self-contained and designed to be downloaded on its own, with **no repo checkout required**. It fetches everything else it needs: Python packages from PyPI and helper scripts from this repo's raw GitHub URLs. Simply download that one file and run it. It never needs any other file from this repo to be present locally.
+You need only the one file `install_gds2palace.sh`, no copy of this repository.
 
-The installation script pulls `setupEM`/`gds2palace` from PyPI, so you always get those from the public package index, not from any local checkout.
+**1. Download the script and run it**, in a terminal:
 
-## Installing
+```bash
+curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/main/scripts/install_linux/install_gds2palace.sh
+bash install_gds2palace.sh
+```
 
-**install_gds2palace.sh** is the Linux installer. It installs the gds2palace workflow and the Palace solver, with sudo where it has it and without sudo otherwise.
+Without curl, download it with `wget` and the same URL.
 
-- For the Python part of the workflow, it creates a Python venv (default `~/venv/palace`) and installs setupEM with gds2palace, gds_prepare_for_EM, and scikit-rf. Without `python3-venv`, or with a system Python older than 3.10, and without sudo, it installs [uv](https://docs.astral.sh/uv/) into `~/.local/bin` and makes the venv with uv's own Python 3.12.
-- It adds that venv's `bin/` to `PATH` via `~/.profile`, so `setupEM`, `run_palace` and `combine_snp` are all typeable directly in any new terminal afterward.
-- It generates `run_palace`/`combine_snp` scripts to start Palace and postprocess results.
-- It installs AWS Palace itself, see below: as a prebuilt Apptainer container, or as the pip package palace-solver.
-- It checks the system libraries that the mesher (gmsh) and the setupEM window need and, if some are missing, prints the package names for the administrator (`python -m gds2palace.scripts.check_system_libs` does the same later).
+**2. Answer the questions.** Enter accepts the default shown in brackets: the Python venv in `~/venv/palace` and the Palace solver installed now. If you have sudo, the script asks for your password to install missing system packages and Apptainer. If you don't, it installs Palace as a pip package instead (see [AWS Palace solver](#aws-palace-solver) below).
 
-If you run `install_gds2palace.sh` with no options, you will be guided through the installation options, asking for target directories etc. You can stop at any time and re-run again later, existing parts of the installation will be maintained.
+**3. Read the end of the output.** The script ends with `Setup complete` and a list of what it installed. If something is missing that only an administrator can install, it says so and prints the command to give them.
 
-You can also run `install_gds2palace.sh --help` for all command line options, if you prefer this.
+**4. Open a new terminal** (or run `source ~/.profile`), then:
+
+```bash
+setupEM                                       # start the user interface
+python -m gds2palace.scripts.check_palace     # check that the Palace solver works
+```
+
+`check_palace` ends with `Palace <version> is ready`, or names what failed.
+
+You can run the script again at any time, for example after an administrator installed something or to update. It keeps what is already installed.
+
+`bash install_gds2palace.sh --help` lists the options. Any option skips the questions; `--yes` accepts all defaults without asking.
+
+## What the script installs
+
+- A Python venv (default `~/venv/palace`) with setupEM, gds2palace, gds_prepare_for_EM and scikit-rf, all from PyPI. Without `python3-venv`, or with a system Python older than 3.10, and without sudo, it installs [uv](https://docs.astral.sh/uv/) into `~/.local/bin` and makes the venv with uv's own Python 3.12.
+- That venv's `bin/` on your `PATH` via `~/.profile`, so `setupEM`, `run_palace` and `combine_snp` work in any new terminal without activating the venv.
+- The `run_palace` and `combine_snp` scripts, which start Palace and convert its results to Touchstone files.
+- The AWS Palace solver: as a prebuilt Apptainer container, or as the pip package palace-solver, see below.
+- A check of the system libraries that the mesher (gmsh) and the setupEM window need. If some are missing, it prints the package names for the administrator (`python -m gds2palace.scripts.check_system_libs` does the same later).
+- With `--with-klayout`, the KLayout integration script (not KLayout itself).
 
 ## Requirements
 
@@ -52,11 +71,7 @@ What you get with the pip package, and its limits:
 
 `--palace pip` chooses the pip package on purpose, `--palace apptainer` (the default) the container.
 
-## Left for you, to have a fully working setup
+## After the installation
 
-When the installation script is finished, these are the remaining steps:
-
-- Open a **new** terminal (or `source ~/.profile`) after the script finishes, so the updated PATH takes effect.
-- The setupEM GUI includes a simple 3D results viewer to visualize fields. You could install the optional [ParaView](https://www.paraview.org/) tool for a full-featured 3D results viewer.
-- The installation script only installs the klayout *integration script*, not the KLayout tool itself.
-- Check the Palace installation at any time with `python -m gds2palace.scripts.check_palace`.
+- The setupEM window includes a simple 3D viewer for field results. For a full-featured one, install [ParaView](https://www.paraview.org/).
+- To run the simulations on another Linux machine instead of this one, the script also saved `run_palace_remote.template` in the venv's `bin/`: edit USERNAME/SERVER/TARGETDIR in it and rename it to `run_palace`.
