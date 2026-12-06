@@ -113,7 +113,7 @@ Every material has a thermal conductivity; the legacy files had none.
 | AIR | 0.026 |
 | Silicon: Substrate, EPI, Activ | temperature table `Si_vs_T_IHP` |
 
-- **Silicon:** IHP fitted the table to measured thermal resistances of SiGe HBTs (Korndörfer, Datsuk, Kaynak, "Layout based electro-thermal simulation setup", SiRF 2018; DOI 10.1109/EuroSimE.2018.8369872): 83 W/m·K at 300 K, lower than undoped silicon (130 to 156 W/m·K) because of the doping.
+- **Silicon:** IHP fitted the table to measured thermal resistances of SiGe HBTs: 83 W/m·K at 300 K, lower than undoped silicon (130 to 156 W/m·K) because of the doping. The devices were SG13S HBTs with one emitter heated at a time (drawn emitter 0.12 × 0.48 µm and 0.12 × 0.84 µm, five emitters in a row, measured Rth 9000 to 12000 K/W). The table over temperature is from Datsuk, Kaynak, Krupkina, "Automation of electro-thermal simulations based on thermal conductivity optimization", EuroSimE 2018, DOI 10.1109/EuroSimE.2018.8369872. The same measurements and the 83 W/m·K at 300 K are also in Korndörfer, Datsuk, Kaynak, "Layout based electro-thermal simulation setup", IEEE SiRF 2018, pp. 68–70.
 - **npn cells:** the silicon around each emitter is drawn on Activ.mask (1/20), not Activ. A thermal model of these cells reads datatype 20 too (setupThermal's default).
 - **Sheets** (`RHIGH`, `RPPD`, `RSIL`, and the `PEC` sheets `SUBGND`, `BACKSIDEGND`, `REF_FOR_TRANSISTOR`) have no thickness and add no thermal volume. A `PEC` sheet can be the target of a constant temperature boundary, which uses only its z position, e.g. a heat sink at the backside under the area drawn on layer 202:
 
