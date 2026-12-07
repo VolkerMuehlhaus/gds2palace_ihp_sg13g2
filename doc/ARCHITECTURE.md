@@ -448,7 +448,11 @@ utilities.create_run_script(sim_path)
      unmerged vias are kept in `all_polygons.via_originals` (keyed by layer number or id); `create_model()`
      uses them only when `settings['fill_factor_correction']` is set, calling
      `all_polygons_list.compute_via_fill_factors()` to set each merged via polygon's `fill_factor`,
-     so reading GDSII costs nothing extra otherwise.
+     so reading GDSII costs nothing extra otherwise. A via polygon that was merged before, e.g. by
+     gds_prepare_for_EM newer than 1.9.1, may carry its fill factor as a GDS property
+     (`fill_factor=0.1770`, read by `stored_fill_factor()`). Such a layer also goes into `via_originals`,
+     with the fill factors in `all_polygons.via_original_weights`; `via_fill_factors()` counts each
+     original's area with that weight, with and without merging at run time.
   4. Derived layers: `resolve_derived_layers()` computes the stackup's `<DerivedLayers>` (boolean
      operations and `SIZE`, in dependency order) from the raw layer polygons. An operand with a
      `Datatype` is a layer id and is read from that datatype. With
@@ -757,7 +761,7 @@ AGENTS.md has the same table for model-script writers.
 | `deembedding_length` | 4 D, at most λg/5 at `fstop`, at least 2 D | Port walls: length of the shorter calibration standard, in `unit` |
 | `wall_extension` | none | Dict per side that is not a port wall, e.g. `{'xmax': 2000}`: the layout's cross-section at that edge continued outward (pieces of a split region) |
 | `deembedding` | (on) | `'none'`: written to `port_information.json`; `combine_snp` then writes only the raw result, no `_deembedded` file |
-| `fill_factor_correction` | `False` | Scale the conductivity of merged via arrays by their fill factor (needs `merge_polygon_size > 0` in `read_gds()`) |
+| `fill_factor_correction` | `False` | Scale the conductivity of merged via arrays by their fill factor (needs `merge_polygon_size > 0` in `read_gds()`, or vias with a stored fill factor) |
 | `amr_tol` / `amr_max_dof` | `1e-2` / `2e6` | AMR stop criteria (Palace `Refinement` block) |
 | `config_suffix` | `''` | Suffix for `config.json` and `port_information.json`, e.g. `'_fine'` |
 | `iterative` | `False` for Elmer EM, `True` for Elmer thermal | Elmer linear solver. EM: direct = MUMPS (`quadratic-direct.sif`), iterative = `quadratic-iterative.sif` (order 2 only). Thermal: iterative = BiCGStabl with ILU3, at most 10000 iterations; direct = UMFPACK (`util_elmer.write_elmer_thermal_file()`) |
