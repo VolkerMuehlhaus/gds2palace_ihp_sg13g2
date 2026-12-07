@@ -6,6 +6,7 @@ This is an (incomplete) list of changes and new features.
 
 The main new features of the last months, with the version that brought them:
 
+- **Fill factor correction for vias merged by gds_prepare_for_EM**, which now stores each merged via's fill factor (0.13.3)
 - **Linux installation without sudo**: Palace as a pip package when the container can't be installed, with a check of the installation (0.13.2)
 - **Ready-made Palace 0.20.0 container image**, the default of the install scripts (26 November)
 - **Overlapping materials with Priority**, e.g. mold compound drawn over a die (0.13.0)
@@ -19,32 +20,31 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## From 7 December 2026 (after 0.13.2)
+## From 5 December 2026 (0.13.3, released on 7 December)
 
-### Fixed
+### New
 
-**Thermal models: zero-volume elements at stacked metal edges**
-Where several layers have their edges on the same line, e.g. an octagon drawn identically on Metal3, TopMetal1 and TopMetal2, or a seal ring, a thermal model could stop with "mesh element(s) with zero volume" in the oxide between these edges (issue 131). Thermal models don't refine metal edges, so all mesh points on such edges lay in one vertical plane, and the coarse mesh left flat tetrahedra there. Whether it happened depended only on the order of the polygons in the GDSII file: in a 300 µm cut-out of a chip, 16 of 40 polygon orders failed. Thermal models now refine the mesh at such stacked edges, at any angle, to 5 µm (`settings['stacked_edge_refinement']`: a number sets the size, `False` turns it off). In the cut-out, none of 40 orders failed; the mesh had 5 to 7 times as many nodes, and the peak temperature changed by 0.03 %. With 10 µm, 5 of 40 orders still failed. EM models already refine all metal edges and are unchanged.
-
-**3D meshing: another Delaunay try before HXT**
-When gmsh's 3D Delaunay leaves volumes without mesh ("Could not recover boundary mesh"), gds2palace now tries Delaunay again with another random seed of gmsh (`Mesh.RandomSeed` 2, then 3) before it falls back to the HXT algorithm. A whole-chip thermal model (700 x 750 µm, 215,000 polygons) failed in the boundary recovery for one of five polygon orders of its GDSII file, every time; with seed 2 or 3 it meshed. The HXT fallback crashed the whole process inside gmsh there (`munmap_chunk(): invalid pointer`), without a message from gds2palace.
-
-## From 5 December 2026 (after 0.13.2)
-
-The installers are downloaded from GitHub, so these changes apply without a new gds2palace release.
+**Fill factor correction for vias merged by gds_prepare_for_EM**  
+gds_prepare_for_EM (1.10.0 and newer) and setupEM's Simplify GDS now store the fill factor of each merged via polygon in the GDSII file, as a property with the value `fill_factor=0.1770`. With `settings['fill_factor_correction']`, gds2palace uses it: a merged via keeps its fill factor without `merge_polygon_size`, and when vias are merged again at run time, its area counts with its fill factor. Before, such vias were solid metal (fill factor 1.0), and their conductance was too high by 1/fill factor, about 5 times for a typical TopVia2 array. Vias merged by an older gds_prepare_for_EM still have no fill factor; gds2palace prints a note, as before. In an inductor layout, the via metal from the stored fill factors matched the drawn vias inside the metal overlap within 2 % per layer (`util_gds_reader.py` 1.4.0).
 
 ### Changed
 
-**PALACE_NP with the container too**
+**PALACE_NP with the container too**  
 The `run_palace` that the Linux and Windows installers write for the Apptainer container now takes the number of processes from `PALACE_NP`, else from a Slurm allocation, else the default chosen at installation, as the one for the pip package already did. For one run with 8 processes: `PALACE_NP=8 ./run_sim` (bash), `env PALACE_NP=8 ./run_sim` (any shell). Run the installer again once to get the new `run_palace`. `check_palace` then also compares 1 against 2 processes with the container.
 
 ### Fixes
 
-**Linux installer piped through curl | bash**  
-Run as `curl ... | bash` without options, `install_gds2palace.sh` asked its questions and read the answers from its own text, so it used wrong settings and skipped some of its lines. Without a terminal it now asks nothing and uses the defaults, as with `--yes`. The installer READMEs for Linux and Windows now start with what to do: download, run, answer the questions, then check Palace.
+**Thermal models: zero-volume elements at stacked metal edges**  
+Where several layers have their edges on the same line, e.g. an octagon drawn identically on Metal3, TopMetal1 and TopMetal2, or a seal ring, a thermal model could stop with "mesh element(s) with zero volume" in the oxide between these edges (issue 131). Thermal models don't refine metal edges, so the coarse mesh left flat tetrahedra there. Whether it happened depended only on the order of the polygons in the GDSII file: in a 300 µm cut-out of a chip, 16 of 40 polygon orders failed. Thermal models now refine the mesh at such stacked edges, at any angle, to 5 µm (`settings['stacked_edge_refinement']`: a number sets the size, `False` turns it off). In the cut-out, none of 40 orders failed; the mesh had 5 to 7 times as many nodes, and the peak temperature changed by 0.03 %. EM models already refine all metal edges and are unchanged.
+
+**3D meshing: another Delaunay try before HXT**  
+When gmsh's 3D Delaunay leaves volumes without mesh ("Could not recover boundary mesh"), gds2palace now tries Delaunay again with another random seed (`Mesh.RandomSeed` 2, then 3) before it falls back to the HXT algorithm. A whole-chip thermal model (700 x 750 µm, 215,000 polygons) failed this way for one of five polygon orders of its GDSII file, every time; with seed 2 or 3 it meshed. The HXT fallback crashed the whole process inside gmsh there, without a message from gds2palace.
 
 **Linux installer with tcsh or csh as the login shell**  
-On servers where the login shell is tcsh or csh (common on RHEL), `setupEM`, `run_palace` and `combine_snp` were not found in a new terminal, because the installer added the venv to the PATH only in `~/.profile`, which these shells don't read, and its closing message named the bash `activate` script, which fails there (`Bad : modifier in $`). The installer now also adds the PATH line to `~/.tcshrc` or `~/.cshrc` and names `activate.csh`. With the next release, `install_palace` also prints the csh form of its PATH hint.
+On servers where the login shell is tcsh or csh (common on RHEL), `setupEM`, `run_palace` and `combine_snp` were not found in a new terminal: the installer added the venv to the PATH only in `~/.profile`, which these shells don't read. The installer now also adds the PATH line to `~/.tcshrc` or `~/.cshrc` and names `activate.csh`, and `install_palace` prints the csh form of its PATH hint.
+
+**Linux installer piped through curl | bash**  
+Run as `curl ... | bash` without options, `install_gds2palace.sh` read the answers to its questions from its own text, so it used wrong settings and skipped some of its lines. Without a terminal it now asks nothing and uses the defaults, as with `--yes`.
 
 ## From 1 December 2026 (0.13.2, released on 5 December)
 

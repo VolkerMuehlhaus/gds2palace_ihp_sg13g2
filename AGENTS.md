@@ -290,7 +290,7 @@ is the complete list, search for `get_optional_setting`):
 | `cells_per_wavelength` | `10` | Coarse mesh away from metal edges, at `fstop`; 10 or more |
 | `meshsize_max` | `70` | Upper limit of the mesh size, in `unit` |
 | `refined_cellsize_override` | `[]` | Per-layer mesh size, e.g. `[['Metal3', 10], ['Metal2', 2]]` |
-| `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (newer than 0.13.2). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in the thermal guide |
+| `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (0.13.3 and newer). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in the thermal guide |
 | `substrate_refinement` | `False` | Extra refinement into the substrate, rarely needed |
 | `order` | `2` | FEM basis order: 1 = quick check only, 2 = normal, 3 = most accurate (Palace only) |
 | `adaptive_mesh_iterations` | `0` | Palace adaptive mesh refinement (AMR) passes |
@@ -302,7 +302,7 @@ is the complete list, search for `get_optional_setting`):
 | `boundary` | 6 × `'ABC'` | xmin, xmax, ymin, ymax, zmin, zmax: `ABC`, `PEC` or `PMC` (`'PML'` is accepted and treated as `'ABC'`); `'PORTWALL'` on xmin, xmax, ymin or ymax makes a port wall, see "Port walls" below (Palace only) |
 | `air_around` | `margin` (a 4-value `margin`: per side, z sides the largest value) | Air around the dielectrics, one value or 6 values; 0 is allowed |
 | `conductor_model` | `'surface'` | Conductor model: `'surface'` (surface impedance on all conductor faces, fastest, Q of top metal coils 18-30 % high), `'solve_inside'` (conductors meshed as volumes), `'solve_inside_skin'` (volumes with thin layers along the faces for the skin effect, most accurate loss). See the FAQ "Which conductor model should I use?". Scripts from before 0.9.0 use `filled_metals` (`True` = `'solve_inside'`, `False` = `'surface'`), which still works |
-| `fill_factor_correction` | `False` | Scale the conductivity of merged via arrays by their fill factor (needs `merge_polygon_size > 0`) |
+| `fill_factor_correction` | `False` | Scale the conductivity of merged via arrays by their fill factor (needs `merge_polygon_size > 0`, or vias merged by gds_prepare_for_EM 1.10.0 and newer, which store their fill factor) |
 | `no_gui` / `no_preview` / `preview_only` | `False` | gmsh windows: none at all / skip the unmeshed preview / preview and stop |
 | `save_gmsh_unrolled` | `False` | Also save the unmeshed gmsh geometry |
 | `config_suffix` | `''` | Suffix for `config.json`/`port_information.json`, e.g. `'_fine'` |
@@ -373,7 +373,11 @@ pitch of the arrays that should be merged. Merging fills the gaps with via
 metal, which overstates the via conductance: set
 `settings['fill_factor_correction'] = True` to correct it. If the GDSII file
 already contains merged vias (e.g. from gds_prepare_for_EM or setupEM's
-Simplify GDS), the original vias are gone and no correction is possible.
+Simplify GDS), the original vias are gone: gds_prepare_for_EM 1.10.0 and newer
+stores each merged via's fill factor in the GDSII file (a property
+`fill_factor=0.1770`), and gds2palace 0.13.3 and newer uses it, with or
+without `merge_polygon_size`. Vias merged by an older version stay solid
+(fill factor 1.0); gds2palace prints a note.
 
 ## 5. Running the model and the solver
 
@@ -487,12 +491,12 @@ Simplify GDS), the original vias are gone and no correction is possible.
   - A thermal model of a whole chip with its metal planes (layers well under a
     micron thick, hundreds of microns wide) often fails to mesh: `Could not
     recover boundary mesh`, volumes without mesh. A finer mesh doesn't reliably
-    help; model a smaller region. gds2palace newer than 0.13.2 retries 3D
+    help; model a smaller region. gds2palace 0.13.3 and newer retries 3D
     Delaunay with other random seeds first, which meshed a 700 x 750 µm chip
     that had failed this way.
   - Zero-volume elements in a thermal model at metal edges that several layers
     share on one line (pads, octagons, seal rings drawn identically on several
-    metals): gds2palace newer than 0.13.2 refines these edges
+    metals): gds2palace 0.13.3 and newer refines these edges
     (`stacked_edge_refinement`). Whether such a model meshes can depend on the
     polygon order alone, so one passing run proves nothing.
 
