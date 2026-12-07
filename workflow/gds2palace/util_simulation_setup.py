@@ -82,6 +82,9 @@ THERMAL_MESH_GROWTH = 0.3
 # twice the nodes of 5 um.
 STACKED_EDGE_CELLSIZE = 5e-6
 
+# values of gmsh's Mesh.RandomSeed (default 1) for further tries when 3D Delaunay fails, before the HXT algorithm
+DELAUNAY_RETRY_SEEDS = (2, 3)
+
 # Neither Palace nor Elmer (both FEM continuum solvers) can represent a literal ideal-conductor
 # 3D volume - a PEC via is instead approximated with this fixed, very high but finite
 # conductivity domain material. Matches the ad hoc "LOWLOSS" workaround already used in
@@ -3829,9 +3832,22 @@ def create_model (excite_ports, settings):
             return found
 
         abort_on_error = gmsh.option.getNumber("General.AbortOnError")
+        random_seed = gmsh.option.getNumber("Mesh.RandomSeed")
         gmsh.option.setNumber("General.AbortOnError", 0)
         try:
             gmsh.model.mesh.generate(3)
+            # Delaunay's boundary recovery ("Could not recover boundary mesh") can fail for one order of the
+            # entities and work for another: a whole-chip thermal model failed for one of five polygon orders of
+            # its GDSII file, deterministically. Another seed of gmsh's random choices meshed it, with
+            # Mesh.RandomSeed 2 and 3 alike (also with a larger Mesh.RandomFactor3D). The HXT fallback below
+            # crashed the whole process inside gmsh in that case (munmap_chunk(): invalid pointer), so try this first.
+            for seed in DELAUNAY_RETRY_SEEDS:
+                if not volumes_without_mesh():
+                    break
+                print(f'3D meshing with Delaunay failed, retrying with another random seed ({seed}).')
+                gmsh.model.mesh.clear()
+                gmsh.option.setNumber("Mesh.RandomSeed", seed)
+                gmsh.model.mesh.generate(3)
             if volumes_without_mesh():
                 # HXT's optimization ("Improving ... tet." lines) removes the zero-volume elements between thin
                 # layers of large area. It can run for minutes with an almost constant element count, which
@@ -3844,6 +3860,7 @@ def create_model (excite_ports, settings):
                 gmsh.model.mesh.generate(3)
         finally:
             gmsh.option.setNumber("General.AbortOnError", abort_on_error)
+            gmsh.option.setNumber("Mesh.RandomSeed", random_seed)
 
         # never write an incomplete mesh, e.g. a surface-only mesh that Palace would read as 2D
         unmeshed = volumes_without_mesh()

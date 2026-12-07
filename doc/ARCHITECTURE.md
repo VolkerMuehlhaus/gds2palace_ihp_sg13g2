@@ -528,7 +528,8 @@ utilities.create_run_script(sim_path)
       `no_gui`/`no_preview`). With `preview_only` it stops here, without a mesh and without
       calibration standards.
   13. Meshing: `gmsh.model.mesh.generate(3)` with `General.AbortOnError = 0`; if 3D Delaunay leaves
-      volumes without elements, it retries with the HXT algorithm. A check for zero-volume elements
+      volumes without elements, it retries Delaunay with other values of `Mesh.RandomSeed`
+      (`DELAUNAY_RETRY_SEEDS`), then with the HXT algorithm. A check for zero-volume elements
       follows (an `ERROR` for Elmer, a `WARNING` for Palace). Then `gmsh.write(msh_name)` —
       **forcing `Mesh.MshFileVersion = 2.2`**, because *"Palace requires mesh version 2.2!"*
   14. For Elmer: `util_elmer.convert_mesh_to_elmer(msh_name, ELMER_MPI_THREADS)`

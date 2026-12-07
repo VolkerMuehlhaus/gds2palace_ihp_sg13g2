@@ -487,7 +487,9 @@ Simplify GDS), the original vias are gone and no correction is possible.
   - A thermal model of a whole chip with its metal planes (layers well under a
     micron thick, hundreds of microns wide) often fails to mesh: `Could not
     recover boundary mesh`, volumes without mesh. A finer mesh doesn't reliably
-    help; model a smaller region.
+    help; model a smaller region. gds2palace newer than 0.13.2 retries 3D
+    Delaunay with other random seeds first, which meshed a 700 x 750 µm chip
+    that had failed this way.
   - Zero-volume elements in a thermal model at metal edges that several layers
     share on one line (pads, octagons, seal rings drawn identically on several
     metals): gds2palace newer than 0.13.2 refines these edges
