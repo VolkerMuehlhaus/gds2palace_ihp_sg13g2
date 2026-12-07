@@ -290,6 +290,7 @@ is the complete list, search for `get_optional_setting`):
 | `cells_per_wavelength` | `10` | Coarse mesh away from metal edges, at `fstop`; 10 or more |
 | `meshsize_max` | `70` | Upper limit of the mesh size, in `unit` |
 | `refined_cellsize_override` | `[]` | Per-layer mesh size, e.g. `[['Metal3', 10], ['Metal2', 2]]` |
+| `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (newer than 0.13.2). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in the thermal guide |
 | `substrate_refinement` | `False` | Extra refinement into the substrate, rarely needed |
 | `order` | `2` | FEM basis order: 1 = quick check only, 2 = normal, 3 = most accurate (Palace only) |
 | `adaptive_mesh_iterations` | `0` | Palace adaptive mesh refinement (AMR) passes |
@@ -487,6 +488,11 @@ Simplify GDS), the original vias are gone and no correction is possible.
     micron thick, hundreds of microns wide) often fails to mesh: `Could not
     recover boundary mesh`, volumes without mesh. A finer mesh doesn't reliably
     help; model a smaller region.
+  - Zero-volume elements in a thermal model at metal edges that several layers
+    share on one line (pads, octagons, seal rings drawn identically on several
+    metals): gds2palace newer than 0.13.2 refines these edges
+    (`stacked_edge_refinement`). Whether such a model meshes can depend on the
+    polygon order alone, so one passing run proves nothing.
 
   Before the first Elmer model on a machine, check the Elmer installation:
   `python -m gds2palace.scripts.check_elmer` (gds2palace 0.13.2 and newer) solves a small

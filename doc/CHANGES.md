@@ -19,6 +19,13 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 7 December 2026 (after 0.13.2)
+
+### Fixed
+
+**Thermal models: zero-volume elements at stacked metal edges**
+Where several layers have their edges on the same line, e.g. an octagon drawn identically on Metal3, TopMetal1 and TopMetal2, or a seal ring, a thermal model could stop with "mesh element(s) with zero volume" in the oxide between these edges (issue 131). Thermal models don't refine metal edges, so all mesh points on such edges lay in one vertical plane, and the coarse mesh left flat tetrahedra there. Whether it happened depended only on the order of the polygons in the GDSII file: in a 300 µm cut-out of a chip, 16 of 40 polygon orders failed. Thermal models now refine the mesh at such stacked edges, at any angle, to 5 µm (`settings['stacked_edge_refinement']`: a number sets the size, `False` turns it off). In the cut-out, none of 40 orders failed; the mesh had 5 to 7 times as many nodes, and the peak temperature changed by 0.03 %. With 10 µm, 5 of 40 orders still failed. EM models already refine all metal edges and are unchanged.
+
 ## From 5 December 2026 (after 0.13.2)
 
 The installers are downloaded from GitHub, so these changes apply without a new gds2palace release.

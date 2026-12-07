@@ -151,6 +151,19 @@ The matrix of a thermal model is hard to solve: the thermal conductivity of meta
 
 The same setting has the opposite default for Elmer **EM** models: there, `iterative` is `False` by default, and the direct solver is MUMPS.
 
+### Mesh at stacked metal edges
+
+Thermal models don't refine the mesh at metal edges, only at the heat sources. Where several layers have their edges on the same line (e.g. a pad or an octagon drawn identically on Metal3, TopMetal1 and TopMetal2, or a seal ring), all mesh points on these edges lie in one vertical plane, and a coarse mesh can leave flat tetrahedra of zero volume in the oxide between them. gds2palace stops on such elements. Whether it happens depended only on the order of the polygons in the GDSII file: in a 300 µm cut-out of a chip, 16 of 40 orders failed.
+
+So gds2palace (newer than 0.13.2) refines the mesh at such stacked edges, at any angle, to 5 µm, and prints how many edges it found. In the cut-out, none of 40 polygon orders failed then; the mesh had about 7 times as many nodes. To change it:
+
+```python
+settings['stacked_edge_refinement'] = 3       # mesh size at stacked edges, in drawing units (default: 5 um)
+settings['stacked_edge_refinement'] = False   # off
+```
+
+With 10 µm, 5 of 40 orders still failed.
+
 ### Optional: heat flux and temperature gradient
 
 ```python
