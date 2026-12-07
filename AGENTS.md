@@ -290,7 +290,7 @@ is the complete list, search for `get_optional_setting`):
 | `cells_per_wavelength` | `10` | Coarse mesh away from metal edges, at `fstop`; 10 or more |
 | `meshsize_max` | `70` | Upper limit of the mesh size, in `unit` |
 | `refined_cellsize_override` | `[]` | Per-layer mesh size, e.g. `[['Metal3', 10], ['Metal2', 2]]` |
-| `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (newer than 0.13.2). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in the thermal guide |
+| `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (0.13.3 and newer). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in the thermal guide |
 | `substrate_refinement` | `False` | Extra refinement into the substrate, rarely needed |
 | `order` | `2` | FEM basis order: 1 = quick check only, 2 = normal, 3 = most accurate (Palace only) |
 | `adaptive_mesh_iterations` | `0` | Palace adaptive mesh refinement (AMR) passes |
@@ -375,7 +375,7 @@ metal, which overstates the via conductance: set
 already contains merged vias (e.g. from gds_prepare_for_EM or setupEM's
 Simplify GDS), the original vias are gone: gds_prepare_for_EM newer than 1.9.1
 stores each merged via's fill factor in the GDSII file (a property
-`fill_factor=0.1770`), and gds2palace newer than 0.13.2 uses it, with or
+`fill_factor=0.1770`), and gds2palace 0.13.3 and newer uses it, with or
 without `merge_polygon_size`. Vias merged by an older version stay solid
 (fill factor 1.0); gds2palace prints a note.
 
@@ -491,12 +491,12 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
   - A thermal model of a whole chip with its metal planes (layers well under a
     micron thick, hundreds of microns wide) often fails to mesh: `Could not
     recover boundary mesh`, volumes without mesh. A finer mesh doesn't reliably
-    help; model a smaller region. gds2palace newer than 0.13.2 retries 3D
+    help; model a smaller region. gds2palace 0.13.3 and newer retries 3D
     Delaunay with other random seeds first, which meshed a 700 x 750 µm chip
     that had failed this way.
   - Zero-volume elements in a thermal model at metal edges that several layers
     share on one line (pads, octagons, seal rings drawn identically on several
-    metals): gds2palace newer than 0.13.2 refines these edges
+    metals): gds2palace 0.13.3 and newer refines these edges
     (`stacked_edge_refinement`). Whether such a model meshes can depend on the
     polygon order alone, so one passing run proves nothing.
 
