@@ -507,7 +507,7 @@ For via arrays that are oriented along the xy-axis, this will give the resulting
 
 Merging turns the gaps between the vias into solid via material, so the merged polygon contains more via metal than the real via array. By default, it still gets the full via conductivity from the XML stackup, which overestimates the conductivity of the via array: in the IHP stackup files, via conductivity is calculated from the resistance per via in the process specification, so it describes a single via, not a via array. With settings['fill_factor_correction'] = True (see [settings](#settings)), the conductivity of each merged via polygon is multiplied by its fill factor (original via area / merged polygon area).  
 
-If the via arrays were already merged before, e.g. with gds_prepare_for_EM or setupEM's Simplify GDS, the original vias are not in the file. gds_prepare_for_EM newer than 1.9.1 stores the fill factor of each merged via polygon in the GDSII file, as a property with the value fill_factor=0.1770, and gds2palace 0.13.3 and newer uses it for the correction, with or without merge_polygon_size. Vias merged by an older gds_prepare_for_EM arrive as solid polygons with fill factor 1.0, and their conductivity is not corrected; gds2palace prints a note.  
+If the via arrays were already merged before, e.g. with gds_prepare_for_EM or setupEM's Simplify GDS, the original vias are not in the file. gds_prepare_for_EM 1.10.0 and newer stores the fill factor of each merged via polygon in the GDSII file, as a property with the value fill_factor=0.1770, and gds2palace 0.13.3 and newer uses it for the correction, with or without merge_polygon_size. Vias merged by an older gds_prepare_for_EM arrive as solid polygons with fill factor 1.0, and their conductivity is not corrected; gds2palace prints a note.  
 
 #### Reading the layout: gds_reader.read_gds()
 
@@ -588,7 +588,7 @@ There is nothing to set for the skin layers: gds2palace chooses their depths fro
 
 Scripts from gds2palace before 0.9.0 use **settings['filled_metals']** instead. It still works: `True` is the same as `'solve_inside'`, `False` the same as `'surface'`, and the model script prints a note. If both settings are given with different meanings, the script stops with an error.
 
-**settings['fill_factor_correction']:** Only with merge_polygon_size > 0, or for vias merged before that store their fill factor (gds_prepare_for_EM newer than 1.9.1). Merging a via array fills the gaps between the vias with via material, which overstates the via conductance. True scales the conductivity of each merged via by its fill factor (via area / merged area), so it conducts like the original array. Applies to EM and thermal models. Default is False  
+**settings['fill_factor_correction']:** Only with merge_polygon_size > 0, or for vias merged before that store their fill factor (gds_prepare_for_EM 1.10.0 and newer). Merging a via array fills the gaps between the vias with via material, which overstates the via conductance. True scales the conductivity of each merged via by its fill factor (via area / merged area), so it conducts like the original array. Applies to EM and thermal models. Default is False  
 
 #### Script control and output files
 

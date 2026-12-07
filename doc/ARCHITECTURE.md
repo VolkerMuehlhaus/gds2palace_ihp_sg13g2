@@ -449,7 +449,7 @@ utilities.create_run_script(sim_path)
      uses them only when `settings['fill_factor_correction']` is set, calling
      `all_polygons_list.compute_via_fill_factors()` to set each merged via polygon's `fill_factor`,
      so reading GDSII costs nothing extra otherwise. A via polygon that was merged before, e.g. by
-     gds_prepare_for_EM newer than 1.9.1, may carry its fill factor as a GDS property
+     gds_prepare_for_EM 1.10.0 and newer, may carry its fill factor as a GDS property
      (`fill_factor=0.1770`, read by `stored_fill_factor()`). Such a layer also goes into `via_originals`,
      with the fill factors in `all_polygons.via_original_weights`; `via_fill_factors()` counts each
      original's area with that weight, with and without merging at run time.

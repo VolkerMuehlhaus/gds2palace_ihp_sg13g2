@@ -302,7 +302,7 @@ is the complete list, search for `get_optional_setting`):
 | `boundary` | 6 × `'ABC'` | xmin, xmax, ymin, ymax, zmin, zmax: `ABC`, `PEC` or `PMC` (`'PML'` is accepted and treated as `'ABC'`); `'PORTWALL'` on xmin, xmax, ymin or ymax makes a port wall, see "Port walls" below (Palace only) |
 | `air_around` | `margin` (a 4-value `margin`: per side, z sides the largest value) | Air around the dielectrics, one value or 6 values; 0 is allowed |
 | `conductor_model` | `'surface'` | Conductor model: `'surface'` (surface impedance on all conductor faces, fastest, Q of top metal coils 18-30 % high), `'solve_inside'` (conductors meshed as volumes), `'solve_inside_skin'` (volumes with thin layers along the faces for the skin effect, most accurate loss). See the FAQ "Which conductor model should I use?". Scripts from before 0.9.0 use `filled_metals` (`True` = `'solve_inside'`, `False` = `'surface'`), which still works |
-| `fill_factor_correction` | `False` | Scale the conductivity of merged via arrays by their fill factor (needs `merge_polygon_size > 0`, or vias merged by gds_prepare_for_EM newer than 1.9.1, which store their fill factor) |
+| `fill_factor_correction` | `False` | Scale the conductivity of merged via arrays by their fill factor (needs `merge_polygon_size > 0`, or vias merged by gds_prepare_for_EM 1.10.0 and newer, which store their fill factor) |
 | `no_gui` / `no_preview` / `preview_only` | `False` | gmsh windows: none at all / skip the unmeshed preview / preview and stop |
 | `save_gmsh_unrolled` | `False` | Also save the unmeshed gmsh geometry |
 | `config_suffix` | `''` | Suffix for `config.json`/`port_information.json`, e.g. `'_fine'` |
@@ -373,7 +373,7 @@ pitch of the arrays that should be merged. Merging fills the gaps with via
 metal, which overstates the via conductance: set
 `settings['fill_factor_correction'] = True` to correct it. If the GDSII file
 already contains merged vias (e.g. from gds_prepare_for_EM or setupEM's
-Simplify GDS), the original vias are gone: gds_prepare_for_EM newer than 1.9.1
+Simplify GDS), the original vias are gone: gds_prepare_for_EM 1.10.0 and newer
 stores each merged via's fill factor in the GDSII file (a property
 `fill_factor=0.1770`), and gds2palace 0.13.3 and newer uses it, with or
 without `merge_polygon_size`. Vias merged by an older version stay solid

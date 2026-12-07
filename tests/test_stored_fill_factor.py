@@ -1,4 +1,4 @@
-"""Fill factor stored on vias merged before reading (gds_prepare_for_EM 1.10 and newer): a GDS property with the
+"""Fill factor stored on vias merged before reading (gds_prepare_for_EM 1.10.0 and newer): a GDS property with the
 value "fill_factor=0.2770" on each merged via. With settings['fill_factor_correction'], read_gds() and
 compute_via_fill_factors() use it: without run-time merging the via keeps it, with run-time merging its area counts
 with that weight. A pre-merged via without the property stays solid (fill factor 1.0), with a note.
