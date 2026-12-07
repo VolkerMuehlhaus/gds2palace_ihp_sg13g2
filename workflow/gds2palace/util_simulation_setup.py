@@ -74,6 +74,17 @@ from .util_stackup_reader import PEC_MATERIAL_NAME, thermal_conductivity_spec
 # about 20 % too low; growth rates of 0.5 and 0.16 per unit gave results within 1.2 % of each other.
 THERMAL_MESH_GROWTH = 0.3
 
+# Elmer thermal: mesh size at conductor edges stacked on one vertical plane (find_stacked_edges()), in m. In a 300 um
+# cut-out of an SG13G2 chip (an octagon drawn identically on Metal3, TopMetal1 and TopMetal2, and a seal ring), with
+# 20 polygon orders each of two layouts: without it 16 of 40 meshes had zero-volume elements; with 5 um none
+# (5 to 7 x the mesh nodes); with 10 um 5 of 40 failed (one with zero-volume elements, four in the 3D boundary
+# recovery, where gmsh's HXT fallback then crashed); with the height of each stack as the size (0.6 to 14 um), about
+# twice the nodes of 5 um.
+STACKED_EDGE_CELLSIZE = 5e-6
+
+# values of gmsh's Mesh.RandomSeed (default 1) for further tries when 3D Delaunay fails, before the HXT algorithm
+DELAUNAY_RETRY_SEEDS = (2, 3)
+
 # Neither Palace nor Elmer (both FEM continuum solvers) can represent a literal ideal-conductor
 # 3D volume - a PEC via is instead approximated with this fixed, very high but finite
 # conductivity domain material. Matches the ad hoc "LOWLOSS" workaround already used in
@@ -563,6 +574,70 @@ def _bucket_by_fill_factor (tag_fillfactor_pairs, tolerance=0.20):
 
     return [{"tags": [tag for tag, _ in bucket],
              "mean_fill_factor": sum(ff for _, ff in bucket) / len(bucket)} for bucket in buckets]
+
+
+def find_stacked_edges (curves, tolerance):
+    """Horizontal straight edges of conductors that lie on one vertical plane with edges at other heights.
+
+    Where several layers have their edges on the same line in x/y (e.g. an octagon drawn identically on Metal3,
+    TopMetal1 and TopMetal2), all mesh points on these edges lie in one vertical plane. With the coarse mesh of
+    a thermal model (no edge refinement), nothing breaks that plane, and Delaunay leaves flat tetrahedra of zero
+    volume in the dielectric between the stacked edges (gds2palace issue 131), at axis-parallel and 45 degree
+    edges alike. A single conductor face has two edges on its line (bottom and top), so an edge counts as stacked
+    when the edges on its line that overlap it lie at three or more different heights.
+
+    Args:
+        curves (list of (tag, (x0, y0, z0), (x1, y1, z1))): straight curves, given by their end points
+        tolerance (float): two edges are on the same line, and two heights are the same, within this distance
+
+    Returns:
+        dict: {tag: z span of the edges on its line that overlap it} for the stacked edges
+    """
+    edges = []
+    for tag, p0, p1 in curves:
+        (x0, y0, z0), (x1, y1, z1) = p0, p1
+        length = math.hypot(x1 - x0, y1 - y0)
+        if abs(z1 - z0) > tolerance or length <= tolerance:
+            continue   # vertical edge or a point
+        # one direction per line, as an angle from 0.3 to 0.3 + pi: edges on one line that differ by rounding
+        # would land on both ends of the range at the wrap, so it is at an angle that layouts don't use
+        # (17 degrees), not at 0 or 90 degrees
+        direction = (math.atan2(y1 - y0, x1 - x0) - 0.3) % math.pi + 0.3
+        dx, dy = math.cos(direction), math.sin(direction)
+        edges.append({'tag': tag, 'direction': direction, 'offset': dx * y0 - dy * x0,
+                      'd': (dx, dy), 'points': ((x0, y0), (x1, y1)), 'z': (z0 + z1) / 2})
+
+    def runs (items, key, gap):
+        """items sorted by key, split where the key jumps by more than gap"""
+        items = sorted(items, key=key)
+        result = []
+        for item in items:
+            if result and key(item) - key(result[-1][-1]) <= gap:
+                result[-1].append(item)
+            else:
+                result.append([item])
+        return result
+
+    def same_line_overlap (edge, other):
+        """length of the part of other on edge's line (both end points within the tolerance) that overlaps edge"""
+        (dx, dy), ((x0, y0), (x1, y1)) = edge['d'], edge['points']
+        if any(abs((px - x0) * dy - (py - y0) * dx) > tolerance for px, py in other['points']):
+            return 0
+        s = sorted((0, (x1 - x0) * dx + (y1 - y0) * dy))
+        t = sorted((px - x0) * dx + (py - y0) * dy for px, py in other['points'])
+        return min(s[1], t[1]) - max(s[0], t[0])
+
+    # candidates: about the same direction and offset (loose, rounding of rebuilt edges), then exact per pair
+    stacked = {}
+    for same_direction in runs(edges, lambda edge: edge['direction'], 1e-4):
+        for group in runs(same_direction, lambda edge: edge['offset'], 10 * tolerance):
+            if len(group) < 3 or len({round(edge['z'] / tolerance) for edge in group}) < 3:
+                continue
+            for edge in group:
+                z = [other['z'] for other in group if same_line_overlap(edge, other) > tolerance]
+                if len({round(value / tolerance) for value in z}) >= 3:
+                    stacked[edge['tag']] = max(z) - min(z)
+    return stacked
 
 
 def add_metal_volumes (allpolygons, metals_list, meshseed=0):
@@ -1962,6 +2037,10 @@ def create_model (excite_ports, settings):
         layername = item[0]
         value = item[1]
         refined_cellsize_override_dict[layername]=value
+
+    # Elmer thermal: mesh refinement at conductor edges stacked on one vertical plane, see find_stacked_edges().
+    # True: STACKED_EDGE_CELLSIZE, a number: that mesh size (in unit), False or 0: off
+    stacked_edge_refinement = get_optional_setting(settings, 'stacked_edge_refinement', True)
 
     # z_thickness_factor (side wall thickness of surface impedance conductors) was removed in 0.9.0
     if get_optional_setting(settings, 'z_thickness_factor', 1) != 1:
@@ -3498,6 +3577,37 @@ def create_model (excite_ports, settings):
             return i
 
 
+        def refine_stacked_edges (i, size_max, transition):
+            """Elmer thermal: refine the mesh at conductor edges stacked on one vertical plane (find_stacked_edges()),
+            to STACKED_EDGE_CELLSIZE or to settings['stacked_edge_refinement'] if that is a number.
+
+            Returns:
+                int: next index of the mesh size fields
+            """
+            tolerance = gmsh.option.getNumber("Geometry.Tolerance")
+            curve_tags = sorted({tag for key, tags in boundary_line_tags_dict.items() if not key.startswith("source_")
+                                 for tag in tags})
+            curves = []
+            for tag in curve_tags:
+                if gmsh.model.getType(1, tag) != "Line":
+                    continue
+                ends = gmsh.model.getBoundary([(1, tag)], oriented=False)
+                if len(ends) != 2:
+                    continue
+                curves.append((tag, *(tuple(gmsh.model.getValue(0, point, [])) for _, point in ends)))
+            stacked = find_stacked_edges(curves, tolerance)
+            if not stacked:
+                return i
+            if isinstance(stacked_edge_refinement, numbers.Number) and not isinstance(stacked_edge_refinement, bool):
+                size = stacked_edge_refinement
+            else:
+                size = STACKED_EDGE_CELLSIZE / unit
+            size = min(size, size_max)
+            print(f"Stacked conductor edges (edges of several layers on one line): {len(stacked)} edge(s), "
+                  f"mesh size {size:g} there (settings['stacked_edge_refinement'])")
+            return refine_along_boundary(sorted(stacked), size, i, size_max=size_max, dist_max=transition(size))
+
+
         # We create multiple fields and then tell gmsh to use the minimum value of all
         fields_list = []  # global edge refinement
         override_dict = {}  # used to store fields for edge refinement override, key is refined cellsize (micron), value is list of boundary linetags 
@@ -3578,6 +3688,9 @@ def create_model (excite_ports, settings):
                 else:
                     print(f"WARNING: refined_cellsize_override: {key} is neither a heat source nor a metal layer of "
                           "this model, ignored")
+
+            if stacked_edge_refinement:
+                i = refine_stacked_edges(i, max_cellsize_outside, thermal_transition)
 
         
         # Optional refinement of mesh at the upper end of the semiconductor
@@ -3719,9 +3832,22 @@ def create_model (excite_ports, settings):
             return found
 
         abort_on_error = gmsh.option.getNumber("General.AbortOnError")
+        random_seed = gmsh.option.getNumber("Mesh.RandomSeed")
         gmsh.option.setNumber("General.AbortOnError", 0)
         try:
             gmsh.model.mesh.generate(3)
+            # Delaunay's boundary recovery ("Could not recover boundary mesh") can fail for one order of the
+            # entities and work for another: a whole-chip thermal model failed for one of five polygon orders of
+            # its GDSII file, deterministically. Another seed of gmsh's random choices meshed it, with
+            # Mesh.RandomSeed 2 and 3 alike (also with a larger Mesh.RandomFactor3D). The HXT fallback below
+            # crashed the whole process inside gmsh in that case (munmap_chunk(): invalid pointer), so try this first.
+            for seed in DELAUNAY_RETRY_SEEDS:
+                if not volumes_without_mesh():
+                    break
+                print(f'3D meshing with Delaunay failed, retrying with another random seed ({seed}).')
+                gmsh.model.mesh.clear()
+                gmsh.option.setNumber("Mesh.RandomSeed", seed)
+                gmsh.model.mesh.generate(3)
             if volumes_without_mesh():
                 # HXT's optimization ("Improving ... tet." lines) removes the zero-volume elements between thin
                 # layers of large area. It can run for minutes with an almost constant element count, which
@@ -3734,6 +3860,7 @@ def create_model (excite_ports, settings):
                 gmsh.model.mesh.generate(3)
         finally:
             gmsh.option.setNumber("General.AbortOnError", abort_on_error)
+            gmsh.option.setNumber("Mesh.RandomSeed", random_seed)
 
         # never write an incomplete mesh, e.g. a surface-only mesh that Palace would read as 2D
         unmeshed = volumes_without_mesh()
