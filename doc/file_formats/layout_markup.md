@@ -50,9 +50,11 @@ the stackup, never by number (except as noted below).
 
 ### Properties on port shapes
 
-klayout_em_export keeps a port's settings in the layout itself, as GDS properties on the port's shapes. The
-exported GDS keeps them (the export copies port shapes unchanged). gds2palace ignores them: it takes the port
-settings from the model script or the `.simcfg`.
+klayout_em_export keeps a port's settings in the source layout itself, as GDS properties on the port's shapes:
+they are where the plug-in stores the ports between sessions, and its export writes the `.simcfg` ports from them.
+EMStudio reads property 200 when it imports a layout marked up in KLayout. The exported GDS keeps a copy (the
+export copies port shapes unchanged), which matters only when the export is opened in KLayout or EMStudio again.
+gds2palace and setupEM ignore the properties: they take the port settings from the model script or the `.simcfg`.
 
 | Property | Value | Meaning |
 | --- | --- | --- |
@@ -61,6 +63,9 @@ settings from the model script or the `.simcfg`.
 | 202 | `device:<device id>:<terminal>` | A port at a terminal of a replaced device (see the [port map](portmap.md) for the device id). |
 | 204 | `<piece name>` | On a port at a cut between pieces: the piece that owns it. |
 
+The plug-in reads 201, 202 and 204 to manage the ports it made itself: it finds the ports at the region edge
+that no longer lie on the edge after the box was moved, and removes a device's ports and REF patch when the
+replacement is undone. Ports drawn by hand carry only property 200.
 Properties 202 and 203 are also used on other shapes, see below.
 
 ## Layer 300: `REF_FOR_TRANSISTOR`
