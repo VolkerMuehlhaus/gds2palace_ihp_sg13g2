@@ -251,6 +251,50 @@ def device_temperature_rise(data, pcell, params, footprint_um, h_um, power, rise
     return result, None
 
 
+# --- detailed sources in a coarse model: their mesh size ------------------------------------------------------
+
+def heat_shape_widths(gds_path, layers, cellname=None):
+    """{layer: the narrowest side of the heat shapes on that GDS layer (datatype 0), in um} of a thermal export's
+    GDS file: the shorter side of each shape's bounding box, the smallest over the layer's shapes. Layers without
+    shapes are left out. cellname: the cell to read, else the largest top-level cell."""
+    import gdstk
+    lib = gdstk.read_gds(gds_path, unit=1e-6)
+    cells = [c for c in lib.cells if c.name == cellname] if cellname else []
+    if not cells:
+        def size(c):
+            box = c.bounding_box()
+            return 0 if box is None else (box[1][0] - box[0][0]) * (box[1][1] - box[0][1])
+        cells = sorted(lib.top_level(), key=size, reverse=True)
+    if not cells:
+        return {}
+    widths = {}
+    for layer in layers:
+        for polygon in cells[0].get_polygons(layer=layer, datatype=0):
+            (x1, y1), (x2, y2) = polygon.bounding_box()
+            side = min(x2 - x1, y2 - y1)
+            if side > 0:
+                widths[layer] = min(widths.get(layer, side), side)
+    return widths
+
+
+def detailed_mesh_sizes(data, tmap, widths):
+    """{layer: mesh size in um} for the heat sources of the thermal map that stay detailed in a coarse model and
+    have a mesh rule in the device data ('detailed_mesh', e.g. resistors): the narrowest side of the heat shape
+    (widths, from heat_shape_widths) times the rule's width_fraction, to 3 significant digits. A detailed source
+    needs a mesh finer than its own width; the rule's source names the study that measured how much finer."""
+    rule = (data or {}).get("detailed_mesh")
+    if not isinstance(rule, dict):
+        return {}
+    sizes = {}
+    for source in tmap.get("sources", []):
+        if isinstance(source.get("footprint"), dict) or source.get("pcell") not in rule.get("pcells", ()):
+            continue
+        width = widths.get(source.get("layer"))
+        if width:
+            sizes[source["layer"]] = float(f"{width * rule['width_fraction']:.3g}")
+    return sizes
+
+
 # --- the model: which heat sources are coarse ------------------------------------------------------------------
 
 SOURCES_FORMAT = 1
@@ -507,8 +551,9 @@ def read_source_temperatures(run_path):
     return {layer: tuple(v) for layer, v in result.items()}
 
 
-COLUMNS = ["instance", "device", "pcell", "layer", "power_W", "method", "T_mean_K", "T_max_K", "dT_mean_K",
-           "dT_max_K", "T_device_mean_K", "T_device_max_K", "dT_device_mean_K", "dT_device_max_K",
+# setupEM's columns first, in their order (readers that count columns keep working), then the device columns
+COLUMNS = ["instance", "device", "pcell", "layer", "power_W", "T_mean_K", "T_max_K", "dT_mean_K", "dT_max_K",
+           "method", "T_device_mean_K", "T_device_max_K", "dT_device_mean_K", "dT_device_max_K",
            "R_corr_mean_K_per_W", "R_corr_max_K_per_W", "note"]
 
 

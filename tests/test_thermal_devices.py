@@ -161,3 +161,37 @@ def test_device_data_is_in_the_wheel():
         setuptools = tomllib.load(f)["tool"]["setuptools"]
     assert "thermal_data/*.json" in setuptools["package-data"]["gds2palace"]
     assert os.path.isfile(os.path.join(td.data_dir(), "ihp_sg13.json"))
+
+def _resistor_layout(path):
+    """A thermal export's GDS: an npn footprint source (layer 202), a rhigh body 0.5 x 4.29 um (203, plus a second
+    stripe 0.655 um wide, the narrower side counts), a rsil body 2.33 x 0.5 um (204), metal on datatype 20 ignored."""
+    gdstk = pytest.importorskip("gdstk")
+    lib = gdstk.Library(unit=1e-6, precision=1e-9)
+    cell = lib.new_cell("chip")
+    cell.add(gdstk.rectangle((0, 0), (10, 5), layer=202))
+    cell.add(gdstk.rectangle((20, 0), (20.5, 4.29), layer=203))
+    cell.add(gdstk.rectangle((22, 0), (22.655, 1.245), layer=203))
+    cell.add(gdstk.rectangle((30, 0), (32.33, 0.5), layer=204))
+    cell.add(gdstk.rectangle((30, 0), (30.1, 0.1), layer=204, datatype=20))
+    lib.add(lib.new_cell("small"))
+    lib.write_gds(str(path))
+
+
+def test_detailed_mesh_sizes(tmp_path, data):
+    """Resistors that stay detailed in a coarse model get their width times the device data's width_fraction
+    (thermal_simulation_IHP, resistors/Rth_vs_PDK: w / 8); a source with a footprint or another pcell gets none."""
+    gds = tmp_path / "chip.gds"
+    _resistor_layout(gds)
+    widths = td.heat_shape_widths(str(gds), [202, 203, 204, 205])
+    assert widths == pytest.approx({202: 5.0, 203: 0.5, 204: 0.5})
+    assert td.heat_shape_widths(str(gds), [203], cellname="small") == {}
+    assert data["detailed_mesh"]["width_fraction"] == 0.125
+    tmap = {"sources": [
+        {"layer": 202, "pcell": "npn13G2", "footprint": {"rect_um": [0, 0, 10, 5], "target_layer": "Activ"}},
+        {"layer": 203, "pcell": "rhigh"},
+        {"layer": 204, "pcell": "rsil"},
+        {"layer": 205, "pcell": "rppd"},             # no shapes: no size
+        {"layer": 206, "pcell": "nmos"}]}           # no rule for MOSFETs
+    assert td.detailed_mesh_sizes(data, tmap, widths) == {203: 0.0625, 204: 0.0625}
+    assert td.detailed_mesh_sizes(data, tmap, {203: 0.655}) == {203: 0.0819}
+    assert td.detailed_mesh_sizes({"devices": {}}, tmap, widths) == {}

@@ -224,6 +224,8 @@ and never use another technology's values.
     },
     "reference": {"temperature_K": 298.0, "power_per_emitter_W": 1e-05},
     "mesh_factor": {"a": 0.956, "b": 0.272, "max_h_um": 2.0},
+    "detailed_mesh": {"pcells": ["rhigh", "rppd", "rsil"], "width_fraction": 0.125,
+                      "source": "thermal_simulation_IHP: resistors/Rth_vs_PDK (...)"},
     "devices": {
         "npn13G2": {
             "model": "halfspace_footprint",
@@ -251,6 +253,10 @@ and never use another technology's values.
 - `reference`: the conditions of every `Rth` value: backside temperature and power per emitter.
 - `mesh_factor`: the footprint term of `R_corr` is `R_halfspace(W, L) · (a − b · h / √(W·L))`, valid for
   `h ≤ max_h_um`.
+- `detailed_mesh` (optional): devices without a coarse model that stay detailed in a coarse model, here the
+  resistors, need a mesh finer than their body. Their mesh size is the narrowest side of the heat shape times
+  `width_fraction` (`detailed_mesh_sizes`); setupThermal enters it as `source_<layer>` in
+  `refined_cellsize_override` when coarse is chosen.
 - Per device type (the pcell name): `model` names the correction model; `halfspace_footprint` is the only one so far,
   and a device class with other physics adds a model, not a new format. `substrate_share` is the exponent of the
   substrate's k(T) in the Kirchhoff transform of `R_corr`.
