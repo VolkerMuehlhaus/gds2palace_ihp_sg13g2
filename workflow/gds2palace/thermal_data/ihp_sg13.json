@@ -1,0 +1,233 @@
+{
+  "format": 1,
+  "technology": "ihp_sg13",
+  "note": "Coarse thermal device models of IHP SG13G2 (thermal_model_files.md, section 5). Valid for the silicon, EPI and footprint layer of the stackup below; another stackup or mesher needs a new fit.",
+  "fitted_with": {
+    "stackup": "SG13G2_FEM_200um.xml",
+    "substrate_table": "Si_vs_T_IHP",
+    "k_substrate_W_per_mK": 83.0,
+    "gds2palace": "0.13.2 (commit ec40eca)",
+    "thermal_mesh_growth": 0.3,
+    "merge_polygon_size_um": 2.0,
+    "fill_factor_correction": true,
+    "meshsize_max_um": 100.0,
+    "total_thickness_um": 750.0,
+    "region_um": 1000.0
+  },
+  "reference": {
+    "temperature_K": 298.0,
+    "power_per_emitter_W": 1e-05
+  },
+  "mesh_factor": {
+    "a": 0.956,
+    "b": 0.272,
+    "max_h_um": 2.0,
+    "source": "thermal_simulation_IHP commit 9abd3e5: testcases/transistor_meshsize/npn13G2_coarse_model (formula.csv; TRANS footprints of npn13G2 Nx = 1-10 at h = 0.5-5 um; h = 5 um not supported)"
+  },
+  "devices": {
+    "npn13G2": {
+      "model": "halfspace_footprint",
+      "substrate_share": 0.89,
+      "rth": {
+        "rule": "power_law",
+        "variable": "Nx",
+        "range": [
+          1,
+          10
+        ],
+        "mean": {
+          "a": 9594.0,
+          "p": -0.846
+        },
+        "peak": {
+          "a": 10593.0,
+          "p": -0.842
+        }
+      },
+      "source": "thermal_simulation_IHP commit 9abd3e5: Rth from testcases/transistor_meshsize/npn13G2_coarse_model (fine models, Nx = 1-10, mesh extrapolated to 0); substrate_share from npn13G2_Rth_vs_T_and_P (fitted to Nx = 1, 4, 10 at 298-398 K, up to 3 mW per emitter)"
+    },
+    "npn13G2L": {
+      "model": "halfspace_footprint",
+      "substrate_share": 0.89,
+      "rth": {
+        "rule": "power_law",
+        "variable": "Nx",
+        "range": [
+          1,
+          4
+        ],
+        "by": "le",
+        "by_range_um": [
+          1.0,
+          2.5
+        ],
+        "laws": [
+          {
+            "le_um": 1.0,
+            "mean": {
+              "a": 8382.7,
+              "p": -0.87661
+            },
+            "peak": {
+              "a": 9151.0,
+              "p": -0.86099
+            }
+          },
+          {
+            "le_um": 1.5,
+            "mean": {
+              "a": 6559.4,
+              "p": -0.84958
+            },
+            "peak": {
+              "a": 7211.9,
+              "p": -0.84196
+            }
+          },
+          {
+            "le_um": 2.0,
+            "mean": {
+              "a": 5450.8,
+              "p": -0.82198
+            },
+            "peak": {
+              "a": 5937.6,
+              "p": -0.81865
+            }
+          },
+          {
+            "le_um": 2.5,
+            "mean": {
+              "a": 4701.6,
+              "p": -0.80294
+            },
+            "peak": {
+              "a": 5092.8,
+              "p": -0.79363
+            }
+          }
+        ]
+      },
+      "source": "thermal_simulation_IHP commit 63971b2: testcases/npn_vs_PDK/npn13G2L_V_Rth_grid (power_laws.csv: one fine model per emitter length and Nx, power law in Nx per emitter length); substrate_share of npn13G2, checked for npn13G2L Nx = 1, 4 in npn13G2_Rth_vs_T_and_P (commit 9abd3e5)"
+    },
+    "npn13G2V": {
+      "model": "halfspace_footprint",
+      "substrate_share": 0.89,
+      "rth": {
+        "rule": "power_law",
+        "variable": "Nx",
+        "range": [
+          1,
+          8
+        ],
+        "by": "le",
+        "by_range_um": [
+          1.0,
+          5.0
+        ],
+        "laws": [
+          {
+            "le_um": 1.0,
+            "mean": {
+              "a": 8242.4,
+              "p": -0.85286
+            },
+            "peak": {
+              "a": 9094.2,
+              "p": -0.84922
+            }
+          },
+          {
+            "le_um": 1.5,
+            "mean": {
+              "a": 6447.6,
+              "p": -0.82248
+            },
+            "peak": {
+              "a": 7117.5,
+              "p": -0.81984
+            }
+          },
+          {
+            "le_um": 2.0,
+            "mean": {
+              "a": 5366.5,
+              "p": -0.7971
+            },
+            "peak": {
+              "a": 5872.7,
+              "p": -0.79146
+            }
+          },
+          {
+            "le_um": 2.5,
+            "mean": {
+              "a": 4638.4,
+              "p": -0.77621
+            },
+            "peak": {
+              "a": 5045.5,
+              "p": -0.76656
+            }
+          },
+          {
+            "le_um": 3.0,
+            "mean": {
+              "a": 4100.9,
+              "p": -0.75854
+            },
+            "peak": {
+              "a": 4448.4,
+              "p": -0.74842
+            }
+          },
+          {
+            "le_um": 3.5,
+            "mean": {
+              "a": 3684.9,
+              "p": -0.74213
+            },
+            "peak": {
+              "a": 3994.6,
+              "p": -0.73055
+            }
+          },
+          {
+            "le_um": 4.0,
+            "mean": {
+              "a": 3340.9,
+              "p": -0.72542
+            },
+            "peak": {
+              "a": 3626.3,
+              "p": -0.71434
+            }
+          },
+          {
+            "le_um": 4.5,
+            "mean": {
+              "a": 3092.7,
+              "p": -0.71506
+            },
+            "peak": {
+              "a": 3357.9,
+              "p": -0.70558
+            }
+          },
+          {
+            "le_um": 5.0,
+            "mean": {
+              "a": 2872.9,
+              "p": -0.70494
+            },
+            "peak": {
+              "a": 3106.0,
+              "p": -0.69059
+            }
+          }
+        ]
+      },
+      "source": "thermal_simulation_IHP commit 63971b2: testcases/npn_vs_PDK/npn13G2L_V_Rth_grid (power_laws.csv: one fine model per emitter length and Nx, power law in Nx per emitter length); substrate_share of npn13G2, checked for npn13G2V Nx = 1, 8 in npn13G2_Rth_vs_T_and_P (commit 9abd3e5)"
+    }
+  }
+}

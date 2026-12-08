@@ -212,7 +212,8 @@ and never use another technology's values.
         "merge_polygon_size_um": 2.0,
         "fill_factor_correction": true,
         "meshsize_max_um": 100.0,
-        "substrate_um": 750.0
+        "total_thickness_um": 750.0,
+        "region_um": 1000.0
     },
     "reference": {"temperature_K": 298.0, "power_per_emitter_W": 1e-05},
     "mesh_factor": {"a": 0.956, "b": 0.272, "max_h_um": 2.0},

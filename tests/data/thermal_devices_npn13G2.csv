@@ -1,0 +1,13 @@
+# npn13G2 alone, TRANS footprint on Activ in a coarse gds2palace model (mesh size h_um at the footprint), against the fine model (heat bars, mesh extrapolated to 0).
+# From thermal_simulation_IHP commit 9abd3e5: 298 K rows from testcases/transistor_meshsize/npn13G2_coarse_model/corrections.csv (0.01 mW per emitter), 398.15 K rows from npn13G2_Rth_vs_T_and_P/matrix.csv (3 mW per emitter, h = 2 um).
+# dT in K over the backside; footprint W x L in um (npn13G2_Rth_vs_T_and_P/reference.csv).
+nx,w_um,l_um,h_um,t_backside_K,power_W,dT_footprint_K,dT_fine_mean_K,dT_fine_peak_K
+1,4.9,5.31,1,298,1e-05,0.010092,0.095914,0.10627
+1,4.9,5.31,2,298,1e-05,0.009409,0.095914,0.10627
+4,10.45,5.31,1,298,4e-05,0.0275064,0.11926,0.13236
+4,10.45,5.31,2,298,4e-05,0.0262268,0.11926,0.13236
+10,21.55,5.31,1,298,0.0001,0.044625,0.13642,0.15223
+10,21.55,5.31,2,298,0.0001,0.043037,0.13642,0.15223
+1,4.9,5.31,2,398.15,0.003,4.1441,43.019,46.997
+4,10.45,5.31,2,398.15,0.012,11.696,54.983,60.335
+10,21.55,5.31,2,398.15,0.03,19.444,63.913,70.646
