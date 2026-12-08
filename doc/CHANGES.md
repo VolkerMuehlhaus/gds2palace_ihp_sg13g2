@@ -20,6 +20,18 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 8 December 2026
+
+### New
+
+**`settings['mesh_random_seed']`**  
+The random seed of gmsh's 3D meshing (`Mesh.RandomSeed`, a whole number, default 1). When gmsh crashes in its 3D step, which can depend on chance like a failed mesh, no retry is possible in the same run: gmsh keeps its mesh locked. gds2palace now stops there with "gmsh crashed during 3D meshing" and the seed to try next, e.g. `settings['mesh_random_seed'] = 2` (on Windows; on Linux the process ends with a segmentation fault). The retries after a failed 3D mesh or zero-volume elements use the next two seeds after this one. In a chip cut-out, gmsh crashed for 4 of 40 polygon orders; started with seed 2, all four meshed (three of them after the retry with seed 3).
+
+### Fixes
+
+**Zero-volume elements: another random seed before giving up**  
+When a finished mesh had zero-volume elements, gds2palace stopped at once, although they often depend only on chance: the order of the polygons, or gmsh's random choices (issue 134). It now meshes again with another random seed (`Mesh.RandomSeed` 2, then 3), as it already did when 3D Delaunay left volumes without mesh, and stops only when the elements remain. A whole-chip thermal model (700 x 750 µm) that stopped with 5 zero-volume elements at the default `stacked_edge_refinement` now meshes with seed 2; the retry took about 2 of its 8 minutes. In a 300 µm cut-out without `stacked_edge_refinement`, the default seed left 13 such elements, and seeds 2 to 5 each meshed. When the elements remain in a thermal model, the message says how many of them lie at metal edges that several layers share on one line, and suggests a smaller `stacked_edge_refinement`; `refined_cellsize` and `meshsize_max` don't help there. With `stacked_edge_refinement` off, it says so. In tests (40 polygon orders of the cut-out, 18 transistor models at a 5 µm mesh), the retry meshed all 10 models with zero-volume elements, 9 of them with seed 2. It doesn't help where the mesh is too coarse for the conductors: an EM transformer at a 5 µm mesh over 2 µm traces failed in 11 of 12 polygon orders, with every seed.
+
 ## From 5 December 2026 (0.13.3, released on 7 December)
 
 ### New

@@ -291,6 +291,7 @@ is the complete list, search for `get_optional_setting`):
 | `meshsize_max` | `70` | Upper limit of the mesh size, in `unit` |
 | `refined_cellsize_override` | `[]` | Per-layer mesh size, e.g. `[['Metal3', 10], ['Metal2', 2]]` |
 | `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (0.13.3 and newer). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in the thermal guide |
+| `mesh_random_seed` | `None` (gmsh's 1) | gmsh's `Mesh.RandomSeed` for the 3D mesh (newer than 0.13.3); the retries after a failed 3D mesh or zero-volume elements use the next two seeds. Set another value only when gds2palace says so, after gmsh crashed in 3D meshing |
 | `substrate_refinement` | `False` | Extra refinement into the substrate, rarely needed |
 | `order` | `2` | FEM basis order: 1 = quick check only, 2 = normal, 3 = most accurate (Palace only) |
 | `adaptive_mesh_iterations` | `0` | Palace adaptive mesh refinement (AMR) passes |
@@ -498,7 +499,15 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     share on one line (pads, octagons, seal rings drawn identically on several
     metals): gds2palace 0.13.3 and newer refines these edges
     (`stacked_edge_refinement`). Whether such a model meshes can depend on the
-    polygon order alone, so one passing run proves nothing.
+    polygon order alone, so one passing run proves nothing. Newer than 0.13.3,
+    gds2palace also meshes again with other random seeds when a finished mesh
+    has zero-volume elements; when they remain, the message says how many lie at
+    stacked edges, and then a smaller `stacked_edge_refinement` is the cure, not
+    `refined_cellsize` or `meshsize_max`. The retry helps only where the failure
+    is chance: a mesh much coarser than the conductors (5 µm at 2 µm traces)
+    failed with every seed. When gmsh crashes in 3D meshing (an access
+    violation), gds2palace names `settings['mesh_random_seed']` to run again
+    with; on Linux the process ends with a segmentation fault instead.
 
   Before the first Elmer model on a machine, check the Elmer installation:
   `python -m gds2palace.scripts.check_elmer` (gds2palace 0.13.2 and newer) solves a small

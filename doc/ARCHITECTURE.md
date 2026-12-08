@@ -532,9 +532,12 @@ utilities.create_run_script(sim_path)
       `no_gui`/`no_preview`). With `preview_only` it stops here, without a mesh and without
       calibration standards.
   13. Meshing: `gmsh.model.mesh.generate(3)` with `General.AbortOnError = 0`; if 3D Delaunay leaves
-      volumes without elements, it retries Delaunay with other values of `Mesh.RandomSeed`
-      (`DELAUNAY_RETRY_SEEDS`), then with the HXT algorithm. A check for zero-volume elements
-      follows (an `ERROR` for Elmer, a `WARNING` for Palace). Then `gmsh.write(msh_name)` —
+      volumes without elements, or a finished mesh has zero-volume elements (`degenerate_elements()`),
+      it meshes again with the next values of `Mesh.RandomSeed` (`DELAUNAY_RETRIES`, starting from
+      `mesh_random_seed`); for volumes without elements then with the HXT algorithm. A crash inside
+      gmsh (`OSError` on Windows) stops with the next seed to set: gmsh keeps its mesh lock then. Zero-volume elements that remain stop the model
+      with an `ERROR` (Elmer and Palace) that lists where they are and, for Elmer thermal, how many lie
+      at stacked conductor edges (`distance_to_segments_xy()`). Then `gmsh.write(msh_name)` —
       **forcing `Mesh.MshFileVersion = 2.2`**, because *"Palace requires mesh version 2.2!"*
   14. For Elmer: `util_elmer.convert_mesh_to_elmer(msh_name, ELMER_MPI_THREADS)`
       converts the `.msh` to Elmer's native mesh format via the external `ElmerGrid` tool.
@@ -755,6 +758,7 @@ AGENTS.md has the same table for model-script writers.
 | `meshsize_max` | 70 | Maximum mesh size limit, on top of `cells_per_wavelength` |
 | `refined_cellsize_override` | `[]` | Per-layer override, e.g. `[['Metal3', 10], ['Metal2', 2]]`. Only conductor/sheet layers produce the boundary curves this applies to — a via or dielectric layer name (or any typo/nonexistent name) is a plain dict-key miss inside `create_model()`, silently ignored with no error (`util_simulation_setup.py`'s `refined_cellsize_override_dict` lookup, fed only by `boundary_line_tags_dict`, which vias/dielectrics never populate). setupEM's own "Advanced..." mesh-override dialog restricts its layer picker to valid conductor/sheet layers for exactly this reason. |
 | `stacked_edge_refinement` | `True` | Elmer thermal only: refine the mesh at conductor edges that several layers share on one line (`find_stacked_edges()`), to `STACKED_EDGE_CELLSIZE` (5 µm) or to the given size in `unit`; `False` turns it off. Without it, the coarse thermal mesh left zero-volume elements between such edges (issue 131) |
+| `mesh_random_seed` | `None` | gmsh's `Mesh.RandomSeed` for the first 3D mesh (`None`: gmsh's default, 1); the `DELAUNAY_RETRIES` retries use the next seeds. A whole number of 1 or more. The way out after gmsh crashed in 3D meshing (issue 134) |
 | `boundary` | `['ABC']*6` | 6 values for xmin/xmax/ymin/ymax/zmin/zmax: `ABC` (`PML` is accepted and treated as `ABC`), `PEC`, or `PMC`. `'PORTWALL'` on xmin/xmax/ymin/ymax makes a port wall: a PEC wall at the layout edge, the ports on it calibrated with standards (`util_calibration.py`, Palace only, §9.2 step 7) |
 | `reference_plane_shift` | none | Port walls: dict per wall side, e.g. `{'xmin': 60}`, in `unit`, positive into the layout |
 | `port_wall_extension` | none | Port walls: dict per wall side, `'auto'` or a length: moves the wall outward, the feed continued with the cross-section at the wall |

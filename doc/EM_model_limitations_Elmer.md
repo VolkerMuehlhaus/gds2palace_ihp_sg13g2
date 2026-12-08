@@ -23,7 +23,7 @@ gds2palace builds EM models for two solvers from the same layout, stackup and mo
 | Absorbing boundary (`'ABC'`) | second order | first order (section 6) |
 | PEC and PMC boundaries | yes | yes |
 | Field dumps (`fdump`) | at the `fdump` frequencies | at every solved frequency |
-| Mesh elements with zero volume | warning | the model stops with an error |
+| Mesh elements with zero volume | the model stops with an error | the model stops with an error |
 | Parallel solving | `run_palace` (MPI processes) | `settings['ELMER_MPI_THREADS']` |
 
 Palace solver settings have no effect on Elmer models: `adaptive_sweep`, `adaptive_mesh_iterations`, `amr_tol`, `amr_max_dof`, `save_adaptive_mesh`, `adaptive_mesh_conformal`, `complex_coarse_solve`, `solver_tol` and `solver_maxits`. The settings that only Elmer uses are `iterative` and `ELMER_MPI_THREADS`.
@@ -90,4 +90,4 @@ Palace's adaptive frequency sweep solves a few frequencies and interpolates the 
 
 ## 8. Mesh quality
 
-Mesh elements with zero volume (flat tetrahedra, e.g. in a thin dielectric between two close metals) make Elmer stop with "Degenerate 3D element" and a NaN result. gds2palace checks for them before the mesh is written: for Palace it prints a warning, for Elmer it stops with an error and lists where they are. A smaller `refined_cellsize` or `meshsize_max` there usually helps.
+Mesh elements with zero volume (flat tetrahedra, e.g. in a thin dielectric between two close metals) make Elmer stop with "Degenerate 3D element" and a NaN result. gds2palace checks for them before the mesh is written. When it finds some, it meshes again with another random seed of gmsh (`Mesh.RandomSeed` 2, then 3), since they often depend on chance; when they remain, it stops with an error and lists where they are, for Palace and Elmer models alike. A smaller `refined_cellsize` or `meshsize_max` there usually helps.

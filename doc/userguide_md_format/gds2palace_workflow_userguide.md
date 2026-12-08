@@ -554,6 +554,7 @@ Discrete frequencies can be used in addition to fstart/fstop and fstep, or inste
 **settings['meshsize_max']:** Maximum mesh size limit, in addition to cells, default is 70  
 **settings['refined_cellsize_override']:** Optional per-layer override of refined_cellsize,example: settings['refined_cellsize_override']=[['Metal3',10],['Metal2',2]]  
 **settings['stacked_edge_refinement']:** Elmer thermal models only: mesh size at metal edges that several layers share on one line, where a coarse mesh can leave elements of zero volume. Default True (5 µm), a number sets the size in drawing units, False or 0 turns it off  
+**settings['mesh_random_seed']:** Random seed of gmsh's 3D meshing (whole number, default 1). If meshing fails or leaves elements of zero volume, gds2palace meshes again with the next two seeds by itself. Set it only when gds2palace says so, after gmsh crashed during 3D meshing  
 **settings['substrate_refinement']:** Extra mesh refinement into substrate, usually not required, default is False  
 **settings['order']:** Order of basis function for FEM solver (order 2 is more accurate,order 1 is only for quick & dirty results). Default is 2  
 
