@@ -44,6 +44,8 @@ IDENTICAL = [
     *[(f"{G2P}/doc/pdf_build/{name}", f"{OPENEMS}/doc/pdf_build/{name}")
       for name in ("build_userguide_pdf.py", "userguide_template.typ", "README.md", "requirements.txt")],
     *[(f"{G2P}/doc/pdf_build/{name}", f"{KLAYOUT}/doc/pdf_build/{name}") for name in ("README.md", "requirements.txt")],
+    # a thermal map with a footprint: klayout_em_export's export must write it, gds2palace must read it
+    (f"{G2P}/tests/data/thermalmap_footprints.json", f"{KLAYOUT}/tests/data/thermalmap_footprints.json"),
     # gds2openEMS: the local modules copy of its example (scripts/sync_local_modules_copy.py)
     *[(f"{OPENEMS}/workflow/modules/{name}", f"{OPENEMS}/more_examples/local_modules_copy/modules/{name}")
       for name in ("__init__.py", "util_gds_reader.py", "util_meshlines.py", "util_simulation_setup.py",
