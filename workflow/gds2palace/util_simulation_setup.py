@@ -82,8 +82,9 @@ THERMAL_MESH_GROWTH = 0.3
 # twice the nodes of 5 um.
 STACKED_EDGE_CELLSIZE = 5e-6
 
-# values of gmsh's Mesh.RandomSeed (default 1) for further tries when 3D Delaunay fails, before the HXT algorithm
-DELAUNAY_RETRY_SEEDS = (2, 3)
+# further tries with the next values of gmsh's Mesh.RandomSeed (settings['mesh_random_seed'], default 1) when 3D
+# Delaunay fails, before the HXT algorithm, and when a finished mesh has zero-volume elements
+DELAUNAY_RETRIES = 2
 
 # Neither Palace nor Elmer (both FEM continuum solvers) can represent a literal ideal-conductor
 # 3D volume - a PEC via is instead approximated with this fixed, very high but finite
@@ -638,6 +639,27 @@ def find_stacked_edges (curves, tolerance):
                 if len({round(value / tolerance) for value in z}) >= 3:
                     stacked[edge['tag']] = max(z) - min(z)
     return stacked
+
+
+def distance_to_segments_xy (point, segments):
+    """Distance in x/y from a point to the nearest of some line segments, heights ignored (e.g. from a zero-volume
+    element in the oxide to stacked conductor edges, find_stacked_edges()).
+
+    Args:
+        point ((x, y, ...)): the point; only x and y are used
+        segments (list of ((x0, y0, ...), (x1, y1, ...))): the segments, given by their end points
+
+    Returns:
+        float: the distance, or infinity without segments
+    """
+    if not segments:
+        return math.inf
+    ends = np.asarray([(p0[0], p0[1], p1[0], p1[1]) for p0, p1 in segments], dtype=float)
+    start, direction = ends[:, :2], ends[:, 2:] - ends[:, :2]
+    offset = np.asarray(point[:2], dtype=float) - start
+    length2 = np.einsum('ij,ij->i', direction, direction)
+    t = np.clip(np.einsum('ij,ij->i', offset, direction) / np.where(length2 > 0, length2, 1), 0, 1)
+    return float(np.min(np.hypot(*(offset - t[:, None] * direction).T)))
 
 
 def add_metal_volumes (allpolygons, metals_list, meshseed=0):
@@ -2041,6 +2063,14 @@ def create_model (excite_ports, settings):
     # Elmer thermal: mesh refinement at conductor edges stacked on one vertical plane, see find_stacked_edges().
     # True: STACKED_EDGE_CELLSIZE, a number: that mesh size (in unit), False or 0: off
     stacked_edge_refinement = get_optional_setting(settings, 'stacked_edge_refinement', True)
+
+    # gmsh's Mesh.RandomSeed for the first 3D mesh; the retries use the next ones. None: gmsh's default (1).
+    # Another seed can mesh a model where gmsh failed or crashed by chance (issues 131, 134).
+    mesh_random_seed = get_optional_setting(settings, 'mesh_random_seed', None)
+    if mesh_random_seed is not None and (isinstance(mesh_random_seed, bool)
+                                         or not isinstance(mesh_random_seed, numbers.Integral) or mesh_random_seed < 1):
+        print(f"ERROR: settings['mesh_random_seed'] must be a whole number of 1 or more, not {mesh_random_seed!r}")
+        exit(1)
 
     # z_thickness_factor (side wall thickness of surface impedance conductors) was removed in 0.9.0
     if get_optional_setting(settings, 'z_thickness_factor', 1) != 1:
@@ -3603,12 +3633,16 @@ def create_model (excite_ports, settings):
             else:
                 size = STACKED_EDGE_CELLSIZE / unit
             size = min(size, size_max)
+            # for the message on zero-volume elements below
+            stacked_edges['size'] = size
+            stacked_edges['segments'] = [(p0, p1) for tag, p0, p1 in curves if tag in stacked]
             print(f"Stacked conductor edges (edges of several layers on one line): {len(stacked)} edge(s), "
                   f"mesh size {size:g} there (settings['stacked_edge_refinement'])")
             return refine_along_boundary(sorted(stacked), size, i, size_max=size_max, dist_max=transition(size))
 
 
         # We create multiple fields and then tell gmsh to use the minimum value of all
+        stacked_edges = {}  # refine_stacked_edges(): 'size' and 'segments' ((x, y, z) end points), if any were found
         fields_list = []  # global edge refinement
         override_dict = {}  # used to store fields for edge refinement override, key is refined cellsize (micron), value is list of boundary linetags 
 
@@ -3833,7 +3867,13 @@ def create_model (excite_ports, settings):
 
         abort_on_error = gmsh.option.getNumber("General.AbortOnError")
         random_seed = gmsh.option.getNumber("Mesh.RandomSeed")
+        first_seed = int(mesh_random_seed if mesh_random_seed is not None else random_seed)
+        gmsh.option.setNumber("Mesh.RandomSeed", first_seed)
+        if mesh_random_seed is not None:
+            print(f"3D mesh with Mesh.RandomSeed {first_seed} (settings['mesh_random_seed'])")
         gmsh.option.setNumber("General.AbortOnError", 0)
+        degenerate = None   # degenerate_elements() of the current mesh, None: not checked yet
+        seeds_tried = []
         try:
             gmsh.model.mesh.generate(3)
             # Delaunay's boundary recovery ("Could not recover boundary mesh") can fail for one order of the
@@ -3841,12 +3881,22 @@ def create_model (excite_ports, settings):
             # its GDSII file, deterministically. Another seed of gmsh's random choices meshed it, with
             # Mesh.RandomSeed 2 and 3 alike (also with a larger Mesh.RandomFactor3D). The HXT fallback below
             # crashed the whole process inside gmsh in that case (munmap_chunk(): invalid pointer), so try this first.
-            for seed in DELAUNAY_RETRY_SEEDS:
-                if not volumes_without_mesh():
-                    break
-                print(f'3D meshing with Delaunay failed, retrying with another random seed ({seed}).')
+            # Zero-volume elements in a finished mesh (see below) are the same kind of chance effect (issue 134): a
+            # 300 um chip cut-out without stacked_edge_refinement had 13 of them with the default seed 1 and none
+            # with seed 2, 3, 4 or 5. So another seed is tried for them too.
+            for seed in range(first_seed + 1, first_seed + 1 + DELAUNAY_RETRIES):
+                if volumes_without_mesh():
+                    print(f'3D meshing with Delaunay failed, retrying with another random seed ({seed}).')
+                else:
+                    degenerate = degenerate_elements()
+                    if not degenerate:
+                        break
+                    print(f'{len(degenerate)} mesh element(s) with zero volume, meshing 3D again with another '
+                          f'random seed ({seed}).')
                 gmsh.model.mesh.clear()
                 gmsh.option.setNumber("Mesh.RandomSeed", seed)
+                seeds_tried.append(seed)
+                degenerate = None
                 gmsh.model.mesh.generate(3)
             if volumes_without_mesh():
                 # HXT's optimization ("Improving ... tet." lines) removes the zero-volume elements between thin
@@ -3857,7 +3907,19 @@ def create_model (excite_ports, settings):
                       'With thin layers of large area in the model, its optimization step can take several minutes.')
                 gmsh.model.mesh.clear()
                 gmsh.option.setNumber("Mesh.Algorithm3D", 10)
+                degenerate = None
                 gmsh.model.mesh.generate(3)
+        except OSError as error:
+            # gmsh can crash in the 3D boundary recovery (an access violation, 4 of 40 polygon orders of a chip
+            # cut-out without stacked_edge_refinement, issue 134). On Windows, ctypes turns it into this OSError (on
+            # Linux the process ends with a segmentation fault). gmsh then keeps its mesh lock ("I'm busy!"), so no
+            # retry is possible in this process; with another seed from the start, all four meshed.
+            tried = seeds_tried[-1] if seeds_tried else first_seed
+            print(f'ERROR: gmsh crashed during 3D meshing with Mesh.RandomSeed {tried} ({error}).\n'
+                  f"   This can depend on chance: run the model again with settings['mesh_random_seed'] = {tried + 1}.")
+            if os.path.exists(msh_name):
+                os.remove(msh_name)
+            exit(1)
         finally:
             gmsh.option.setNumber("General.AbortOnError", abort_on_error)
             gmsh.option.setNumber("Mesh.RandomSeed", random_seed)
@@ -3873,11 +3935,26 @@ def create_model (excite_ports, settings):
         # with "Degenerate 3D element" and a NaN solution, Palace with a failed factorization of the direct solver
         # (0.20) or "requires a finite, nonzero real operator diagonal" (0.19): neither message points to the mesh.
         # So stop here and say where, before the mesh is written.
-        degenerate = degenerate_elements()
+        if degenerate is None:
+            degenerate = degenerate_elements()
         if degenerate:
-            print(f'ERROR: {len(degenerate)} mesh element(s) with zero volume, at (x, y, z) in drawing units:')
+            seeds = ' and '.join(str(seed) for seed in seeds_tried)
+            also = f' (also with Mesh.RandomSeed {seeds})' if seeds_tried else ''
+            print(f'ERROR: {len(degenerate)} mesh element(s) with zero volume{also}, at (x, y, z) in drawing units:')
             for name, center in degenerate[:10]:
                 print(f'   {name or "unnamed volume"}: ({center[0]:.3f}, {center[1]:.3f}, {center[2]:.3f})')
+            if stacked_edges:
+                # issue 134: at stacked edges, refined_cellsize and meshsize_max are not the cure, their mesh size is
+                size = stacked_edges['size']
+                near = sum(1 for _, center in degenerate
+                           if distance_to_segments_xy(center, stacked_edges['segments']) <= 2 * size)
+                if near:
+                    print(f'   {near} of them lie within {2 * size:g} of metal edges that several layers share on one '
+                          f'line, which have a mesh size of {size:g}: lower that first, e.g. '
+                          f"settings['stacked_edge_refinement'] = {size / 2:g}.")
+            elif elmer_thermal and not stacked_edge_refinement:
+                print("   settings['stacked_edge_refinement'] is off: metal edges that several layers share on one "
+                      'line (pads, octagons, seal rings) are not refined. Turn it on if the location is at such edges.')
             refined_label = "Mesh size at heat sources" if elmer_thermal else "Mesh refinement at metal edges"
             print(f'   Use a finer mesh there: a smaller refined_cellsize ("{refined_label}") or '
                   'meshsize_max ("Mesh cell maximum size").')

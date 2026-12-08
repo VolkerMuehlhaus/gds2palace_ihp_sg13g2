@@ -70,3 +70,27 @@ def test_only_the_overlapping_part_of_a_line_counts():
 def test_vertical_curves_are_ignored():
     curves = face(1, (0, 0), (10, 0), 0, 1) + [(9, (0, 0, 0), (0, 0, 5)), (10, (0, 0, 5), (0, 0, 9))]
     assert find_stacked_edges(curves, TOL) == {}
+
+
+# distance_to_segments_xy(): which zero-volume elements lie at stacked edges, for the error message (issue 134)
+distance_to_segments_xy = simulation_setup.distance_to_segments_xy
+
+
+def test_distance_to_a_45_degree_segment_ignores_height():
+    segments = [((0, 0, 736.9), (10, 10, 736.9))]
+    assert distance_to_segments_xy((0, 2, 740.0), segments) == pytest.approx(2 ** 0.5)
+
+
+def test_distance_beyond_the_end_of_a_segment():
+    segments = [((0, 0, 0), (10, 0, 0))]
+    assert distance_to_segments_xy((13, 4, 5), segments) == pytest.approx(5)
+
+
+def test_distance_to_the_nearest_of_several_segments():
+    segments = [((0, 0, 0), (10, 0, 0)), ((0, 5, 1), (10, 5, 1)), ((3, 3, 2), (3, 3, 2))]   # the last one a point
+    assert distance_to_segments_xy((5, 4.5, 0), segments) == pytest.approx(0.5)
+    assert distance_to_segments_xy((3, 2.9, 0), segments) == pytest.approx(0.1)
+
+
+def test_distance_without_segments():
+    assert distance_to_segments_xy((0, 0, 0), []) == float('inf')
