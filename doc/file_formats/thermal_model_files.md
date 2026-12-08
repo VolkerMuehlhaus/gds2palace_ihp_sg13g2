@@ -6,23 +6,10 @@ turns the solution into a temperature per device. The tools share their data thr
 layout and in the run folder. This document describes each of these files: what it holds, who writes it, who reads
 it, and how its format may change.
 
-**Status.** This is the specification for coarse device models (device temperatures from a coarse chip model). The
-`.tsimcfg`, the thermal map and the temperature CSV exist today; the entries marked *planned* are specified here
-before they are implemented, and change only with this document.
-
-## Rules for all files
-
-- The JSON files are UTF-8. Each has a format number: `format` (an integer), except the older `.tsimcfg`, whose
-  `data_format` is the string `"1.0"`.
-- **Readers ignore keys they don't know.** A writer may add keys at any time, without a new format number.
-- **A writer raises the format number only when an old reader would compute something wrong** from the new file,
-  e.g. when a key changes its meaning or unit. Adding a key never needs it.
-- **A reader refuses a file with a higher format number than it knows**, with a message that names the file, its
-  format number and the newest one the reader knows. It never guesses.
-- A reader that rewrites a file keeps the keys it doesn't know (today setupEM does not; see "Known gaps").
-- Paths inside a file are relative to that file's folder, unless they are absolute.
-- Lengths are in µm, temperatures in K, powers in W, thermal resistances in K/W, unless a key's name says
-  otherwise (`_um`, `_um2`, `_K`, `_W`, `_K_per_W`).
+The rules for all files in [README.md](README.md) apply. In addition, the thermal files have these units:
+lengths in µm, temperatures in K, powers in W, thermal resistances in K/W, unless a key's name says otherwise
+(`_um`, `_um2`, `_K`, `_W`, `_K_per_W`). The newer files have an integer `format` instead of the `.tsimcfg`'s
+`data_format` string.
 
 | File | Where | Written by | Read by | Format |
 | --- | --- | --- | --- | --- |
@@ -31,7 +18,7 @@ before they are implemented, and change only with this document.
 | `thermal_sources.json` | run folder | gds2palace, when it builds the model | gds2palace results command | `format` 1 |
 | `thermal_sources.dat` and `.names` | run folder | Elmer (SaveScalars, written by gds2palace into `case.sif`) | gds2palace results command | Elmer's |
 | `thermal_data/<technology>.json` | inside the gds2palace package | gds2palace developers (from fine models) | gds2palace results command, setupThermal (to offer the choice) | `format` 1 |
-| `<model>_temperatures.csv` | run folder or model folder | setupEM today; gds2palace results command | users, circuit simulators, the study repo | columns |
+| `<model>_temperatures.csv` | run folder or model folder | gds2palace results command; setupEM through it (its own reader only for models of an older gds2palace) | users, circuit simulators, the study repo | columns |
 
 ## 1. The setupThermal file: `<name>.tsimcfg`
 
@@ -60,7 +47,7 @@ writes the model script from it.
 - `application`: `"setupThermal"`. A reader refuses other values.
 - `saved_values`: the model's settings, with the keys and meanings of the model script's `settings` (see the
   gds2palace settings table), plus the input files (`GdsFile`, `SubstrateFile`, `cellname`, `purpose`). Every
-  value here becomes a `settings[...]` line of the script. The coarse device models add one key (*planned*):
+  value here becomes a `settings[...]` line of the script. The coarse device models add one key:
   `device_heat_sources`, `"detailed"` (the default when it is missing) or `"coarse"`.
 - `thermal`: one row per heat source (`type` `"source"`, `power` in W, the total of all its shapes) or
   constant-temperature boundary (`type` `"constanttemp"`, `temp` in K). `source_layernum` is the marker layer in the
@@ -322,8 +309,5 @@ shown as a device temperature. The peak columns of an unheated device stay empty
 
 - setupEM drops unknown keys inside a `thermal` row of a `.tsimcfg` when it saves, and never checks
   `data_format`.
-- The thermal map is read by two readers that behave differently: gds2palace's `util_thermal_map.read_thermal_map`
-  refuses a newer `format` and raises on errors; setupEM's `thermal_results.read_thermal_map` returns `None` on any
-  problem. setupEM is to use gds2palace's reader.
-- setupEM's `thermal_results.source_temperatures` reads a single `thermal_results*.vtu` file. With MPI that is one
-  partition, so its device table is wrong for MPI runs. `thermal_sources.dat` (section 4) replaces it.
+- setupEM still has its own reader of `thermal_results*.vtu` for models built by a gds2palace without
+  `thermal_sources.json`. It reads one file, so with MPI one partition only.
