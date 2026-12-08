@@ -1,17 +1,22 @@
 # The setupEM settings file: `<name>.simcfg`
 
-The settings and ports of one EM model, in a form that setupEM opens and saves. setupEM writes the model script
-from it. The KLayout EM Export plug-in (klayout_em_export) and EMStudio write one next to an exported layout, so
-that setupEM can open the export directly. The thermal counterpart, `<name>.tsimcfg` for setupThermal, has the same
-frame with a `thermal` list instead of `ports`; see [thermal_model_files.md](thermal_model_files.md), section 1.
+A `.simcfg` file holds everything setupEM needs for one EM model: the layout and stackup files, the simulation
+settings and the ports. setupEM saves it with File > Save, opens it with File > Open, and writes the gds2palace
+model script from it.
 
-The rules for all files in [README.md](README.md) apply: UTF-8 JSON, readers ignore keys they don't know, paths
-relative to the file's folder unless absolute.
+Other programs write a `.simcfg` file too. When the KLayout plug-in klayout_em_export or EMStudio exports a region
+of a layout, it writes a `.simcfg` file next to the exported GDS file. The user can then open the export in setupEM
+directly, without entering the ports again.
+
+setupThermal uses a file of the same kind, the `.tsimcfg` file. It is described in
+[thermal_model_files.md](thermal_model_files.md).
+
+The general rules in [README.md](README.md) apply to this file.
 
 ## Example
 
-An export of klayout_em_export with two via ports (from `klayout_em_export/tests/data/1_St_Core_v1_em.simcfg`,
-shortened):
+This is a file written by klayout_em_export for a region with two ports, shortened from
+`klayout_em_export/tests/data/1_St_Core_v1_em.simcfg`:
 
 ```json
 {
@@ -33,72 +38,92 @@ shortened):
 }
 ```
 
-setupEM fills every setting the file doesn't have from its preferences, so an export needs only the files, the
-cell and the ports.
+The file only contains the input files, the cell and the ports. When setupEM opens it, it takes all other settings
+from its own preferences. A file saved by setupEM contains all settings.
 
 ## Top-level keys
 
-| Key | Type | Meaning | Written by |
-| --- | --- | --- | --- |
-| `application` | `"setupEM"` | The program the file is for. setupEM refuses a file without it or with `"setupThermal"` ("Wrong application"), and a `.tsimcfg` by its suffix. | all writers |
-| `data_format` | `"1.0"` | Format number. Always `"1.0"` so far; no reader checks it yet (see "Known gaps"). | all writers |
-| `saved_values` | object | The model's settings (below). | all writers |
-| `ports` | array | The ports (below). Missing: no ports. | all writers |
-| `elmer_mode` | bool | `true`: the model is for Elmer instead of Palace. Missing: Palace. | setupEM |
-| `written_with` | string | The model script that Create Model wrote from this file, a file name in the same folder. | setupEM (Create Model) |
-| `model_script` | string | The model script this file belongs to, relative to the file's folder (setupEM 0.18.1). Lets the next export keep the script's settings. | setupEM |
-| `pieces` | object | Only in the set file of a split region: the pieces and how they join (below). | klayout_em_export (Export All) |
-| `piece_of`, `piece` | string | In each piece's file: the set file's name and the piece's name (`"full"` for the whole region). | klayout_em_export |
-| `fingerprint` | string | In each piece's file: SHA-256 of its geometry, ports and stackup; setupEM reuses a piece's result while it is unchanged. | klayout_em_export |
-| `wall_sides` | array | In each piece's file: the sides (`xmin`, `xmax`, `ymin`, `ymax`) that are port walls. setupEM fills it in from `boundary` for older exports. | klayout_em_export, setupEM |
-| `own_settings` | object | In a piece's file: the mesh settings that this piece has of its own, not the region's. | setupEM |
+| Key | Content |
+| --- | --- |
+| `application` | The program the file belongs to: `"setupEM"` in a `.simcfg` file, `"setupThermal"` in a `.tsimcfg` file. The two kinds of file look alike, and this key tells them apart. If a user opens a setupThermal file in setupEM, setupEM says so and does not load it, and the other way round. A file without this key is not loaded either, but without a message (see "Known problems"). |
+| `data_format` | The format number, `"1.0"`. |
+| `saved_values` | The settings of the model, described below. |
+| `ports` | The ports, described below. If the key is missing, the model has no ports. |
+| `elmer_mode` | `true` if the model is for Elmer instead of Palace. If the key is missing, the model is for Palace. |
+| `written_with` | The name of the model script that setupEM wrote from this file, in the same folder. |
+| `model_script` | The model script that belongs to this file, relative to the file's folder (since setupEM 0.18.1). A later export uses it to keep the script's settings. |
 
-## `saved_values`
+A file can also have the keys for a split region, described in the section "Split regions" below.
 
-The model's settings, by the names and meanings of the model script's `settings[...]` (see the settings in the
-gds2palace user's guide). setupEM writes each key as `settings['<key>'] = <value>`, with these exceptions:
+## The settings: `saved_values`
 
-- **Not written to the script:** `model_basename` and `sim_path` (the script's own file name and folder),
-  `fdump_enabled` (a GUI switch), and settings that the chosen solver or the installed gds2palace doesn't have
-  (e.g. `iterative` for Palace, `conductor_model` for Elmer).
-- **Units:** `fstart`, `fstop`, `fstep` and each value of `fpoint` and `fdump` are in GHz in the file and in Hz in
-  the script. Every other length is in the layout's unit (`unit`, normally 1e-06: µm).
+The settings have the same names and meanings as the `settings[...]` entries of a gds2palace model script. They are
+described in the gds2palace user's guide. When setupEM writes the model script, it turns each setting into a line
+`settings['<name>'] = <value>`, with three exceptions:
 
-The keys that every model has, and those that tools other than setupEM write:
+- Some keys are not written to the script. `model_basename` and `sim_path` give the file name and folder of the
+  script itself. `fdump_enabled` is a switch in setupEM's window. Settings that do not apply to the chosen solver,
+  or that the installed gds2palace does not know, are left out too.
+- Frequencies are in GHz in the file and in Hz in the script. This applies to `fstart`, `fstop`, `fstep`, and to
+  each value in `fpoint` and `fdump`.
+- All lengths are in the unit of the layout, given by `unit` (normally 1e-6, which means micrometres).
 
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `GdsFile` | string | The layout. Relative: to the file's folder (setupEM 0.22.0, klayout_em_export 0.4.0); setupEM writes it relative again when it was relative. |
-| `SubstrateFile` | string | The stackup XML. Same rule for relative paths. If it is not found, setupEM also looks in the file's folder and among the stackups bundled with gds2palace. |
-| `cellname` | string | The cell to read from `GdsFile`. |
-| `purpose` | array of int | The GDS datatypes to read (gds2palace's `purposelist`). |
-| `unit` | number | The layout's unit in m. |
-| `boundary` | string or 6 strings | Boundary per side, in the order xmin, xmax, ymin, ymax, zmin, zmax: `"ABC"`, `"PEC"`, `"PMC"` or `"PORTWALL"`. One string: all sides. |
-| `margin` | number or 4 numbers | Dielectric around the layout, per side xmin, xmax, ymin, ymax. |
-| `air_around` | number or 6 numbers | Air around the model, per side as `boundary`. |
-| `reference_plane_shift` | object | Per port wall side (`"xmin"`, ...): the de-embedding reference plane shift. Only sides with a value other than 0. |
-| `port_wall_extension` | object | Per port wall side: the extension, a number or `"auto"`. |
-| `model_basename`, `sim_path` | string | Where Create Model writes the model: script name and folder. |
+These settings are in every file:
 
-## `ports`
+| Key | Content |
+| --- | --- |
+| `GdsFile` | The layout file. A relative path is relative to the `.simcfg` file's folder (since setupEM 0.22.0 and klayout_em_export 0.4.0). setupEM writes a path back the way it read it, relative or absolute. |
+| `SubstrateFile` | The stackup XML file, with the same path rule. If the file is not found, setupEM also looks in the `.simcfg` file's folder and among the stackup files that come with gds2palace. |
+| `cellname` | The cell to read from the layout. |
+| `purpose` | The list of GDS datatypes to read. gds2palace calls it `purposelist`. |
+| `unit` | The layout unit in metres. |
 
-One object per port, in port number order:
+These settings are written by the export programs when they apply:
 
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `portnumber` | int | The port's number, from 1; also its place in the `.snp`. |
-| `source_layernum` | int | The GDS layer of the port's shape, by convention 200 + `portnumber` (see [layout_markup.md](layout_markup.md)). |
-| `direction` | string | `X`, `Y`, `Z`, `-X`, `-Y` or `-Z` (setupEM upper-cases it). With `Z`: a via port between two layers; otherwise an in-plane port. |
-| `target_layername` | string or null | In-plane port: the stackup layer it sits on. Via port: null. |
-| `from_layername`, `to_layername` | string or null | Via port: the layers it connects. In-plane port: null. |
-| `port_Z0` | number | Reference impedance in Ω. Missing: 50. |
-| `voltage` | number | Excitation voltage. Missing: 1. |
+| Key | Content |
+| --- | --- |
+| `boundary` | The boundary condition of each side of the model, in the order xmin, xmax, ymin, ymax, zmin, zmax. Each entry is `"ABC"`, `"PEC"`, `"PMC"` or `"PORTWALL"`. A single string applies to all sides. |
+| `margin` | The dielectric around the layout, as one value or one value per side (xmin, xmax, ymin, ymax). |
+| `air_around` | The air around the model, as one value or one value per side in the order of `boundary`. |
+| `reference_plane_shift` | For each side with port walls, the shift of the reference plane, for example `{"xmin": 60}`. Sides without a shift are left out. |
+| `port_wall_extension` | For each side with port walls, the extension of the port wall, a length or `"auto"`. |
 
-## `pieces`: a split region
+## The ports: `ports`
 
-klayout_em_export's Export All writes a region that is split into pieces as one set file, `<export>.simcfg`, with
-this section, and one ordinary `.simcfg` per piece in `<export>_pieces/`. setupEM runs the pieces and joins their
-results into one `.snp` (`join_pieces`).
+Each port is one entry in the list, in the order of the port numbers.
+
+| Key | Content |
+| --- | --- |
+| `portnumber` | The port number, starting at 1. It is also the port's position in the resulting `.snp` file. |
+| `source_layernum` | The GDS layer that holds the port's shapes. Usually this is layer 200 + port number, but any layer that the stackup does not use is allowed (see [layout_markup.md](layout_markup.md)). |
+| `direction` | `X`, `Y`, `Z`, `-X`, `-Y` or `-Z`. `Z` and `-Z` make a via port between two layers. The other directions make an in-plane port on one layer. |
+| `target_layername` | For an in-plane port, the stackup layer it lies on. `null` for a via port. |
+| `from_layername`, `to_layername` | For a via port, the two layers it connects. `null` for an in-plane port. |
+| `port_Z0` | The reference impedance in ohms. 50 if missing. |
+| `voltage` | The excitation. 1 if missing. 0 means the port is not excited. |
+
+## Split regions
+
+A region that is too large for one model can be split into pieces. Each piece is simulated as its own model, and
+setupEM joins the results into one `.snp` file afterwards. The plug-in's "Export All" command writes such a split
+region as a set of files:
+
+- one `.simcfg` file per piece, in a folder `<export>_pieces`. Each is an ordinary `.simcfg` file with a few extra
+  keys, listed in the table below.
+- one `.simcfg` file for the whole set, `<export>.simcfg`. It has an extra key `pieces` that lists the pieces and
+  says how they fit together.
+
+Extra keys in the file of each piece:
+
+| Key | Content |
+| --- | --- |
+| `piece_of` | The file name of the whole set. |
+| `piece` | The name of this piece, such as `p1`. The name `full` is used for a model of the whole region, which can be run for comparison. |
+| `fingerprint` | A checksum of the piece's geometry, ports and stackup. As long as it does not change, setupEM reuses the piece's earlier result instead of simulating it again. |
+| `wall_sides` | The sides of the piece that are port walls (`xmin`, `xmax`, `ymin`, `ymax`). setupEM fills it in from `boundary` for files of older exports. |
+| `own_settings` | Mesh settings that the user changed for this piece alone. setupEM writes this key. |
+
+The `pieces` key in the file of the whole set looks like this:
 
 ```json
 "pieces": {
@@ -108,7 +133,7 @@ results into one `.snp` (`join_pieces`).
     "stackup": "D:/stackups/SG13G2_FEM_200um.xml",
     "pieces": [
         {"name": "p1", "box": [0, 0, 400, 300], "gds": "<export>_pieces/p1.gds", "simcfg": "<export>_pieces/p1.simcfg",
-         "portmap": "<export>_pieces/p1_portmap.json", "fingerprint": "<sha256>", "ports": {"1": 1, "2": 5}}
+         "portmap": "<export>_pieces/p1_portmap.json", "fingerprint": "<checksum>", "ports": {"1": 1, "2": 5}}
     ],
     "links": [{"ports": [["p1", 2], ["p2", 1]], "cut": [400, 120, 400, 180], "line": ["TopMetal2", 120, 180],
                "layer": "TopMetal2"}],
@@ -118,31 +143,41 @@ results into one `.snp` (`join_pieces`).
 }
 ```
 
-- `pieces[]`: each piece's name (`p1`, `p2`, ...; the name of its box on layer 800/0), box in µm, its files
-  (relative to the set file's folder), fingerprint, and `ports`: piece port number to layout port number.
-- `links[]`: two piece ports that face each other across a cut, the cut's line in µm and its layer.
-- `external[]`: the ports of the joined result, and which piece port each one is.
-- `ground[]`: ground marks, `[layer, x, y]`.
-- `full`: a model of the whole region, for comparison.
-- `version`: 1. No reader checks it yet.
+- `pieces` lists the pieces. Each entry gives the piece's name, its box in micrometres, its files (relative to the
+  folder of the whole set's file), its checksum, and in `ports` which port of the piece is which port of the
+  layout.
+- `links` lists the pairs of piece ports that face each other across a cut. These ports are connected when the
+  results are joined. Each entry also gives the cut line in micrometres and its layer.
+- `external` lists the ports of the joined result, and which piece port each of them is.
+- `ground` lists the points that the user marked as ground, as `[layer, x, y]`.
+- `full` is the file of a model of the whole region.
+- `version` is the format number of this section, 1.
 
-setupEM rewrites the set file's `saved_values` and each piece's file, never the `pieces` section.
+setupEM changes the `saved_values` of these files when the user edits settings, but it never changes the `pieces`
+section.
 
-## Writers and readers
+## Which program reads and writes what
 
-| Program | Reads | Writes |
-| --- | --- | --- |
-| setupEM | everything above | everything; Save keeps top-level keys it doesn't know, Save Config to another file doesn't |
-| klayout_em_export | `application`, `saved_values` (to keep them), `pieces` (Import Pieces) | a new file: `application`, `data_format`, `saved_values` (`unit`, `purpose`, `GdsFile`, `SubstrateFile`, `cellname`, `boundary` for port walls), `ports`; an existing setupEM file is updated in place, all other keys kept |
-| EMStudio (Export EM Layout) | an existing file's `saved_values`, to keep them | as klayout_em_export, without removing port walls that are no longer there |
+setupEM reads and writes all of the keys above. When it saves to the file it opened, it keeps top-level keys it
+does not know. When it saves under a new name, it drops them.
 
-## Known gaps
+klayout_em_export writes a new file with `application`, `data_format`, `saved_values` and `ports`. In
+`saved_values` it writes `unit`, `purpose`, `GdsFile`, `SubstrateFile`, `cellname`, and `boundary` when the region
+has port walls. If a setupEM file already exists, it updates that file and keeps everything else in it. It reads
+`pieces` when the user imports the results of a split region.
 
-- No reader checks `data_format` or `pieces.version`. The rules of [README.md](README.md) need it before either
-  changes meaning.
-- klayout_em_export writes absolute `GdsFile` and `SubstrateFile` (`simcfg.write_simcfg`, also the thermal export),
-  although a comment in `simcfg.py` says relative and its test fixture has relative paths. Every reader accepts both.
-- A key `ground` at the top level is read by klayout_em_export's Import Pieces but written by nobody; the writer
-  puts `ground` inside `pieces`.
-- EMStudio keeps a port wall side in `boundary` after its port is gone; klayout_em_export removes it and its
-  per-side settings.
+EMStudio writes the same keys as klayout_em_export. It also keeps the settings of an existing file.
+
+## Known problems
+
+- setupEM opens a file without the `application` key without loading anything and without a message.
+- No program checks `data_format` or the `version` of the `pieces` section yet. This has to be added before either
+  format changes.
+- klayout_em_export writes `GdsFile` and `SubstrateFile` as absolute paths, also in a thermal export, although a
+  comment in its code says relative. All readers accept both kinds of path.
+- When klayout_em_export exports a region again, it replaces the whole port list of the existing `.simcfg` file.
+  Changes that the user made to the ports in setupEM are lost, without a warning.
+- klayout_em_export can read a top-level key `ground` when it imports pieces, but no program writes it there. The
+  ground points are written inside the `pieces` section.
+- When a port wall's ports are gone from the layout, klayout_em_export removes that side's port wall from
+  `boundary`, together with its settings. EMStudio keeps it.

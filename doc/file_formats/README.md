@@ -1,48 +1,73 @@
 # File formats of the workflow
 
-The tools around gds2palace pass data to each other in files: the KLayout EM Export plug-in (klayout_em_export)
-exports a layout region, setupEM or setupThermal set up the model, gds2palace builds it, and the results come back
-to the plug-in's circuit tools. This folder describes the files that these tools share, beyond GDSII and the
-stackup XML.
+Several programs work together to turn a layout into an EM or thermal simulation:
 
-| Document | Files |
+1. The KLayout plug-in klayout_em_export (or EMStudio) cuts a region out of the layout and writes it as a GDS file.
+2. setupEM or setupThermal opens that file, lets the user check the settings, and writes a gds2palace model script.
+3. gds2palace builds the model, and Palace or Elmer solves it.
+4. The results go back to the user, and for EM models to the plug-in's circuit tools.
+
+The programs pass information to each other in small files next to the layout, and in conventions inside the GDS
+file itself. This folder describes these files and conventions. The stackup XML file has documents of its own,
+listed below under "The stackup XML file".
+
+## The documents
+
+| Document | Describes |
 | --- | --- |
-| [simcfg.md](simcfg.md) | `<name>.simcfg`: settings and ports of an EM model (setupEM), including the `pieces` section of a split region |
-| [thermal_model_files.md](thermal_model_files.md) | `<name>.tsimcfg` (setupThermal), the thermal map `<gds stem>_thermalmap.json`, `thermal_sources.json`, `thermal_sources.dat`, the device data `thermal_data/<technology>.json`, `<model>_temperatures.csv` |
-| [portmap.md](portmap.md) | `<name>_portmap.json`: exported ports to layout ports and device terminals |
-| [layout_markup.md](layout_markup.md) | Conventions inside the GDS: port layers 201..299 and their properties, `REF_FOR_TRANSISTOR`, thermal markers, the EM region 800/0, the fill factor property of merged vias, datatypes |
+| [simcfg.md](simcfg.md) | The `.simcfg` file: the settings and ports of an EM model, as setupEM saves them. |
+| [thermal_model_files.md](thermal_model_files.md) | The files of a thermal model: the `.tsimcfg` file of setupThermal, the thermal map that names the device behind each heat source, and the files with the computed device temperatures. |
+| [portmap.md](portmap.md) | The port map `<name>_portmap.json`: how the ports of an exported region relate to the ports and devices of the layout. |
+| [layout_markup.md](layout_markup.md) | Conventions inside the GDS file: port layers, the EM region box, heat source markers, and GDS properties. |
 
-Described elsewhere:
+## The stackup XML file
 
-- The stackup XML: [XML_stackup_format.md](../XML_stackup_format/XML_stackup_format.md).
-- The model script and its `settings`: [AGENTS.md](../../AGENTS.md) and the user's guide.
-- The solver files that gds2palace writes (`config.json`, `case.sif`, `port_information.json`): Palace's and
-  Elmer's own documentation, and [ARCHITECTURE.md](../ARCHITECTURE.md).
+The stackup XML file describes the layers of the technology and their materials. Every model needs one. It has its
+own documents:
 
-## Who writes and who reads
+| Document | Describes |
+| --- | --- |
+| [XML_stackup_format.md](../XML_stackup_format/XML_stackup_format.md) | The format: layers, materials, dielectrics, variables. |
+| [derived_layers.md](../XML_stackup_format/derived_layers.md) | Layers computed from other layers, such as resistors. |
+| [evolution_of_stackup_file_format.md](../XML_stackup_format/evolution_of_stackup_file_format.md) | How the format changed from one schema version to the next. |
+| [stackup_reader.md](../XML_stackup_format/stackup_reader.md) | The Python code that reads and writes stackup files, for programmers. |
+| [XML_stackup_format_examples](../../more_examples/XML_stackup_format_examples/) | A tutorial with one example file per schema version. |
+| [XML_stackup/README.md](../../XML_stackup/README.md) | Which of the supplied stackup files to use. |
+
+## Which program writes and reads which file
 
 | File | Written by | Read by |
 | --- | --- | --- |
-| `<name>.simcfg` | klayout_em_export, EMStudio, setupEM | setupEM, klayout_em_export (re-export, Import Pieces), EMStudio (re-export) |
+| `<name>.simcfg` | klayout_em_export, EMStudio, setupEM | setupEM, klayout_em_export, EMStudio |
 | `<name>_portmap.json` | klayout_em_export, EMStudio | klayout_em_export (SPICE wrapper, Import Pieces) |
 | `<name>.tsimcfg` | klayout_em_export, setupThermal, gds2palace (powers) | setupThermal, klayout_em_export, gds2palace |
-| `<gds stem>_thermalmap.json` | klayout_em_export | gds2palace, setupThermal, klayout_em_export |
-| `thermal_sources.json`, `thermal_sources.dat` | gds2palace, Elmer | gds2palace results command |
+| `<gds name>_thermalmap.json` | klayout_em_export | gds2palace, setupThermal, klayout_em_export |
+| `thermal_sources.json`, `thermal_sources.dat` | gds2palace and Elmer, during the run | gds2palace, when it computes the device temperatures |
 | `thermal_data/<technology>.json` | gds2palace developers | gds2palace, setupThermal |
-| `<model>_temperatures.csv` | gds2palace results command (also through setupThermal) | users, circuit simulators |
-| GDS markup | the designer, klayout_em_export, EMStudio, gds_prepare_for_EM | gds2palace, gds2openEMS, klayout_em_export, EMStudio |
+| `<model>_temperatures.csv` | gds2palace (also when setupThermal shows the results) | users, circuit simulators |
+| conventions inside the GDS | the designer, klayout_em_export, EMStudio, gds_prepare_for_EM | gds2palace, gds2openEMS, klayout_em_export, EMStudio |
 
 ## Rules for all files
 
-- The files are UTF-8 JSON (except the CSV and Elmer's own files). Each has a format number: `data_format`, the
-  string `"1.0"`, in the `.simcfg` and `.tsimcfg`; `format`, an integer, in the newer files.
-- **Readers ignore keys they don't know.** A writer may add keys at any time, without a new format number.
-- **A writer raises the format number only when an old reader would compute something wrong** from the new file,
-  e.g. when a key changes its meaning or unit. Adding a key never needs it.
-- **A reader refuses a file with a higher format number than it knows**, with a message that names the file, its
-  format number and the newest one the reader knows. It never guesses.
-- A reader that rewrites a file keeps the keys it doesn't know.
-- Paths inside a file are relative to that file's folder, unless they are absolute.
+These rules let the programs be updated one at a time without breaking each other.
 
-Not every reader follows these rules yet: each document lists its gaps at the end. Fix a gap before the format it
-concerns changes.
+All files are JSON in UTF-8, except the CSV file and the files that Elmer writes. Each JSON file has a format
+number. The older `.simcfg` and `.tsimcfg` files call it `data_format` and hold the string `"1.0"`. The newer files
+call it `format` and hold an integer.
+
+A program that reads a file ignores keys it does not know. This means a program may add a new key at any time,
+without changing the format number.
+
+The format number goes up only when an older reader would get a wrong result from the new file. That is the case
+when a key changes its meaning or its unit. Adding a key is never a reason.
+
+A program that finds a format number higher than the one it knows stops and says so. The message names the file,
+the number in the file, and the highest number the program knows. The program does not try to read the file
+anyway.
+
+A program that reads a file, changes it and writes it back keeps the keys it does not know.
+
+A path inside a file is relative to the folder of that file, unless it is an absolute path.
+
+Not every program follows these rules yet. Each document ends with a list of the places where the programs do
+not, under "Known problems". Such a problem should be fixed before the format concerned changes.
