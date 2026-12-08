@@ -66,12 +66,16 @@ import types
 
 from . import util_elmer
 from . import util_calibration
+from . import util_thermal_devices
 from .util_stackup_reader import PEC_MATERIAL_NAME, thermal_conductivity_spec
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the
 # mesh size grows by this much per unit of distance, up to the maximum size. A fixed transition of 30 x the refined
 # size grew far too fast for small sizes (0.25 um: 2.6 per unit), and the temperature rise of an npn13G2 came out
 # about 20 % too low; growth rates of 0.5 and 0.16 per unit gave results within 1.2 % of each other.
+# The device data of coarse models (thermal_data/*.json, its mesh factor) were fitted with this value: after a change
+# here or in the refinement around heat sources, run tests/test_coarse_thermal.py with -m elmer, and refit the data if
+# it fails (see AGENTS.md, "Coarse device models").
 THERMAL_MESH_GROWTH = 0.3
 
 # Elmer thermal: mesh size at conductor edges stacked on one vertical plane (find_stacked_edges()), in m. In a 300 um
@@ -1520,19 +1524,31 @@ def _boundary_target_layer (boundary, metals_list):
     return target_metal
 
 
-def add_thermal_sources (allpolygons, metals_list, thermal_objects):
+def add_thermal_sources (allpolygons, metals_list, thermal_objects, footprints=None):
     """Add thermal_objects from special port layers to gmsh
 
     Args:
         allpolygons (all_polygons_list): from gds reader
         metals_list (metal_layers_list): from XML stackup reader
         thermal_objects 
+        footprints (dict, optional): coarse heat sources, {source layer: ((x1, y1, x2, y2), target layer name)}:
+            one box of that footprint on that layer replaces the layer's shapes (util_thermal_devices.plan_sources)
 
     Returns:
        dict of thermal source volume tags, key = source name, value = list of tags (one box per polygon)
     """
 
     tags_created_3D = {}
+    footprints = footprints or {}
+
+    # coarse heat sources: the footprint's box on the footprint's layer, instead of the shapes
+    for layernum, (rect, target_layername) in footprints.items():
+        target_metal = metals_list.getbylayername(target_layername)
+        xmin, ymin, xmax, ymax = rect
+        box_tag = gmsh.model.occ.addBox(xmin, ymin, target_metal.zmin, xmax-xmin, ymax-ymin,
+                                        target_metal.zmax-target_metal.zmin)
+        gmsh.model.setEntityName(dim=3, tag=box_tag, name=f'source_{layernum}')
+        tags_created_3D.setdefault(f'source_{layernum}', []).append(box_tag)
 
     # add geometries on metal and via layers
     for poly in allpolygons.polygons:
@@ -1541,7 +1557,7 @@ def add_thermal_sources (allpolygons, metals_list, thermal_objects):
         metal = metals_list.getbylayernumber (poly.layernum)
         if metal is None: # this layer does not exist in XML stackup
             # found a layer that is not defined in stackup from XML, check if used for ports
-            if poly.layernum in thermal_objects.layers:
+            if poly.layernum in thermal_objects.layers and poly.layernum not in footprints:
 
                 # find source definition for this GDSII source layer number
                 object = thermal_objects.get_object_by_layernumber(poly.layernum)
@@ -1576,6 +1592,20 @@ def add_thermal_sources (allpolygons, metals_list, thermal_objects):
 
     return tags_created_3D
 
+
+
+def _thermal_objects_with_footprints (thermal_objects, footprints):
+    """A copy of thermal_objects in which each coarse heat source (footprints, from util_thermal_devices.plan_sources)
+    takes its footprint's target layer. The user's objects stay unchanged, for other models of the same script."""
+    if not footprints:
+        return thermal_objects
+    model_objects = all_thermal_objects()
+    for obj in thermal_objects.objects:
+        if obj.type == 'source' and obj.source_layernum in footprints:
+            obj = heatsource(obj.power, obj.source_layernum, footprints[obj.source_layernum][1])
+        model_objects.objects.append(obj)
+        model_objects.layers.append(obj.source_layernum)
+    return model_objects
 
 
 def add_thermal_boundaries (allpolygons, metals_list, thermal_objects):
@@ -2125,6 +2155,18 @@ def create_model (excite_ports, settings):
         elmer = True
         filled_metals = True # solid metal volumes for thermal
         thermal_objects = settings['thermal_objects']
+        # settings['device_heat_sources'] = 'coarse': devices from the thermal map get their footprint as heat source
+        # (see util_thermal_devices). The record of every source goes into thermal_sources.json with the model.
+        try:
+            thermal_plan = util_thermal_devices.plan_sources(
+                settings, allpolygons, thermal_objects, metals_list,
+                mesh_size=lambda layer: refined_cellsize_override_dict.get(f'source_{layer}', refined_cellsize),
+                unit=unit)
+        except util_thermal_devices.ThermalDeviceError as e:
+            raise _thermal_setup_error(str(e))
+        for line in thermal_plan['messages']:
+            print(line)
+        thermal_objects = _thermal_objects_with_footprints(thermal_objects, thermal_plan['footprints'])
     elif elmer and order == 3:
         # util_elmer has solver recipes for order 1 and 2 only: use the closest one
         print("WARNING: Elmer EM models support FEM order 1 and 2 only. Order 3 was requested, order 2 is used.")
@@ -2348,7 +2390,8 @@ def create_model (excite_ports, settings):
     if elmer_thermal:
         # thermal simulation: add thermal source volumes
         print('Adding thermal sources ...')
-        thermalsource_dimtags_created_3D = add_thermal_sources (allpolygons, metals_list, thermal_objects)
+        thermalsource_dimtags_created_3D = add_thermal_sources (allpolygons, metals_list, thermal_objects,
+                                                                thermal_plan['footprints'])
         print('Adding thermal boundaries ...')
         thermalboundary_dimtags_created_2D = add_thermal_boundaries (allpolygons, metals_list, thermal_objects)
 
@@ -3505,6 +3548,9 @@ def create_model (excite_ports, settings):
             _write_elmer_thermal_model(sim_path, unit, physical_groups_3D, physical_groups_2D, metals_list,
                                        materials_list, dielectrics_list, thermal_objects, elmer_thermal_iterative,
                                        heat_flux_output)
+            util_thermal_devices.write_sources_record(
+                sim_path, thermal_plan, thermal_objects, stackup=getattr(metals_list, 'xml_filename', None),
+                gds=(getattr(allpolygons, 'gds_source', None) or {}).get('filename'), materials_list=materials_list)
 
     
     if save_gmsh_geometry:

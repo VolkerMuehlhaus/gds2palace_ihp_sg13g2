@@ -249,3 +249,438 @@ def device_temperature_rise(data, pcell, params, footprint_um, h_um, power, rise
         result[kind] = device_rise(rise_footprint, t_footprint, power, corr, table, t_ref, share)
         result["R_corr_" + kind] = corr
     return result, None
+
+
+# --- the model: which heat sources are coarse ------------------------------------------------------------------
+
+SOURCES_FORMAT = 1
+SOURCES_FILE = "thermal_sources.json"
+SOURCES_DAT = "thermal_sources.dat"
+MODES = ("detailed", "coarse")
+
+# decision 12 of the plan: printed with every coarse result, without figures
+WIRING_NOTE = ("Metal connected to a transistor (contacts, wiring above it) is not part of the correction: where it "
+               "carries heat away, the device temperature is on the hot side. See 'Coarse device models' in the "
+               "thermal guide.")
+DETAILED_IN_COARSE_NOTE = ("Heat sources that stay detailed in a coarse model: their temperature depends on the mesh "
+                           "size at the source.")
+
+
+class ThermalDeviceError(ValueError):
+    """A coarse model can't be built as asked: the message says why."""
+
+
+def map_path(settings, allpolygons):
+    """The thermal map of a model: settings['thermal_map'], or <gds stem>_thermalmap.json next to the GDS file that
+    read_gds read (None if read_gds didn't record it)."""
+    if settings.get("thermal_map"):
+        return settings["thermal_map"]
+    source = getattr(allpolygons, "gds_source", None)
+    if not source or not source.get("filename"):
+        return None
+    return os.path.splitext(str(source["filename"]))[0] + "_thermalmap.json"
+
+
+def _transform_problem(allpolygons):
+    source = getattr(allpolygons, "gds_source", None) or {}
+    moved = [name for name in ("offset_x", "offset_y", "layernumber_offset") if source.get(name)]
+    if source.get("mirror"):
+        moved.insert(0, "mirror")
+    if moved:
+        return ("read_gds read the GDS with " + ", ".join(moved) + ": the thermal map's coordinates and layers hold "
+                "only for the GDS as exported. Read it without these for a coarse model.")
+    return None
+
+
+def _overlap_or_touch(a, b, tol=1e-6):
+    return a[0] <= b[2] + tol and b[0] <= a[2] + tol and a[1] <= b[3] + tol and b[1] <= a[3] + tol
+
+
+def plan_sources(settings, allpolygons, thermal_objects, metals_list, mesh_size=None, unit=1e-6):
+    """Which heat sources of a thermal model are coarse, and the record of every source for thermal_sources.json.
+
+    settings: the model's settings (device_heat_sources, thermal_map). allpolygons: from read_gds. thermal_objects:
+    the model's heat sources and constant temperatures. metals_list: the stackup's layers. mesh_size(layer): the
+    mesh size at that source in drawing units (unit in m), None for unknown.
+
+    Returns a dict: mode, map_path, map (or None), footprints {layer: ((x1, y1, x2, y2), target layer)} for the
+    coarse sources, sources (the records), messages (lines to print). Raises ThermalDeviceError if a coarse model
+    can't be built: no map, a transformed GDS, a map of another cell, heat shapes outside their footprint,
+    footprints that overlap or touch."""
+    mode = settings.get("device_heat_sources", "detailed")
+    if mode not in MODES:
+        raise ThermalDeviceError(f"settings['device_heat_sources'] = {mode!r}: use 'detailed' or 'coarse'.")
+    coarse = mode == "coarse"
+    messages = []
+
+    path = map_path(settings, allpolygons)
+    thermal_map = None
+    if path and os.path.isfile(path):
+        try:
+            thermal_map = util_thermal_map.read_thermal_map(path)
+        except ValueError as e:
+            if coarse:
+                raise ThermalDeviceError(str(e))
+            messages.append(f"Thermal map not used: {e}")
+    elif coarse:
+        if path is None:
+            raise ThermalDeviceError("A coarse model needs the thermal map of the layout: set settings['thermal_map'] "
+                                     "to the <name>_thermalmap.json of the thermal export.")
+        raise ThermalDeviceError(f"A coarse model needs the thermal map of the layout, {path} doesn't exist. "
+                                 "Export the layout with the KLayout EM Export plug-in's thermal export, or set "
+                                 "settings['thermal_map'] to its map.")
+    if thermal_map is None:
+        path = None
+
+    if coarse:
+        problem = _transform_problem(allpolygons)
+        if problem:
+            raise ThermalDeviceError(problem)
+        cell = (getattr(allpolygons, "gds_source", None) or {}).get("cellname")
+        if cell and thermal_map.get("cellname") and cell != thermal_map["cellname"]:
+            raise ThermalDeviceError(f"The thermal map {path} belongs to cell {thermal_map['cellname']}, the model "
+                                     f"reads cell {cell}.")
+
+    by_layer = {}
+    for entry in (thermal_map or {}).get("sources", []):
+        if isinstance(entry, dict) and entry.get("layer") is not None:
+            by_layer[int(entry["layer"])] = entry
+    shapes = {}
+    for poly in allpolygons.polygons:
+        shapes.setdefault(poly.layernum, []).append((poly.xmin, poly.ymin, poly.xmax, poly.ymax))
+
+    footprints = {}
+    records = []
+    stays_detailed = []
+    for obj in thermal_objects.objects:
+        if obj.type != "source":
+            continue
+        layer = obj.source_layernum
+        entry = by_layer.get(layer, {})
+        method, note, rect, target = "detailed", "", None, obj.target_layername
+        footprint = entry.get("footprint") if coarse else None
+        if coarse:
+            if not entry:
+                note = "not in the thermal map"
+            elif not isinstance(footprint, dict) or footprint.get("rect_um") is None:
+                note = "no footprint"
+            elif footprint.get("cut_by_region"):
+                note = "footprint cut by the region"
+            elif metals_list.getbylayername(footprint.get("target_layer")) is None:
+                note = f"footprint layer {footprint.get('target_layer')} not in the stackup"
+            elif layer not in shapes:
+                note = "no shapes"
+            else:
+                rect = tuple(float(v) for v in footprint["rect_um"])
+                outside = [s for s in shapes[layer] if s[0] < rect[0] - 1e-3 or s[1] < rect[1] - 1e-3
+                           or s[2] > rect[2] + 1e-3 or s[3] > rect[3] + 1e-3]
+                if outside:
+                    raise ThermalDeviceError(
+                        f"Heat source on layer {layer} ({entry.get('device')}): {len(outside)} shape(s) outside its "
+                        f"footprint in the thermal map {path}. The map doesn't belong to this GDS: export again.")
+                method, target = "coarse", footprint["target_layer"]
+                footprints[layer] = (rect, target)
+            if method == "detailed":
+                stays_detailed.append(f"   layer {layer} {entry.get('device') or ''}: {note}".rstrip())
+        size = mesh_size(layer) if mesh_size else None
+        record = {"body": f"source_{layer}", "layer": layer, "target_layer": target, "power_W": obj.power,
+                  "method": method}
+        if method == "coarse":
+            record["footprint_um"] = [round(rect[2] - rect[0], 6), round(rect[3] - rect[1], 6)]
+            record["footprint_rect_um"] = list(rect)
+            record["footprint_from"] = footprint.get("from")
+        record["mesh_size_um"] = None if size is None else size * unit / 1e-6
+        for key in ("device", "instance", "pcell", "params"):
+            record[key] = entry.get(key)
+        if note:
+            record["note"] = note
+        records.append(record)
+
+    layers = sorted(footprints)
+    for i, first in enumerate(layers):
+        for second in layers[i + 1:]:
+            if _overlap_or_touch(footprints[first][0], footprints[second][0]):
+                raise ThermalDeviceError(
+                    f"The footprints of the heat sources on layers {first} ({by_layer[first].get('device')}) and "
+                    f"{second} ({by_layer[second].get('device')}) overlap or touch. Use detailed heat sources for "
+                    "devices this close.")
+
+    if coarse:
+        messages.append(f"Coarse device heat sources: {len(footprints)} of {len(records)} from the thermal map {path}")
+        if stays_detailed:
+            messages.append("Staying detailed:")
+            messages.extend(stays_detailed)
+    return {"mode": mode, "map_path": path, "map": thermal_map, "footprints": footprints, "sources": records,
+            "messages": messages}
+
+
+def _relative(path, folder):
+    if not path:
+        return None
+    try:
+        return os.path.relpath(os.path.abspath(path), os.path.abspath(folder)).replace(os.sep, "/")
+    except ValueError:      # another drive (Windows)
+        return os.path.abspath(path)
+
+
+def _substrate_table(plan, materials_list):
+    """{'name', 'points'} of the substrate table that the device data names, from the model's stackup, or None."""
+    technology = (plan["map"] or {}).get("technology")
+    try:
+        data = read_device_data(technology)
+    except ValueError:
+        return None
+    name = ((data or {}).get("fitted_with") or {}).get("substrate_table")
+    if not name:
+        return None
+    for material in getattr(materials_list, "materials", materials_list) or []:
+        table = getattr(material, "thermaltable", None)
+        if table is not None and table.name == name:
+            return {"name": name, "points": [list(p) for p in table.points]}
+    return {"name": name, "points": None}
+
+
+def write_sources_record(sim_path, plan, thermal_objects, stackup=None, gds=None, materials_list=None):
+    """Write thermal_sources.json into the run folder sim_path: what the results command needs."""
+    temps = [obj.temp for obj in thermal_objects.objects if obj.type == "constanttemp"]
+    thermal_map = plan["map"] or {}
+    from . import __version__
+    record = {
+        "format": SOURCES_FORMAT,
+        "gds2palace": __version__,
+        "stackup": _relative(stackup, sim_path),
+        "gds": _relative(gds, sim_path),
+        "thermal_map": _relative(plan["map_path"], sim_path),
+        "technology": thermal_map.get("technology"),
+        "device_heat_sources": plan["mode"],
+        "reference_temperature_K": min(temps) if temps else None,
+        "substrate_table": _substrate_table(plan, materials_list) if plan["footprints"] else None,
+        "sources": plan["sources"],
+    }
+    path = os.path.join(sim_path, SOURCES_FILE)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=1)
+    return path
+
+
+# --- the results -----------------------------------------------------------------------------------------------
+
+
+def read_sources_record(run_path):
+    """thermal_sources.json of a run folder. Raises ValueError if it is missing or newer than this gds2palace."""
+    path = os.path.join(run_path, SOURCES_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            record = json.load(f)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{path} is not readable: {e}. The model was built by an older gds2palace, or not built.")
+    if record.get("format", SOURCES_FORMAT) > SOURCES_FORMAT:
+        raise ValueError(f"{path} has format {record.get('format')}; this gds2palace reads up to {SOURCES_FORMAT}")
+    return record
+
+
+def read_source_temperatures(run_path):
+    """{layer: (T_mean_K, T_max_K)} from thermal_sources.dat and its .names in the run folder (Elmer's SaveScalars:
+    body int mean and body max per source body, over all MPI partitions). Raises ValueError if there is none."""
+    dat = os.path.join(run_path, SOURCES_DAT)
+    try:
+        with open(dat + ".names", encoding="utf-8", errors="replace") as f:
+            names = f.read().splitlines()
+        with open(dat, encoding="utf-8", errors="replace") as f:
+            rows = [line.split() for line in f if line.strip()]
+    except OSError as e:
+        raise ValueError(f"No temperatures per heat source in {run_path}: {e}. Was the model solved?")
+    if not rows:
+        raise ValueError(f"{dat} is empty")
+    values = [float(v) for v in rows[-1]]
+    result = {}
+    import re
+    column = re.compile(r"^\s*(\d+):\s*body (int mean|max):.*\bmask source_(\d+)\b")
+    for line in names:
+        m = column.match(line)
+        if m is None:
+            continue
+        index, kind, layer = int(m.group(1)) - 1, m.group(2), int(m.group(3))
+        if index < len(values):
+            mean_max = result.setdefault(layer, [None, None])
+            mean_max[0 if kind == "int mean" else 1] = values[index]
+    return {layer: tuple(v) for layer, v in result.items()}
+
+
+COLUMNS = ["instance", "device", "pcell", "layer", "power_W", "method", "T_mean_K", "T_max_K", "dT_mean_K",
+           "dT_max_K", "T_device_mean_K", "T_device_max_K", "dT_device_mean_K", "dT_device_max_K",
+           "R_corr_mean_K_per_W", "R_corr_max_K_per_W", "note"]
+
+
+def _note_for(reason):
+    if reason.startswith("no device data") or "not known to this gds2palace" in reason or reason.startswith("no parameter"):
+        return "no device data"
+    return "outside the data range"
+
+
+def device_temperatures(run_path, data_folder=None):
+    """(rows, messages) per heat source of the solved thermal model in run_path: a dict per row with the keys of
+    COLUMNS (None where there is no value), and the lines that say what to keep in mind. Raises ValueError if the
+    run folder has no thermal_sources.json or no thermal_sources.dat."""
+    record = read_sources_record(run_path)
+    temperatures = read_source_temperatures(run_path)
+    t_ref = record.get("reference_temperature_K")
+    sources = record.get("sources", [])
+    coarse_model = record.get("device_heat_sources") == "coarse"
+    has_coarse = any(s.get("method") == "coarse" for s in sources)
+
+    messages = []
+    data, table = None, None
+    if has_coarse:
+        try:
+            data = read_device_data(record.get("technology"), data_folder)
+        except ValueError as e:
+            messages.append(str(e))
+        if data is None:
+            messages.append(f"No device data for technology {record.get('technology')}: coarse devices get no "
+                            "device temperature.")
+        substrate = record.get("substrate_table") or {}
+        if data is not None and not substrate.get("points"):
+            messages.append(f"The model's stackup has no table {substrate.get('name')}: coarse devices get no "
+                            "device temperature.")
+            data = None
+        elif data is not None:
+            points = sorted(substrate["points"])
+            table = ([p[0] for p in points], [p[1] for p in points])
+
+    reasons = []
+    rows = []
+    for source in sorted(sources, key=lambda s: (str(s.get("instance") or ""), str(s.get("device") or ""),
+                                                 s["layer"])):
+        layer = source["layer"]
+        t_mean, t_max = temperatures.get(layer, (None, None))
+        power = source.get("power_W")
+        row = {key: None for key in COLUMNS}
+        row.update({"instance": source.get("instance") or "", "device": source.get("device") or "",
+                    "pcell": source.get("pcell") or "", "layer": layer, "power_W": power,
+                    "method": source.get("method", "detailed"), "T_mean_K": t_mean, "T_max_K": t_max, "note": ""})
+        if t_ref is not None:
+            row["dT_mean_K"] = None if t_mean is None else t_mean - t_ref
+            row["dT_max_K"] = None if t_max is None else t_max - t_ref
+        notes = []
+        unheated = not power
+        if unheated:
+            notes.append("unheated")
+            row["T_max_K"] = row["dT_max_K"] = None
+        if row["method"] == "detailed":
+            row["T_device_mean_K"] = t_mean
+            row["T_device_max_K"] = None if unheated else t_max
+            if coarse_model:
+                notes.append("detailed source in a coarse model")
+        elif t_mean is not None:
+            if source.get("footprint_from") == "bbox":
+                notes.append("footprint from bounding box")
+            result, reason = (None, None)
+            if data is None:
+                reason = "no device data"
+            elif t_ref is None:
+                reason = "no constant temperature in the model"
+            elif source.get("mesh_size_um") is None:
+                reason = "mesh size at the footprint unknown"
+            else:
+                w, l = source["footprint_um"]
+                result, reason = device_temperature_rise(
+                    data, source.get("pcell"), source.get("params"), (0.0, 0.0, w, l), source["mesh_size_um"],
+                    power or 0.0, t_mean - t_ref, t_mean, table)
+            if result is None:
+                notes.append(_note_for(reason))
+                if reason not in ("no device data",):
+                    reasons.append(f"   layer {layer} {row['instance'] or row['device']}: {reason}")
+            else:
+                row["T_device_mean_K"] = t_ref + result["mean"]
+                row["R_corr_mean_K_per_W"] = result["R_corr_mean"]
+                if not unheated:
+                    row["T_device_max_K"] = t_ref + result["peak"]
+                    row["R_corr_max_K_per_W"] = result["R_corr_peak"]
+        if t_ref is not None:
+            for kind in ("mean", "max"):
+                value = row[f"T_device_{kind}_K"]
+                row[f"dT_device_{kind}_K"] = None if value is None else value - t_ref
+        row["note"] = "; ".join(dict.fromkeys(notes))
+        rows.append(row)
+
+    missing = [str(r["layer"]) for r in rows if r["T_mean_K"] is None]
+    if missing:
+        messages.append("No temperature in thermal_sources.dat for the heat source(s) on layer(s) " + ", ".join(missing))
+    notes = {note for row in rows for note in row["note"].split("; ") if note}
+    if "no device data" in notes and data is not None:
+        messages.append("Coarse devices without device data (note 'no device data'): no device temperature; "
+                        "their footprint temperature is too cool to stand for the device.")
+    if reasons:
+        messages.append("No device temperature for:")
+        messages.extend(reasons)
+    if "footprint from bounding box" in notes:
+        messages.append("Footprints from a bounding box (note 'footprint from bounding box'): the device data were "
+                        "fitted to footprints of the drawn device shape.")
+    if "detailed source in a coarse model" in notes:
+        messages.append(DETAILED_IN_COARSE_NOTE)
+    if has_coarse:
+        messages.append(WIRING_NOTE)
+    return rows, messages, t_ref
+
+
+def write_temperatures_csv(path, rows, messages, t_ref):
+    """Write the rows of device_temperatures as CSV, after comment lines: what the columns mean, the messages."""
+    import csv
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        f.write("# Temperature per heat source from the Elmer thermal result. T_mean: volume-weighted average over "
+                "the heat source, T_max: its hottest mesh node.\n")
+        if t_ref is not None:
+            f.write(f"# dT: relative to {t_ref:g} K, the lowest constant temperature of the model (for a circuit "
+                    "simulator's temperature rise per instance, e.g. trise / dtemp).\n")
+        else:
+            f.write("# dT: none, the model has no constant temperature.\n")
+        f.write("# T_device: the device's temperature. method coarse: its footprint's plus the device correction "
+                "R_corr (K/W at the reference conditions of the device data); detailed: the heat source's own.\n")
+        for line in messages:
+            f.write("# " + line + "\n")
+        writer = csv.writer(f)
+        writer.writerow(COLUMNS)
+        for row in rows:
+            writer.writerow(["" if row[k] is None else f"{row[k]:.6g}" if isinstance(row[k], float) else row[k]
+                             for k in COLUMNS])
+
+
+def _model_name(run_path):
+    name = os.path.basename(os.path.normpath(os.path.abspath(run_path)))
+    return name[:-5] if name.endswith("_data") else name
+
+
+def main(argv=None):
+    import argparse
+    parser = argparse.ArgumentParser(
+        prog="python -m gds2palace.util_thermal_devices",
+        description="Temperature per heat source and per device of a solved Elmer thermal model. Writes "
+                    "<model>_temperatures.csv into the run folder.")
+    parser.add_argument("run_folder", help="the model's run folder, elmer_model/<model>_data")
+    parser.add_argument("--csv", help="write the CSV here instead")
+    args = parser.parse_args(argv)
+    try:
+        rows, messages, t_ref = device_temperatures(args.run_folder)
+    except ValueError as e:
+        print(e)
+        return 1
+    for row in rows:
+        name = row["instance"] or row["device"] or "-"
+
+        def kelvin(value):
+            return "n/a" if value is None else f"{value:.2f} K"
+        print(f"{name:<24} layer {row['layer']:<4} {row['method']:<8} T mean {kelvin(row['T_mean_K'])}  "
+              f"device mean {kelvin(row['T_device_mean_K'])}  max {kelvin(row['T_device_max_K'])}"
+              + (f"  ({row['note']})" if row["note"] else ""))
+    for line in messages:
+        print(line)
+    path = args.csv or os.path.join(args.run_folder, _model_name(args.run_folder) + "_temperatures.csv")
+    write_temperatures_csv(path, rows, messages, t_ref)
+    print(f"Written: {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main())

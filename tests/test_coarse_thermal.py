@@ -1,0 +1,359 @@
+"""Coarse device heat sources (settings['device_heat_sources'] = 'coarse'): the swap of a device's heat shapes for
+its footprint from the thermal map and its checks, thermal_sources.json, the temperature per heat source in case.sif,
+and the results command (python -m gds2palace.util_thermal_devices <run folder>) on a stored run folder.
+
+The layout tests/data/thermal_npn13G2_Nx4.gds is klayout_em_export's thermal export of an npn13G2 with Nx = 4 (1 mm
+region); its thermal map is tests/data/thermalmap_footprints.json. The stored run folder
+tests/data/thermal_run_npn13G2_Nx4 is that model, coarse at h = 2 um, 0.01 mW per emitter, solved with Elmer 26.2.
+
+Marker `elmer` (excluded by default, `python -m pytest tests -m elmer`): builds and solves that model with the
+installed Elmer and compares with the stored run: the guard for the mesh factor of the device data. Run it before a
+release that touched the meshing around heat sources (THERMAL_MESH_GROWTH, the source refinement); when it fails, the
+device data need a refit (thermal_data/ihp_sg13.json, see AGENTS.md).
+"""
+
+import csv
+import json
+import os
+import shutil
+import subprocess
+import types
+
+import pytest
+
+from gds2palace import stackup_reader, gds_reader, simulation_setup, utilities, util_thermal_devices
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, "data")
+GDS = os.path.join(DATA, "thermal_npn13G2_Nx4.gds")
+MAP = os.path.join(DATA, "thermalmap_footprints.json")
+RUN = os.path.join(DATA, "thermal_run_npn13G2_Nx4")
+FOOTPRINT = [-2.45, -2.43, 8.0, 2.88]      # the TRANS rectangle of the npn13G2 Nx = 4, from the map
+POWER = 4e-5                               # 0.01 mW per emitter, the reference of the device data
+
+
+@pytest.fixture(scope="module")
+def stackup():
+    return stackup_reader.read_substrate(utilities.get_stackup_path("SG13G2_FEM_200um.xml"),
+                                         variable_overrides={"total_thickness": 750})
+
+
+def thermal_objects(power=POWER, layer=202):
+    objects = simulation_setup.all_thermal_objects()
+    objects.add_heatsource(simulation_setup.heatsource(power=power, source_layernum=layer,
+                                                       target_layername="HEAT_TRANSISTOR"))
+    objects.add_consttemp(simulation_setup.constanttemp(temp=298.0, source_layernum=201,
+                                                        target_layername="BACKSIDEGND"))
+    return objects
+
+
+def polygons(shapes, filename=GDS, cellname="npn13G2_Nx4", **transform):
+    """An all_polygons_list stand-in: shapes = [(layer, x1, y1, x2, y2)]."""
+    source = {"filename": filename, "cellname": cellname, "mirror": False, "offset_x": 0, "offset_y": 0,
+              "layernumber_offset": 0}
+    source.update(transform)
+    polys = [types.SimpleNamespace(layernum=layer, xmin=x1, ymin=y1, xmax=x2, ymax=y2)
+             for layer, x1, y1, x2, y2 in shapes]
+    return types.SimpleNamespace(polygons=polys, gds_source=source)
+
+
+HEAT_BARS = [(202, -0.035 + 2.5 * i, -0.45, 0.035 + 2.5 * i, 0.45) for i in range(4)]
+
+
+def plan(stackup, settings, shapes=HEAT_BARS, objects=None, **kwargs):
+    return util_thermal_devices.plan_sources(settings, polygons(shapes, **kwargs), objects or thermal_objects(),
+                                             stackup[2], mesh_size=lambda layer: 2.0)
+
+
+# --- the swap and its checks -----------------------------------------------------------------------------------
+
+
+def test_detailed_by_default_with_the_device_from_the_map(stackup):
+    result = plan(stackup, {"thermal_map": MAP})
+    assert result["mode"] == "detailed" and result["footprints"] == {}
+    (record,) = result["sources"]
+    assert record["method"] == "detailed" and record["target_layer"] == "HEAT_TRANSISTOR"
+    assert record["device"] == "npn13G2@0,0" and record["pcell"] == "npn13G2" and record["params"]["Nx"] == "4"
+    assert "footprint_um" not in record and result["messages"] == []
+
+
+def test_detailed_without_a_map(stackup, tmp_path):
+    result = plan(stackup, {}, filename=str(tmp_path / "nothing.gds"))
+    assert result["map"] is None and result["sources"][0]["device"] is None
+
+
+def test_coarse_swaps_the_shapes_for_the_footprint(stackup):
+    result = plan(stackup, {"thermal_map": MAP, "device_heat_sources": "coarse"})
+    assert result["footprints"] == {202: (tuple(FOOTPRINT), "Activ")}
+    (record,) = result["sources"]
+    assert record["method"] == "coarse" and record["target_layer"] == "Activ" and record["body"] == "source_202"
+    assert record["footprint_um"] == [10.45, 5.31] and record["footprint_from"] == "shape"
+    assert record["mesh_size_um"] == 2.0 and record["power_W"] == POWER
+
+
+def test_the_map_is_found_next_to_the_gds(stackup, tmp_path):
+    shutil.copy(MAP, tmp_path / "chip_thermalmap.json")
+    result = plan(stackup, {"device_heat_sources": "coarse"}, filename=str(tmp_path / "chip.gds"))
+    assert os.path.samefile(result["map_path"], tmp_path / "chip_thermalmap.json")
+    assert 202 in result["footprints"]
+
+
+@pytest.mark.parametrize("settings, kwargs, message", [
+    ({}, {"filename": "nowhere/chip.gds"}, "doesn't exist"),
+    ({"thermal_map": MAP}, {"mirror": True}, "mirror"),
+    ({"thermal_map": MAP}, {"offset_x": 5}, "offset_x"),
+    ({"thermal_map": MAP}, {"layernumber_offset": 100}, "layernumber_offset"),
+    ({"thermal_map": MAP}, {"cellname": "other"}, "belongs to cell npn13G2_Nx4"),
+])
+def test_coarse_refuses(stackup, settings, kwargs, message):
+    with pytest.raises(util_thermal_devices.ThermalDeviceError, match=message):
+        plan(stackup, dict(settings, device_heat_sources="coarse"), **kwargs)
+
+
+def test_unknown_mode_is_refused(stackup):
+    with pytest.raises(util_thermal_devices.ThermalDeviceError, match="'detailed' or 'coarse'"):
+        plan(stackup, {"thermal_map": MAP, "device_heat_sources": "Coarse"})
+
+
+def test_heat_shape_outside_the_footprint_is_refused(stackup):
+    with pytest.raises(util_thermal_devices.ThermalDeviceError, match="outside its footprint"):
+        plan(stackup, {"thermal_map": MAP, "device_heat_sources": "coarse"},
+             shapes=HEAT_BARS + [(202, 20.0, 0.0, 21.0, 1.0)])
+
+
+def two_devices_map(tmp_path, dx):
+    """The fixture map with a second npn13G2 on layer 203, shifted by dx um."""
+    with open(MAP, encoding="utf-8") as f:
+        data = json.load(f)
+    second = json.loads(json.dumps(data["sources"][0]))
+    second["layer"], second["device"] = 203, f"npn13G2@{int(dx * 1000)},0"
+    second["footprint"]["rect_um"][0] += dx
+    second["footprint"]["rect_um"][2] += dx
+    data["sources"].append(second)
+    path = tmp_path / "two_thermalmap.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    objects = thermal_objects()
+    objects.add_heatsource(simulation_setup.heatsource(power=POWER, source_layernum=203,
+                                                       target_layername="HEAT_TRANSISTOR"))
+    shapes = HEAT_BARS + [(203, x1 + dx, y1, x2 + dx, y2) for _, x1, y1, x2, y2 in HEAT_BARS]
+    return str(path), objects, shapes
+
+
+@pytest.mark.parametrize("dx", [5.0, 10.45])      # overlapping, touching
+def test_footprints_that_overlap_or_touch_are_refused(stackup, tmp_path, dx):
+    path, objects, shapes = two_devices_map(tmp_path, dx)
+    with pytest.raises(util_thermal_devices.ThermalDeviceError, match="overlap or touch"):
+        plan(stackup, {"thermal_map": path, "device_heat_sources": "coarse"}, shapes=shapes, objects=objects)
+
+
+def test_footprints_apart_are_fine(stackup, tmp_path):
+    path, objects, shapes = two_devices_map(tmp_path, 11.0)
+    result = plan(stackup, {"thermal_map": path, "device_heat_sources": "coarse"}, shapes=shapes, objects=objects)
+    assert sorted(result["footprints"]) == [202, 203]
+
+
+def test_cut_or_missing_footprint_stays_detailed(stackup, tmp_path):
+    with open(MAP, encoding="utf-8") as f:
+        data = json.load(f)
+    data["sources"][0]["footprint"]["cut_by_region"] = True
+    path = tmp_path / "cut_thermalmap.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    result = plan(stackup, {"thermal_map": str(path), "device_heat_sources": "coarse"})
+    assert result["footprints"] == {}
+    (record,) = result["sources"]
+    assert record["method"] == "detailed" and record["note"] == "footprint cut by the region"
+    assert any("Staying detailed" in line for line in result["messages"])
+
+    del data["sources"][0]["footprint"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    result = plan(stackup, {"thermal_map": str(path), "device_heat_sources": "coarse"})
+    assert result["sources"][0]["note"] == "no footprint"
+
+
+# --- the model -------------------------------------------------------------------------------------------------
+
+
+def build(stackup, sim_root, mode, objects=None, name="npn13G2_Nx4_coarse_h2"):
+    """The model of the stored run folder (see the module docstring)."""
+    materials_list, dielectrics_list, metals_list = stackup
+    objects = objects or thermal_objects()
+    layernumbers = metals_list.getlayernumbers() + objects.layers
+    allpolygons = gds_reader.read_gds(GDS, layernumbers, cellname="npn13G2_Nx4", purposelist=[0, 20],
+                                      metals_list=metals_list, merge_polygon_size=2.0,
+                                      gds_boundary_layers=dielectrics_list.get_boundary_layers())
+    sim_path = os.path.join(str(sim_root), name + "_data")
+    os.makedirs(sim_path, exist_ok=True)
+    settings = {"unit": 1e-6, "margin": 0.0, "meshsize_max": 100.0, "refined_cellsize": 2.0, "iterative": True,
+                "no_gui": True, "device_heat_sources": mode, "thermal_map": MAP, "fill_factor_correction": True,
+                "thermal_objects": objects, "materials_list": materials_list, "dielectrics_list": dielectrics_list,
+                "metals_list": metals_list, "layernumbers": layernumbers, "allpolygons": allpolygons,
+                "sim_path": sim_path, "model_basename": name}
+    simulation_setup.create_elmer_thermal(settings)
+    return sim_path
+
+
+def test_coarse_model_files(stackup, tmp_path):
+    objects = thermal_objects()
+    sim_path = build(stackup, tmp_path, "coarse", objects)
+    # the user's heat source keeps its target layer, for other models of the same script
+    assert objects.objects[0].target_layername == "HEAT_TRANSISTOR"
+
+    with open(os.path.join(sim_path, "case.sif")) as f:
+        sif = f.read()
+    assert 'Filename = "../thermal_sources.dat"' in sif and '   source_202 = Logical True\n' in sif
+
+    record = util_thermal_devices.read_sources_record(sim_path)
+    assert record["format"] == 1 and record["device_heat_sources"] == "coarse"
+    assert record["technology"] == "ihp_sg13" and record["reference_temperature_K"] == 298.0
+    assert os.path.samefile(os.path.join(sim_path, record["thermal_map"]), MAP)
+    assert os.path.samefile(os.path.join(sim_path, record["gds"]), GDS)
+    assert record["substrate_table"]["name"] == "Si_vs_T_IHP" and len(record["substrate_table"]["points"]) > 5
+    (source,) = record["sources"]
+    assert source["method"] == "coarse" and source["target_layer"] == "Activ"
+    assert source["footprint_rect_um"] == FOOTPRINT and source["mesh_size_um"] == 2.0
+
+    with open(os.path.join(sim_path, "npn13G2_Nx4_coarse_h2.msh")) as f:
+        assert '"source_202"' in f.read()
+
+
+def test_detailed_model_record(stackup, tmp_path):
+    sim_path = build(stackup, tmp_path, "detailed")
+    record = util_thermal_devices.read_sources_record(sim_path)
+    assert record["device_heat_sources"] == "detailed" and record["substrate_table"] is None
+    (source,) = record["sources"]
+    assert source["method"] == "detailed" and source["target_layer"] == "HEAT_TRANSISTOR"
+    assert source["device"] == "npn13G2@0,0"
+
+
+# --- the results -----------------------------------------------------------------------------------------------
+
+
+def run_copy(tmp_path, change=None):
+    run = tmp_path / "npn13G2_Nx4_coarse_h2_data"
+    shutil.copytree(RUN, run)
+    if change:
+        path = run / util_thermal_devices.SOURCES_FILE
+        record = json.loads(path.read_text(encoding="utf-8"))
+        change(record)
+        path.write_text(json.dumps(record), encoding="utf-8")
+    return str(run)
+
+
+def test_source_temperatures_from_elmer():
+    assert util_thermal_devices.read_source_temperatures(RUN) == {202: pytest.approx((298.0262267, 298.0313680))}
+
+
+def test_mpi_column_names(tmp_path):
+    run = run_copy(tmp_path)
+    names = os.path.join(run, util_thermal_devices.SOURCES_DAT + ".names")
+    with open(names) as f:
+        text = f.read().replace("mask source_202\n", "mask source_202 : mpi_max\n", 1)
+    with open(names, "w") as f:
+        f.write(text)
+    assert 202 in util_thermal_devices.read_source_temperatures(run)
+
+
+def test_device_temperature_of_the_stored_run():
+    rows, messages, t_ref = util_thermal_devices.device_temperatures(RUN)
+    (row,) = rows
+    assert t_ref == 298.0 and row["method"] == "coarse" and row["note"] == ""
+    assert row["dT_mean_K"] == pytest.approx(0.0262267, rel=1e-5)
+    # footprint plus P * R_corr: the converged fine model of the study gives 2981.5 / 3309 K/W
+    assert row["dT_device_mean_K"] / POWER == pytest.approx(2968.7, rel=1e-3)
+    assert row["dT_device_max_K"] / POWER == pytest.approx(3296.4, rel=1e-3)
+    assert row["R_corr_mean_K_per_W"] == pytest.approx(2311.9, rel=1e-3)
+    assert util_thermal_devices.WIRING_NOTE in messages
+
+
+def test_results_command_writes_the_csv(tmp_path, capsys):
+    run = run_copy(tmp_path)
+    assert util_thermal_devices.main([run]) == 0
+    path = os.path.join(run, "npn13G2_Nx4_coarse_h2_temperatures.csv")
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    comments = [line for line in lines if line.startswith("#")]
+    assert any(util_thermal_devices.WIRING_NOTE in line for line in comments)
+    (row,) = csv.DictReader(line for line in lines if not line.startswith("#"))
+    assert list(row) == util_thermal_devices.COLUMNS
+    assert row["device"] == "npn13G2@0,0" and row["method"] == "coarse" and float(row["T_device_mean_K"]) > 298.1
+    assert "Written:" in capsys.readouterr().out
+
+    other = tmp_path / "out.csv"
+    assert util_thermal_devices.main([run, "--csv", str(other)]) == 0 and other.is_file()
+
+
+@pytest.mark.parametrize("change, note", [
+    (lambda r: r.update(technology="unknown_tech"), "no device data"),
+    (lambda r: r["sources"][0]["params"].update(Nx="12"), "outside the data range"),
+    (lambda r: r["sources"][0].update(pcell="npn13G2X"), "no device data"),
+    (lambda r: r["sources"][0].update(mesh_size_um=5.0), "outside the data range"),
+])
+def test_no_device_temperature_without_data(tmp_path, change, note):
+    rows, messages, _ = util_thermal_devices.device_temperatures(run_copy(tmp_path, change))
+    (row,) = rows
+    assert row["note"] == note and row["T_mean_K"] is not None
+    for key in ("T_device_mean_K", "T_device_max_K", "dT_device_mean_K", "dT_device_max_K", "R_corr_mean_K_per_W",
+                "R_corr_max_K_per_W"):
+        assert row[key] is None, key
+
+
+def test_unheated_device_has_no_peak(tmp_path):
+    rows, _, _ = util_thermal_devices.device_temperatures(run_copy(tmp_path, lambda r: r["sources"][0].update(power_W=0.0)))
+    (row,) = rows
+    assert row["note"] == "unheated" and row["T_max_K"] is None and row["T_device_max_K"] is None
+    assert row["T_device_mean_K"] is not None
+
+
+def test_bbox_footprint_and_detailed_sources_are_noted(tmp_path):
+    rows, _, _ = util_thermal_devices.device_temperatures(
+        run_copy(tmp_path, lambda r: r["sources"][0].update(footprint_from="bbox")))
+    assert rows[0]["note"] == "footprint from bounding box" and rows[0]["T_device_mean_K"] is not None
+
+    def detailed(record):
+        record["sources"][0]["method"] = "detailed"
+    rows, messages, _ = util_thermal_devices.device_temperatures(run_copy(tmp_path / "d", detailed))
+    (row,) = rows
+    assert row["note"] == "detailed source in a coarse model" and row["T_device_mean_K"] == row["T_mean_K"]
+    assert util_thermal_devices.DETAILED_IN_COARSE_NOTE in messages
+    assert util_thermal_devices.WIRING_NOTE not in messages
+
+
+def test_newer_record_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="format 2"):
+        util_thermal_devices.device_temperatures(run_copy(tmp_path, lambda r: r.update(format=2)))
+
+
+# --- with Elmer ------------------------------------------------------------------------------------------------
+
+
+def find_elmer():
+    import sys
+    sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+    import check_elmer
+    return check_elmer.find_elmer_program("ElmerSolver")
+
+
+@pytest.mark.elmer
+def test_coarse_model_solved_with_elmer_matches_the_stored_run(stackup, tmp_path):
+    """The guard of the mesh factor: the same model, built and solved now, against the stored run."""
+    elmer = find_elmer()
+    if elmer is None:
+        pytest.skip("no Elmer (ELMER_HOME or PATH)")
+    sim_path = build(stackup, tmp_path, "coarse")
+    subprocess.run([elmer], cwd=sim_path, check=True, capture_output=True)
+    now = util_thermal_devices.read_source_temperatures(sim_path)[202]
+    stored = util_thermal_devices.read_source_temperatures(RUN)[202]
+    for a, b in zip(now, stored):
+        assert a - 298.0 == pytest.approx(b - 298.0, rel=5e-3)
+    rows, _, _ = util_thermal_devices.device_temperatures(sim_path)
+    stored_rows, _, _ = util_thermal_devices.device_temperatures(RUN)
+    assert rows[0]["dT_device_mean_K"] == pytest.approx(stored_rows[0]["dT_device_mean_K"], rel=2e-3)
+
+    # the same numbers as setupEM's reader of the .vtu (one partition here)
+    try:
+        from setupEM import thermal_results
+    except ImportError:
+        return
+    t_mean, t_max = thermal_results.source_temperatures(sim_path)[202]
+    assert now[0] - 298.0 == pytest.approx(t_mean - 298.0, rel=1e-6)
+    assert now[1] == pytest.approx(t_max, abs=1e-6)

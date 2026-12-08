@@ -315,6 +315,8 @@ is the complete list, search for `get_optional_setting`):
 | `iterative` | `False` for Elmer EM, `True` for Elmer thermal | Elmer linear solver: iterative or direct (EM: MUMPS, thermal: UMFPACK) |
 | `ELMER_MPI_THREADS` | `1` | Elmer: number of MPI processes; the mesh is partitioned for them and `run_elmer` starts `mpirun`/`mpiexec` |
 | `heat_flux_output` | `False` | Elmer thermal: also write heat flux (W/m²) and temperature gradient (K/m), per body, to the result file |
+| `device_heat_sources` | `'detailed'` | Elmer thermal (newer than 0.13.3): `'coarse'` replaces each transistor's heat shapes by its footprint from the thermal map of the KLayout thermal export, for a coarse mesh; the results command adds the device temperature. See "Coarse device models" below |
+| `thermal_map` | `<gds stem>_thermalmap.json` next to the GDS | Elmer thermal: the thermal map of the KLayout thermal export, for `device_heat_sources` and the device names in the results |
 
 **Unknown keys are silently ignored.** A typo such as `settings['nogui']`
 leaves the default in place: with `no_gui` at `False`, gmsh opens a window and
@@ -489,6 +491,24 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     and `temperature grad`, per body). `python -m gds2palace.scripts.thermal_summary <path>`
     prints them. The heat flow always adds up to the input power, so it is
     no mesh check: for that, compare with a run with a finer mesh.
+  - Coarse device models (newer than 0.13.3): with
+    `settings['device_heat_sources'] = 'coarse'`, every device of the thermal
+    map with a footprint gets that rectangle as its heat source (on `Activ`
+    for SG13G2), so the mesh at the devices can be coarse (`refined_cellsize`
+    up to 2 µm). Every thermal run writes `thermal_sources.json` (the model's
+    heat sources) and Elmer `thermal_sources.dat` (mean and hottest
+    temperature per heat source, also with MPI).
+    `python -m gds2palace.util_thermal_devices <run folder>` writes
+    `<model>_temperatures.csv`: per heat source its temperature, and for a
+    coarse device the device temperature (footprint plus a correction from
+    the device data in `gds2palace/thermal_data/`). The read_gds call must
+    not mirror or offset the layout. The device data hold for the mesh
+    around heat sources at the time of their fit: after a change there
+    (`THERMAL_MESH_GROWTH`, the source refinement), run
+    `python -m pytest tests -m elmer`; if `test_coarse_thermal` fails, the
+    data need a refit (`build_models.py --part calibration`, `run_models.py`,
+    `make_figures.py` in the study repo thermal_simulation_IHP,
+    `npn13G2_coarse_model`).
   - A thermal model of a whole chip with its metal planes (layers well under a
     micron thick, hundreds of microns wide) often fails to mesh: `Could not
     recover boundary mesh`, volumes without mesh. A finer mesh doesn't reliably

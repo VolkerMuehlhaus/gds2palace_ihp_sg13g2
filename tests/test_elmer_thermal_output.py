@@ -34,7 +34,7 @@ def solver_blocks(text):
 def test_heat_flow_per_boundary_by_default(tmp_path):
     text = case_sif(tmp_path)
     assert 'Post File = ../thermal_results.vtu' in text
-    assert 'Active Solvers(3) = 1 2 3' in text
+    assert 'Active Solvers(4) = 1 2 3 4' in text
     assert 'Calculate Loads = Logical True' in solver_blocks(text)[1]
     heatflow = solver_blocks(text)[3]
     assert 'Filename = "../thermal_heatflow.dat"' in heatflow
@@ -44,6 +44,18 @@ def test_heat_flow_per_boundary_by_default(tmp_path):
         assert f'Mask Name {n} = String "heatflow_{sink["name"]}"' in heatflow
         assert f'   heatflow_{sink["name"]} = Logical True\n' in text
     assert 'FluxSolver' not in text
+
+
+def test_temperature_per_heat_source_by_default(tmp_path):
+    """mean and hottest temperature of each source body, reduced over MPI partitions (util_thermal_devices)"""
+    text = case_sif(tmp_path)
+    sources = solver_blocks(text)[4]
+    assert 'Filename = "../thermal_sources.dat"' in sources
+    assert 'Parallel Reduce = Logical True' in sources
+    assert 'Operator 1 = body int mean' in sources and 'Operator 2 = body max' in sources
+    assert 'Mask Name 1 = String "source_201"' in sources and 'Mask Name 2 = String "source_201"' in sources
+    assert '   source_201 = Logical True\n' in text
+    assert '   SiO2 = Logical True' not in text
 
 
 def test_iterative_solve_is_tight_enough_for_the_heat_balance(tmp_path):
@@ -61,18 +73,18 @@ def test_min_max_temperature_reduced_with_mpi(tmp_path):
 
 def test_no_heat_flow_solver_without_constant_temperature(tmp_path):
     text = case_sif(tmp_path, sinks=[])
-    assert 'Active Solvers(2) = 1 2' in text
+    assert 'Active Solvers(3) = 1 2 3' in text
     assert 'thermal_heatflow' not in text
 
 
 def test_heat_flux_output_per_body(tmp_path):
     text = case_sif(tmp_path, heat_flux_output=True)
     blocks = solver_blocks(text)
-    assert 'Active Solvers(5) = 1 2 3 4 5' in text
+    assert 'Active Solvers(6) = 1 2 3 4 5 6' in text
     assert 'Post File' not in text
-    assert 'Discontinuous Galerkin = Logical True' in blocks[4]
-    assert 'Calculate Flux = Logical True' in blocks[4] and 'Calculate Grad = Logical True' in blocks[4]
-    output = blocks[5]
+    assert 'Discontinuous Galerkin = Logical True' in blocks[5]
+    assert 'Calculate Flux = Logical True' in blocks[5] and 'Calculate Grad = Logical True' in blocks[5]
+    output = blocks[6]
     for line in ('Output File Name = "../thermal_results"', 'Discontinuous Bodies = Logical True',
                  'Save Geometry Ids = Logical True', 'Exec Solver = After Simulation'):
         assert line in output

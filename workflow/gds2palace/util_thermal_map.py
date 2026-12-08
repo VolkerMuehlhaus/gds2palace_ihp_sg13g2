@@ -52,7 +52,7 @@ _VALUE = re.compile(r"^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(meg|[tgkmunpf])?
 def read_thermal_map(path):
     """The thermal map written by the thermal export. Raises ValueError if it is not one."""
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError) as e:
         raise ValueError(f"{path} is not a readable thermal map: {e}")

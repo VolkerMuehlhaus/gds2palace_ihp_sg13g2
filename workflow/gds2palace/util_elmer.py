@@ -434,8 +434,9 @@ def write_elmer_thermal_file (unit,
                                 heat_flux_output=False):
     """Write the case.sif of an Elmer thermal model.
 
-    Always written: temperature (thermal_results*.vtu), its min/max (thermal_results.dat) and the heat flow through
-    each constant-temperature boundary (thermal_heatflow.dat, in W, negative = out of the model).
+    Always written: temperature (thermal_results*.vtu), its min/max (thermal_results.dat), the heat flow through
+    each constant-temperature boundary (thermal_heatflow.dat, in W, negative = out of the model) and the mean and
+    hottest temperature of each heat source body (thermal_sources.dat, read by util_thermal_devices).
     heat_flux_output: also write the heat flux (W/m^2) and the temperature gradient (K/m), per body."""
 
     with open(elmer_thermal_file, "w") as f:
@@ -495,6 +496,27 @@ Solver {{n}}
 {items}End
 '''
 
+        # Temperature of each heat source body (source_<layer>): the volume-weighted mean ("body int mean") and the
+        # hottest node ("body max"), one mask per body, of its own name. Parallel Reduce: with MPI, the whole body over
+        # all partitions (body int mean sums integral and volume before dividing), in one file.
+        sources_block = ''
+        source_bodies = [body["name"] for body in Elmer_bodies if body["name"].startswith(SOURCE_BODY_PREFIX)]
+        if source_bodies:
+            items = ''
+            for n, name in enumerate(source_bodies):
+                for k, operator in ((2 * n + 1, 'body int mean'), (2 * n + 2, 'body max')):
+                    items += (f'  Variable {k} = Temperature\n'
+                              f'  Operator {k} = {operator}\n'
+                              f'  Mask Name {k} = String "{name}"\n')
+            sources_block = f'''
+Solver {{n}}
+  Equation = SaveSourceTemperatures
+  Procedure = "SaveData" "SaveScalars"
+  Filename = "../thermal_sources.dat"
+  Parallel Reduce = Logical True
+{items}End
+'''
+
         # Heat flux and temperature gradient, opt-in. The gradient of a linear element is constant in the element, and
         # at a material interface the gradient jumps by the conductivity ratio (the normal heat flux is continuous, the
         # tangential flux jumps the other way). So the flux solver computes them per element (Discontinuous Galerkin),
@@ -532,7 +554,7 @@ Solver {n}
 End
 ''')
 
-        extra_blocks = ([heatflow_block] if heatflow_block else []) + flux_blocks
+        extra_blocks = [block for block in (heatflow_block, sources_block) if block] + flux_blocks
         extra_solvers = ''.join(block.format(n=3 + i) for i, block in enumerate(extra_blocks))
         n_solvers = 2 + len(extra_blocks)
         active_solvers = f'Active Solvers({n_solvers}) = ' + ' '.join(str(i) for i in range(1, n_solvers + 1))
@@ -605,6 +627,8 @@ End
 
             if "bodyforce_number" in body.keys():
                 item = item + f'   Body Force = {body["bodyforce_number"]}\n'
+            if body["name"].startswith(SOURCE_BODY_PREFIX):
+                item = item + f'   {body["name"]} = Logical True\n'
             if start_temp is not None:
                 item = item + '   Initial Condition = 1\n'
 
@@ -629,6 +653,9 @@ End
             item = item + f'   {heatflow_mask(thermal_bc)} = Logical True\n'
             item = item + "End\n"
             f.write(item + '\n')
+
+
+SOURCE_BODY_PREFIX = 'source_'     # gds2palace names the body of a heat source source_<GDS layer>
 
 
 def heatflow_mask(thermal_bc):

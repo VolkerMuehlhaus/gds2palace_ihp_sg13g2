@@ -1,0 +1,10 @@
+Metadata for SaveScalars file: mesh/../thermal_sources.dat
+Elmer version: 26.2
+Elmer revision: ec425e40a
+Elmer compilation date: 2026-11-23
+Solver input file: case.sif
+File started at: 2026/12/08 16:07:58
+ 
+Variables in columns of matrix: 
+   1: body int mean: temperature mask source_202
+   2: body max: temperature mask source_202

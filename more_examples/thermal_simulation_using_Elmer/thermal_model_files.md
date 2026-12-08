@@ -28,10 +28,10 @@ before they are implemented, and change only with this document.
 | --- | --- | --- | --- | --- |
 | `<name>.tsimcfg` | next to the GDS | klayout_em_export (export), setupThermal (Save), `gds2palace.util_thermal_map` (powers) | setupThermal, klayout_em_export (re-export), `gds2palace.util_thermal_map` | `data_format` `"1.0"` |
 | `<gds stem>_thermalmap.json` | next to the GDS | klayout_em_export | gds2palace (coarse models, powers, results), setupEM, klayout_em_export (re-export) | `format` 1 |
-| `thermal_sources.json` (*planned*) | run folder | gds2palace, when it builds the model | gds2palace results command | `format` 1 |
-| `thermal_sources.dat` and `.names` (*planned*) | run folder | Elmer (SaveScalars, written by gds2palace into `case.sif`) | gds2palace results command | Elmer's |
-| `thermal_data/<technology>.json` (*planned*) | inside the gds2palace package | gds2palace developers (from fine models) | gds2palace results command, setupThermal (to offer the choice) | `format` 1 |
-| `<model>_temperatures.csv` | run folder or model folder | setupEM today; gds2palace results command (*planned*) | users, circuit simulators, the study repo | columns |
+| `thermal_sources.json` | run folder | gds2palace, when it builds the model | gds2palace results command | `format` 1 |
+| `thermal_sources.dat` and `.names` | run folder | Elmer (SaveScalars, written by gds2palace into `case.sif`) | gds2palace results command | Elmer's |
+| `thermal_data/<technology>.json` | inside the gds2palace package | gds2palace developers (from fine models) | gds2palace results command, setupThermal (to offer the choice) | `format` 1 |
+| `<model>_temperatures.csv` | run folder or model folder | setupEM today; gds2palace results command | users, circuit simulators, the study repo | columns |
 
 ## 1. The setupThermal file: `<name>.tsimcfg`
 
@@ -122,7 +122,7 @@ Per heat source, in `sources`:
   (`util_thermal_map.parse_power` reads the SI suffixes).
 - `bbox_um`, `area_um2`, `polygons`, `heat_area_from`, `target_layer`: the detailed heat shapes as exported.
 - `cut_by_region`: `true` if the export region cut the device.
-- `footprint` (*planned*, optional; without it the device has no coarse model): the rectangle that replaces the
+- `footprint` (optional; without it the device has no coarse model): the rectangle that replaces the
   device's heat shapes in a coarse model, from the technology module's rule.
   - `rect_um`: `[x1, y1, x2, y2]`, in the exported GDS's coordinates.
   - `target_layer`: the stackup layer of the footprint (`Activ` for SG13G2).
@@ -134,7 +134,7 @@ The map's coordinates belong to the GDS as exported. A model that reads the GDS 
 (`read_gds` `offset_x`, `offset_y`, `mirror`) must transform the map the same way; until that is implemented,
 gds2palace refuses a coarse model of such a GDS.
 
-## 3. The model's record: `thermal_sources.json` (*planned*)
+## 3. The model's record: `thermal_sources.json`
 
 Written by gds2palace into the run folder (`elmer_model/<model>_data/`) when it builds a thermal model. With it,
 the results command needs nothing but the run folder, and no GUI has to pass anything on.
@@ -149,6 +149,7 @@ the results command needs nothing but the run folder, and no GUI has to pass any
     "technology": "ihp_sg13",
     "device_heat_sources": "coarse",
     "reference_temperature_K": 298.0,
+    "substrate_table": {"name": "Si_vs_T_IHP", "points": [[295.0, 85.0], [298.15, 83.01], [313.15, 77.75]]},
     "sources": [
         {
             "body": "source_202",
@@ -157,6 +158,7 @@ the results command needs nothing but the run folder, and no GUI has to pass any
             "power_W": 4e-05,
             "method": "coarse",
             "footprint_um": [10.45, 5.31],
+            "footprint_rect_um": [-2.45, -2.43, 8.0, 2.88],
             "footprint_from": "shape",
             "mesh_size_um": 2.0,
             "device": "npn13G2@0,0",
@@ -169,15 +171,20 @@ the results command needs nothing but the run folder, and no GUI has to pass any
 ```
 
 - `reference_temperature_K`: the lowest constant temperature of the model, the reference of every temperature rise.
-- `thermal_map`, `technology`: `null` for a model without a map.
+- `thermal_map`, `technology`: `null` for a model without a map. `stackup`, `gds`: the files the model was built
+  from, `null` if gds2palace doesn't know them.
+- `substrate_table`: the k(T) table that the device data name (`fitted_with.substrate_table`), as the model's stackup
+  has it (variables resolved); `points` is `null` if the stackup has no such table. `null` in a model without coarse
+  sources. The results command takes the table from here, so it doesn't need the stackup file.
 - Per heat source: `body` is the Elmer body (`source_<layer>`); `method` is `"detailed"` or `"coarse"`;
-  `footprint_um` (W, L) and `footprint_from` only for `coarse`; `mesh_size_um` is the mesh size at the source
+  `footprint_um` (W, L), `footprint_rect_um` (in the GDS's coordinates) and `footprint_from` only for `coarse`; `mesh_size_um` is the mesh size at the source
   (`refined_cellsize`, or that layer's `refined_cellsize_override`). The device keys come from the map, `null`
-  without one.
+  without one. `note` (optional): why a source of a coarse model stays detailed (`not in the thermal map`, `no
+  footprint`, `footprint cut by the region`, ...).
 - Sources are listed by device and instance, and the layer is one field among them: the format doesn't assume one
   marker layer per device.
 
-## 4. Temperature per heat source: `thermal_sources.dat` (*planned*)
+## 4. Temperature per heat source: `thermal_sources.dat`
 
 Written by Elmer, through a SaveScalars solver that gds2palace adds to every thermal `case.sif`. Each `source_*`
 body gets a mask of its own name; for each, the solver saves the volume-weighted mean (`body int mean`) and the
@@ -192,7 +199,7 @@ With MPI the values are those of the whole body: `body int mean` sums the integr
 partitions before dividing. Unlike the `thermal_results*.vtu` files, which hold one partition each, this file
 needs no merging.
 
-## 5. Device data: `thermal_data/<technology>.json` (*planned*)
+## 5. Device data: `thermal_data/<technology>.json`
 
 The data of the coarse device models of one technology, inside the gds2palace package
 (`workflow/gds2palace/thermal_data/`). gds2palace chooses the file by the thermal map's `technology`, and the
@@ -268,7 +275,8 @@ Columns today (setupEM's `python -m setupEM.thermal_results`), which keep their 
 | `T_mean_K`, `T_max_K` | the heat source body's volume-weighted mean and hottest node |
 | `dT_mean_K`, `dT_max_K` | the same, minus the reference temperature |
 
-Added (*planned*), for every row:
+Added by the gds2palace results command (`python -m gds2palace.util_thermal_devices <run folder> [--csv <path>]`),
+for every row:
 
 | Column | Meaning |
 | --- | --- |
