@@ -6,7 +6,7 @@
     "stackup": "SG13G2_FEM_200um.xml",
     "substrate_table": "Si_vs_T_IHP",
     "k_substrate_W_per_mK": 83.0,
-    "gds2palace": "0.13.3+ (branch coarse-thermal, commit PENDING), coarse mode with device blocks (with their fill factor) and via rectangles",
+    "gds2palace": "0.13.3+ (branch coarse-thermal, commit e19df11), coarse mode with device blocks (with their fill factor) and via rectangles",
     "thermal_mesh_growth": 0.3,
     "merge_polygon_size_um": 2.0,
     "fill_factor_correction": true,
@@ -23,7 +23,7 @@
     "a": 0.953,
     "b": 0.267,
     "max_h_um": 2.0,
-    "source": "thermal_simulation_IHP commit PENDING: testcases/transistor_meshsize/npn13G2_coarse_model (formula.csv; TRANS and 5 um footprints of npn13G2 Nx = 1-10 at h = 0.5-5 um, built with device_heat_sources = coarse; h = 5 um not supported)"
+    "source": "thermal_simulation_IHP commit 8848180: testcases/transistor_meshsize/npn13G2_coarse_model (formula.csv; TRANS and 5 um footprints of npn13G2 Nx = 1-10 at h = 0.5-5 um, built with device_heat_sources = coarse; h = 5 um not supported)"
   },
   "detailed_mesh": {
     "pcells": ["rhigh", "rppd", "rsil"],
