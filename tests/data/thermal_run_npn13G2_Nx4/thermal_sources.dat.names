@@ -3,7 +3,7 @@ Elmer version: 26.2
 Elmer revision: ec425e40a
 Elmer compilation date: 2026-11-23
 Solver input file: case.sif
-File started at: 2026/12/09 10:30:36
+File started at: 2026/12/09 17:55:14
  
 Variables in columns of matrix: 
    1: body int mean: temperature mask source_202

@@ -33,7 +33,15 @@ Draws the via shapes of a thermal model as rectangles: the vias between the same
 **`settings['mesh_random_seed']`**  
 The random seed of gmsh's 3D meshing (`Mesh.RandomSeed`, a whole number, default 1). When gmsh crashes in its 3D step, which can depend on chance like a failed mesh, no retry is possible in the same run: gmsh keeps its mesh locked. gds2palace now stops there with "gmsh crashed during 3D meshing" and the seed to try next, e.g. `settings['mesh_random_seed'] = 2` (on Windows; on Linux the process ends with a segmentation fault). The retries after a failed 3D mesh or zero-volume elements use the next two seeds after this one. In a chip cut-out, gmsh crashed for 4 of 40 polygon orders; started with seed 2, all four meshed (three of them after the retry with seed 3).
 
+### Changed
+
+**Faster model building for large layouts**  
+The shapes of each metal layer are now joined in 2D before they become 3D bodies. Before, gmsh joined them as 3D bodies, which costs more the larger the whole model is: in the whole 180 GHz PA chip (thermal, coarse devices), the Boolean operations took 16 of the 21 minutes before meshing, now about 4. The bodies are the same; only the mesh can differ slightly, since the surfaces are split differently. A retry with another random seed now meshes only the 3D step again and keeps the 1D/2D mesh, which takes minutes in a whole chip. The polygon order still decides whether such a chip meshes at the first seed (issue 136).
+
 ### Fixes
+
+**Coarse devices: the Metal1 block lost its fill factor next to other Metal1**  
+A device's Metal1 block (see "Coarse device models" above) was joined with the other Metal1 shapes of the model into one body, which then had a fill factor of 1.0. Only blocks with no other Metal1 next to them kept their fill factor; in the whole 180 GHz PA chip, none did. Blocks are now always bodies of their own. The npn13G2 device data were fitted again: the mesh factor stays the same (0.953 and 0.267), and in the test model of an npn13G2 with Nx = 4 the device temperature changed by 0.1 %.
 
 **Mesh elements on nodes that the mesh doesn't have**  
 After a 3D mesh that needed extra points to recover its boundary, gmsh could write elements on node 0, which isn't in the mesh. ElmerGrid then crashed (segmentation fault) without a message. gds2palace now checks every element's nodes, and treats such a mesh like one with volumes left without mesh: it meshes again with another random seed, and stops with a message if the elements remain.

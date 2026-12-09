@@ -436,7 +436,7 @@ def run_copy(tmp_path, change=None):
 
 
 def test_source_temperatures_from_elmer():
-    assert util_thermal_devices.read_source_temperatures(RUN) == {202: pytest.approx((298.0262153, 298.0310644))}
+    assert util_thermal_devices.read_source_temperatures(RUN) == {202: pytest.approx((298.0261022, 298.0310733))}
 
 
 def test_mpi_column_names(tmp_path):
@@ -453,10 +453,10 @@ def test_device_temperature_of_the_stored_run():
     rows, messages, t_ref = util_thermal_devices.device_temperatures(RUN)
     (row,) = rows
     assert t_ref == 298.0 and row["method"] == "coarse" and row["note"] == ""
-    assert row["dT_mean_K"] == pytest.approx(0.0262153, rel=1e-5)
+    assert row["dT_mean_K"] == pytest.approx(0.0261022, rel=1e-5)
     # footprint plus P * R_corr: the converged fine model of the study gives 2981.5 / 3309 K/W
-    assert row["dT_device_mean_K"] / POWER == pytest.approx(2969.6, rel=1e-3)
-    assert row["dT_device_max_K"] / POWER == pytest.approx(3297.3, rel=1e-3)
+    assert row["dT_device_mean_K"] / POWER == pytest.approx(2966.8, rel=1e-3)
+    assert row["dT_device_max_K"] / POWER == pytest.approx(3294.5, rel=1e-3)
     assert row["R_corr_mean_K_per_W"] == pytest.approx(2313.1, rel=1e-3)
     assert util_thermal_devices.WIRING_NOTE in messages
 

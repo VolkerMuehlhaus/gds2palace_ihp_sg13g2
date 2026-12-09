@@ -684,97 +684,123 @@ def add_metal_volumes (allpolygons, metals_list, meshseed=0):
     metal_dimtags_created_sheetlayer = []
     via_fill_factor_by_tag = {}
 
-    # add geometries on metal and via layers (volume only, excluding thin sheets)
+    # We might have one layout polygon mapped to multiple layers in stackup, for special use cases in MIM etc
+    # We then have multiple entries in the XML that share the same layer number
+    # For that special case, get ALL metals from technology file for that same polygon
+    polygons_by_layer = {}
     for poly in allpolygons.polygons:
-        # each poly knows its layer number
+        for metal_layer in metals_list.getallbylayernumber(poly.layernum) or []:
+            polygons_by_layer.setdefault(id(metal_layer), []).append(poly)
 
-        # We might have one layout polygon mapped to multiple layers in stackup, for special use cases in MIM etc
-        # We then  have multiple entries in the XML that share the same layer number
-        # For that special case, get ALL metals from technology file for that same polygon
-        all_assigned = metals_list.getallbylayernumber (poly.layernum) 
-        if all_assigned is not None:
-            for metal_layer in all_assigned:  
-                layername = metal_layer.name
+    def extrude (surfacetags, metal_layer, fill_factor):
+        for surfacetag in surfacetags:
+            out = gmsh.model.occ.extrude([(2, surfacetag)], 0, 0, metal_layer.thickness)
+            tag = out[1][1]
+            # set name of metal layer to extruded volume, we also use that to identify the volumes later
+            gmsh.model.setEntityName(dim=3, tag=tag, name=metal_layer.name)
+            metal_dimtags_created_3D.append((3, tag))
+            if metal_layer.is_via or fill_factor != 1.0:
+                # conductors: only the blocks of coarse devices in thermal models
+                via_fill_factor_by_tag[tag] = fill_factor
 
+    for metal_layer in metals_list.metals:
+        polygons = polygons_by_layer.get(id(metal_layer), [])
+        if not polygons:
+            continue
+        if metal_layer.is_sheet:
+            for poly in polygons:
                 # usually a single surface; more than one if the polygon is a self-touching
                 # "keyhole" shape (a hole, or several disjoint pieces bridged together)
-                surfacetags = create_surfaces_from_polygon (poly, metal_layer.zmin, meshseed)
+                for surfacetag in create_surfaces_from_polygon(poly, metal_layer.zmin, meshseed):
+                    gmsh.model.setEntityName(dim=2, tag=surfacetag, name=metal_layer.name)
+        elif metal_layer.thickness <= 0:
+            continue
+        elif metal_layer.is_via:
+            # vias: one volume per polygon, no merge
+            for poly in polygons:
+                extrude(create_surfaces_from_polygon(poly, metal_layer.zmin, meshseed), metal_layer, poly.fill_factor)
+        else:
+            # Conductors: the shapes of a layer are merged in 2D, then extruded. An OCC fuse of the extruded volumes
+            # gives the same bodies, but gmsh's work after each boolean grows with the whole model: on a 1.6 mm
+            # chip a layer's fuse took about 100 s in the full model, 3 s alone. Shapes with their own fill factor
+            # (the blocks of coarse devices) stay separate volumes, so that they keep it.
+            solid = [poly for poly in polygons if poly.fill_factor == 1.0]
+            for poly in polygons:
+                if poly.fill_factor != 1.0:
+                    extrude(create_surfaces_from_polygon(poly, metal_layer.zmin, meshseed), metal_layer, poly.fill_factor)
+            if solid:
+                from shapely import set_precision, unary_union
+                # snapped to the geometry tolerance (1 nm in um, the GDSII grid): shapes that meet only within
+                # rounding (1.8e-15 apart) are joined, as the OCC fuse joined them within its tolerance; otherwise
+                # two bodies of one layer would share a face
+                grid = gmsh.option.getNumber("Geometry.Tolerance")
+                merged = unary_union([set_precision(util_gds_reader.polygon_shape(poly), grid) for poly in solid])
+                for part in _shapely_polygons(merged):
+                    surfacetag = _plane_surface_with_holes(part, metal_layer.zmin, meshseed)
+                    if surfacetag is not None:
+                        extrude([surfacetag], metal_layer, 1.0)
 
-                if not (metal_layer.is_sheet):
-                    if metal_layer.thickness > 0:
-                        for surfacetag in surfacetags:
-                            out = gmsh.model.occ.extrude([(2,surfacetag)],0,0,metal_layer.thickness)
-                            tag = out[1][1]
-                            # set name of metal layer to extruded volume
-                            # we also use that to identify the volumes later
-                            gmsh.model.setEntityName(dim=3,tag=tag, name=layername)
-                            if metal_layer.is_via or poly.fill_factor != 1.0:
-                                # conductors: only the blocks of coarse devices in thermal models
-                                via_fill_factor_by_tag[tag] = poly.fill_factor
-                else:
-                    # sheet metal
-                    for surfacetag in surfacetags:
-                        gmsh.model.setEntityName(dim=2,tag=surfacetag, name=layername)
-    
-
-    # Try removing duplicates at this stage
-    # gmsh.model.occ.removeAllDuplicates()  # <<<<<< This also splits overlapping polygons into separare items that loose their EntityName, don't do this!!!!
     gmsh.model.occ.synchronize()
-        
-
-    # We have created initial 3D volumes from GDSII, now iterate over 3D entities to merge them
-    volumelist = gmsh.model.getEntities(3)
-    volumecount = len(volumelist)
-    if volumecount>0:
-        # try to merge volumes on each layer
-        for metal_layer in metals_list.metals:
-            if not metal_layer.is_sheet:            
-                # try to merge planar metal volumes
-                layername = metal_layer.name
-                volume_on_layer_list = get_layer_volumes(metals_list, layername)
-
-                if metal_layer.is_via:
-                    # no merge 
-                    metal_dimtags_created_3D.extend(volume_on_layer_list)
-                else:
-
-                    # try boolean union of volumes on this layer
-                    if len(volume_on_layer_list)>1:
-                        # get first element and delete from list
-                        first = volume_on_layer_list.pop(0)
-                        # print('  Layer = ' + layername)
-                        # print('  FUSE, object = ' + str(first)) 
-                        # print('  FUSE, tool   = ' + str(volume_on_layer_list)) 
-
-                        out = gmsh.model.occ.fuse(volume_on_layer_list,[first], -1)
-                        gmsh.model.occ.synchronize()
-
-                        # set name for fused volumes
-                        volume_dimtags = out[0] # TODO: check for complex cases
-
-                        for volume_dimtag in volume_dimtags:
-                            gmsh.model.setEntityName(dim=3,tag=volume_dimtag[1], name=layername)
-                        metal_dimtags_created_3D.extend(volume_dimtags)
-                        gmsh.model.occ.synchronize()
-
-                    elif len(volume_on_layer_list)==1:
-                        # single volume on layer
-                        dim, tag = volume_on_layer_list[0]
-                        gmsh.model.setEntityName(dim=3,tag=tag, name=layername)
-                        metal_dimtags_created_3D.extend(volume_on_layer_list)
-                        gmsh.model.occ.synchronize()
-                   
 
     # Get tags of sheet metals (resistors)
     for metal_layer in metals_list.metals:
-        if metal_layer.is_sheet:            
+        if metal_layer.is_sheet:
             layername = metal_layer.name
             sheet_on_layer_list = get_layer_sheets(metals_list, layername)
             metal_dimtags_created_sheetlayer.extend(sheet_on_layer_list)
 
-
-    
     return metal_dimtags_created_3D, metal_dimtags_created_sheetlayer, via_fill_factor_by_tag
+
+
+def _shapely_polygons (shape):
+    """The polygons of a shapely geometry (Polygon, MultiPolygon or GeometryCollection), collinear points removed"""
+    if shape.is_empty:
+        return []
+    if shape.geom_type == 'Polygon':
+        simple = shape.simplify(0)
+        if simple.geom_type != 'Polygon':
+            return _shapely_polygons(simple)
+        return [simple] if simple.area > 0 else []
+    return [part for geom in getattr(shape, 'geoms', []) for part in _shapely_polygons(geom)]
+
+
+def _plane_surface_with_holes (polygon, zposition, meshseed):
+    """One gmsh plane surface from a shapely polygon with holes, without a boolean. All loops run counterclockwise:
+    the face is the same either way, but OCC's mass of a face with a clockwise hole adds the hole's area instead of
+    subtracting it (gmsh 4.15.2), and the via fill factors and checks read volumes with getMass().
+
+    Returns:
+        int: the surface tag
+    """
+    from shapely.geometry.polygon import orient
+    polygon = orient(polygon, 1.0)
+    tolerance = gmsh.option.getNumber("Geometry.Tolerance")
+
+    def distinct (coords):
+        # the union can leave two vertices that differ only by rounding (5.835000000000001 and 5.835): OCC can't
+        # make a line between them. The OCC fuse merged such points within the geometry tolerance; so do we.
+        kept = []
+        for x, y in coords[:-1]:
+            if not kept or math.hypot(x - kept[-1][0], y - kept[-1][1]) > tolerance:
+                kept.append((x, y))
+        while len(kept) > 1 and math.hypot(kept[0][0] - kept[-1][0], kept[0][1] - kept[-1][1]) <= tolerance:
+            kept.pop()
+        return kept
+
+    def loop (points_xy):
+        points = [gmsh.model.occ.addPoint(x, y, zposition, meshseed, -1) for x, y in points_xy]
+        lines = [gmsh.model.occ.addLine(points[k], points[(k + 1) % len(points)], -1) for k in range(len(points))]
+        return gmsh.model.occ.addCurveLoop(lines, tag=-1)
+
+    exterior = distinct(list(polygon.exterior.coords))
+    if len(exterior) < 3:
+        return None
+    loops = [loop(exterior)]
+    for ring in polygon.interiors:
+        hole = distinct(list(ring.coords)[::-1])
+        if len(hole) >= 3:
+            loops.append(loop(hole))
+    return gmsh.model.occ.addPlaneSurface(loops, tag=-1)
     
 
 
@@ -836,7 +862,7 @@ def add_conductor_skin_cores (allpolygons, metals_list, depths_by_layer, notes_b
     they end up in the same physical group and material.
 
     Core k is the layer's polygon outline offset inward by depth k (sharp corners kept), extruded from zmin + depth k
-    to zmax - depth k. Call after add_metal_volumes(), not before: that function fuses all volumes of a layer.
+    to zmax - depth k. Call after add_metal_volumes(), not before: that function merges all shapes of a layer.
 
     Args:
         allpolygons: from gds reader
@@ -4011,7 +4037,9 @@ def create_model (excite_ports, settings):
                         break
                     print(f'{len(degenerate)} mesh element(s) with zero volume, meshing 3D again with another '
                           f'random seed ({seed}).')
-                gmsh.model.mesh.clear()
+                # only the 3D mesh: the seed changes the 3D step only, and the 1D/2D mesh of a whole chip takes
+                # minutes (the next generate(3) keeps it)
+                gmsh.model.mesh.clear(gmsh.model.getEntities(3))
                 gmsh.option.setNumber("Mesh.RandomSeed", seed)
                 seeds_tried.append(seed)
                 degenerate = None
@@ -4023,7 +4051,7 @@ def create_model (excite_ports, settings):
                 # stacked 720 um metal plates: 255 s with gmsh's default, 2 bad elements with a threshold of 0.02).
                 print('3D meshing with Delaunay failed, retrying with HXT algorithm.\n'
                       'With thin layers of large area in the model, its optimization step can take several minutes.')
-                gmsh.model.mesh.clear()
+                gmsh.model.mesh.clear(gmsh.model.getEntities(3))
                 gmsh.option.setNumber("Mesh.Algorithm3D", 10)
                 degenerate = None
                 gmsh.model.mesh.generate(3)

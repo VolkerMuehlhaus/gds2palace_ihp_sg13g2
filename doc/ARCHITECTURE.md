@@ -492,7 +492,9 @@ utilities.create_run_script(sim_path)
   3. `gmsh.initialize()`, creates a fresh gmsh model.
   4. `add_metal_volumes(...)` — turns each drawn polygon into a gmsh 3D volume or 2D
      surface depending on the corresponding XML `<Layer>` type (via / dielectric-brick / sheet /
-     planar metal). With `conductor_model = 'solve_inside_skin'`, `add_conductor_skin_cores()` then
+     planar metal). The shapes of a conductor layer are joined in 2D first (shapely union),
+     one volume per connected shape; shapes with a fill factor (device blocks) stay volumes of
+     their own. A gmsh 3D fuse does the same but costs more the larger the whole model is. With `conductor_model = 'solve_inside_skin'`, `add_conductor_skin_cores()` then
      splits each conductor into skin layers and a core (depths from `skin_layer_depths()`). Thermal
      models: `add_thermal_sources()` / `add_thermal_boundaries()` build the heat-source volumes
      and the constant-temperature surfaces from the marker polygons.
