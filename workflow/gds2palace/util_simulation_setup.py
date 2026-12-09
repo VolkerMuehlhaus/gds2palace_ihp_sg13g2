@@ -18,7 +18,7 @@
 
 # -*- coding: utf-8 -*-
 
-__version__ = "1.25.2"
+__version__ = "1.26.0"
 
 # solvers where settings['fill_factor_correction'] is applied (checked by setupEM)
 FILL_FACTOR_CORRECTION_SOLVERS = ("palace", "elmer", "elmer_thermal")
@@ -68,6 +68,7 @@ from . import util_elmer
 from . import util_calibration
 from . import util_thermal_devices
 from . import util_gds_reader
+from . import util_mesh_repair
 from .util_stackup_reader import PEC_MATERIAL_NAME, thermal_conductivity_spec
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the
@@ -87,8 +88,10 @@ THERMAL_MESH_GROWTH = 0.3
 # twice the nodes of 5 um.
 STACKED_EDGE_CELLSIZE = 5e-6
 
-# further tries with the next values of gmsh's Mesh.RandomSeed (settings['mesh_random_seed'], default 1) when 3D
-# Delaunay fails, before the HXT algorithm, and when a finished mesh has zero-volume elements
+# The first 3D mesh is made without gmsh's random move of the surface nodes (Mesh.RandomFactor3D = 0), see
+# util_mesh_repair.py. When 3D Delaunay fails, or the finished mesh has zero-volume elements, this many further tries
+# follow with gmsh's default random move and the next values of Mesh.RandomSeed (settings['mesh_random_seed'],
+# default 1), before the HXT algorithm.
 DELAUNAY_RETRIES = 2
 
 # Neither Palace nor Elmer (both FEM continuum solvers) can represent a literal ideal-conductor
@@ -3984,82 +3987,88 @@ def create_model (excite_ports, settings):
         # default General.AbortOnError = 2 throws on that error and leaves gmsh's mesh lock set,
         # so a retry would be skipped silently ("I'm busy!"). With 0, the failed volumes are
         # left without elements instead, which is checked here.
-        def volumes_without_mesh ():
-            empty = [tag for _, tag in gmsh.model.getEntities(3)
-                     if sum(len(e) for e in gmsh.model.mesh.getElements(3, tag)[1]) == 0]
-            if empty:
-                return empty
-            # Elements whose nodes belong to no entity: a full-chip thermal model (seed 2, after seed 1 failed in
-            # boundary recovery) had 14 tetrahedra and 4 triangles at one spot with such a node, with no error from
-            # gmsh. The .msh file then refers to node 0 there, and ElmerGrid crashes (segmentation fault). Treat
-            # these volumes as failed, so that the next seed or HXT is tried.
-            known = set(gmsh.model.mesh.getNodes()[0].tolist())
+        def empty_volumes ():
             return [tag for _, tag in gmsh.model.getEntities(3)
-                    if any(not known.issuperset(nodes.tolist()) for nodes in gmsh.model.mesh.getElements(3, tag)[2])]
+                    if sum(len(e) for e in gmsh.model.mesh.getElements(3, tag)[1]) == 0]
 
-        def degenerate_elements ():
-            """[(volume name, element center)] of the 3D elements with (almost) zero or negative volume."""
-            found = []
-            for _, tag in gmsh.model.getEntities(3):
-                for element_type, element_tags, _ in zip(*gmsh.model.mesh.getElements(3, tag)):
-                    qualities = gmsh.model.mesh.getElementQualities(element_tags, "minSICN")
-                    bad = [n for n, q in enumerate(qualities) if q < 1e-10]
-                    if bad:
-                        centers = gmsh.model.mesh.getBarycenters(element_type, tag, False, True).reshape(-1, 3)
-                        found += [(gmsh.model.getEntityName(3, tag), centers[n]) for n in bad]
-            return found
+        def volumes_without_mesh ():
+            # Also elements on nodes that belong to no entity (util_mesh_repair.py): the .msh file then refers to
+            # node 0 there, and ElmerGrid crashes (segmentation fault). mesh_3d() repairs the known case; with what
+            # is left, these volumes count as failed.
+            return empty_volumes() or util_mesh_repair.volumes_with_lost_nodes()
+
+        def mesh_3d (seed, random_factor):
+            """One 3D meshing attempt on the 1D and 2D mesh, with the repairs of util_mesh_repair.
+            Returns (volumes left without a usable mesh, zero-volume elements of the mesh or None)"""
+            gmsh.option.setNumber("Mesh.RandomSeed", seed)
+            if random_factor == 0:
+                util_mesh_repair.generate_3d_without_random_factor()
+            else:
+                gmsh.option.setNumber("Mesh.RandomFactor3D", random_factor)
+                gmsh.model.mesh.generate(3)
+            registered, left = util_mesh_repair.register_lost_nodes()
+            unmeshed = volumes_without_mesh() if left else empty_volumes()
+            if unmeshed:
+                return unmeshed, None
+            moved = util_mesh_repair.move_nodes_off_triangle_edges()
+            if registered or moved:
+                print(f'3D mesh repaired at {max(registered, moved)} node(s) that gmsh added on a metal or '
+                      'dielectric surface.')
+            return [], util_mesh_repair.zero_volume_elements()
 
         abort_on_error = gmsh.option.getNumber("General.AbortOnError")
         random_seed = gmsh.option.getNumber("Mesh.RandomSeed")
+        random_factor = gmsh.option.getNumber("Mesh.RandomFactor3D")
         first_seed = int(mesh_random_seed if mesh_random_seed is not None else random_seed)
-        gmsh.option.setNumber("Mesh.RandomSeed", first_seed)
         if mesh_random_seed is not None:
             print(f"3D mesh with Mesh.RandomSeed {first_seed} (settings['mesh_random_seed'])")
         gmsh.option.setNumber("General.AbortOnError", 0)
-        degenerate = None   # degenerate_elements() of the current mesh, None: not checked yet
+        degenerate = None   # zero-volume elements of the current mesh, None: not checked yet
         seeds_tried = []
         try:
-            gmsh.model.mesh.generate(3)
-            # Delaunay's boundary recovery ("Could not recover boundary mesh") can fail for one order of the
-            # entities and work for another: a whole-chip thermal model failed for one of five polygon orders of
-            # its GDSII file, deterministically. Another seed of gmsh's random choices meshed it, with
-            # Mesh.RandomSeed 2 and 3 alike (also with a larger Mesh.RandomFactor3D). The HXT fallback below
-            # crashed the whole process inside gmsh in that case (munmap_chunk(): invalid pointer), so try this first.
-            # Zero-volume elements in a finished mesh (see below) are the same kind of chance effect (issue 134): a
-            # 300 um chip cut-out without stacked_edge_refinement had 13 of them with the default seed 1 and none
-            # with seed 2, 3, 4 or 5. So another seed is tried for them too.
+            # 1D and 2D mesh first, and a copy of it: a failed 3D attempt can leave it changed (nodes moved by
+            # gmsh's random factor, triangles replaced around a Steiner point), and gmsh then crashed in the next
+            # attempt. Every further attempt starts from the copy, which takes seconds where 2D meshing of a whole
+            # chip takes minutes.
+            gmsh.model.mesh.generate(2)
+            surface_mesh = util_mesh_repair.save_surface_mesh()
+            # First attempt without gmsh's random move of the surface nodes (Mesh.RandomFactor3D = 0): that move
+            # is what made whole-chip thermal models mesh or fail by chance (issue 136, util_mesh_repair.py): with
+            # it, zero-volume elements at metal edges that several layers share, or "Could not recover boundary
+            # mesh", for one seed, polygon order or operating system and not for another. Without it, gmsh more
+            # often leaves an extra node on a surface, which mesh_3d() repairs.
+            unmeshed, degenerate = mesh_3d(first_seed, 0.0)
+            # What still fails is tried again as gmsh does it by default, with the next seeds: Delaunay's boundary
+            # recovery can fail for one seed and work for another (also for an LBE cavity or a backside sheet, see
+            # above).
             for seed in range(first_seed + 1, first_seed + 1 + DELAUNAY_RETRIES):
-                if volumes_without_mesh():
+                if unmeshed:
                     print(f'3D meshing with Delaunay failed, retrying with another random seed ({seed}).')
-                else:
-                    degenerate = degenerate_elements()
-                    if not degenerate:
-                        break
+                elif degenerate:
                     print(f'{len(degenerate)} mesh element(s) with zero volume, meshing 3D again with another '
                           f'random seed ({seed}).')
-                # only the 3D mesh: the seed changes the 3D step only, and the 1D/2D mesh of a whole chip takes
-                # minutes (the next generate(3) keeps it)
-                gmsh.model.mesh.clear(gmsh.model.getEntities(3))
-                gmsh.option.setNumber("Mesh.RandomSeed", seed)
+                else:
+                    break
+                util_mesh_repair.restore_surface_mesh(surface_mesh)
                 seeds_tried.append(seed)
-                degenerate = None
-                gmsh.model.mesh.generate(3)
-            if volumes_without_mesh():
+                unmeshed, degenerate = mesh_3d(seed, random_factor)
+            if unmeshed:
                 # HXT's optimization ("Improving ... tet." lines) removes the zero-volume elements between thin
                 # layers of large area. It can run for minutes with an almost constant element count, which
                 # looks like a hang; limiting it left zero-volume elements in a test (heat spreader with
                 # stacked 720 um metal plates: 255 s with gmsh's default, 2 bad elements with a threshold of 0.02).
                 print('3D meshing with Delaunay failed, retrying with HXT algorithm.\n'
                       'With thin layers of large area in the model, its optimization step can take several minutes.')
-                gmsh.model.mesh.clear(gmsh.model.getEntities(3))
+                util_mesh_repair.restore_surface_mesh(surface_mesh)
                 gmsh.option.setNumber("Mesh.Algorithm3D", 10)
-                degenerate = None
-                gmsh.model.mesh.generate(3)
+                unmeshed, degenerate = mesh_3d(first_seed, random_factor)
+            del surface_mesh
         except OSError as error:
             # gmsh can crash in the 3D boundary recovery (an access violation, 4 of 40 polygon orders of a chip
-            # cut-out without stacked_edge_refinement, issue 134). On Windows, ctypes turns it into this OSError (on
-            # Linux the process ends with a segmentation fault). gmsh then keeps its mesh lock ("I'm busy!"), so no
-            # retry is possible in this process; with another seed from the start, all four meshed.
+            # cut-out without stacked_edge_refinement, issue 134, with gmsh's random factor). On Windows, ctypes
+            # turns it into this OSError (on Linux the process ends with a segmentation fault). gmsh then keeps its
+            # mesh lock ("I'm busy!"), so no retry is possible in this process; with another seed from the start,
+            # all four meshed.
             tried = seeds_tried[-1] if seeds_tried else first_seed
             print(f'ERROR: gmsh crashed during 3D meshing with Mesh.RandomSeed {tried} ({error}).\n'
                   f"   This can depend on chance: run the model again with settings['mesh_random_seed'] = {tried + 1}.")
@@ -4069,6 +4078,7 @@ def create_model (excite_ports, settings):
         finally:
             gmsh.option.setNumber("General.AbortOnError", abort_on_error)
             gmsh.option.setNumber("Mesh.RandomSeed", random_seed)
+            gmsh.option.setNumber("Mesh.RandomFactor3D", random_factor)
 
         # never write an incomplete mesh, e.g. a surface-only mesh that Palace would read as 2D
         unmeshed = volumes_without_mesh()
@@ -4082,7 +4092,7 @@ def create_model (excite_ports, settings):
         # (0.20) or "requires a finite, nonzero real operator diagonal" (0.19): neither message points to the mesh.
         # So stop here and say where, before the mesh is written.
         if degenerate is None:
-            degenerate = degenerate_elements()
+            degenerate = util_mesh_repair.zero_volume_elements()
         if degenerate:
             seeds = ' and '.join(str(seed) for seed in seeds_tried)
             also = f' (also with Mesh.RandomSeed {seeds})' if seeds_tried else ''

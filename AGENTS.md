@@ -516,24 +516,27 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     `make_figures.py` in the study repo thermal_simulation_IHP,
     `npn13G2_coarse_model`).
   - A thermal model of a whole chip with its metal planes (layers well under a
-    micron thick, hundreds of microns wide) often fails to mesh: `Could not
-    recover boundary mesh`, volumes without mesh. A finer mesh doesn't reliably
-    help; model a smaller region. gds2palace 0.13.3 and newer retries 3D
-    Delaunay with other random seeds first, which meshed a 700 x 750 µm chip
-    that had failed this way.
+    micron thick, hundreds of microns wide) is hard for gmsh's 3D mesher. Up
+    to 0.13.3 it meshed or failed by chance (`Could not recover boundary mesh`,
+    volumes without mesh, zero-volume elements), depending on gmsh's random
+    seed, the polygon order and the operating system, so one passing run
+    proved nothing. The cause was gmsh's random move of the surface nodes
+    before the 3D step. Newer than 0.13.3, gds2palace makes the first 3D mesh
+    without it and repairs the nodes that gmsh then adds on a surface ("3D
+    mesh repaired at ... node(s)" is normal, not a warning). Only when that
+    mesh fails, it meshes again with gmsh's random move and the next two
+    seeds, then with the HXT algorithm.
   - Zero-volume elements in a thermal model at metal edges that several layers
     share on one line (pads, octagons, seal rings drawn identically on several
     metals): gds2palace 0.13.3 and newer refines these edges
-    (`stacked_edge_refinement`). Whether such a model meshes can depend on the
-    polygon order alone, so one passing run proves nothing. Newer than 0.13.3,
-    gds2palace also meshes again with other random seeds when a finished mesh
-    has zero-volume elements; when they remain, the message says how many lie at
-    stacked edges, and then a smaller `stacked_edge_refinement` is the cure, not
-    `refined_cellsize` or `meshsize_max`. The retry helps only where the failure
-    is chance: a mesh much coarser than the conductors (5 µm at 2 µm traces)
-    failed with every seed. When gmsh crashes in 3D meshing (an access
-    violation), gds2palace names `settings['mesh_random_seed']` to run again
-    with; on Linux the process ends with a segmentation fault instead.
+    (`stacked_edge_refinement`). When zero-volume elements remain after all
+    attempts, the message says how many lie at stacked edges, and then a
+    smaller `stacked_edge_refinement` is the cure, not `refined_cellsize` or
+    `meshsize_max`. No retry helps where the mesh is much coarser than the
+    conductors (5 µm at 2 µm traces): use a finer mesh there. When gmsh
+    crashes in 3D meshing (an access violation), gds2palace names
+    `settings['mesh_random_seed']` to run again with; on Linux the process
+    ends with a segmentation fault instead.
 
   Before the first Elmer model on a machine, check the Elmer installation:
   `python -m gds2palace.scripts.check_elmer` (gds2palace 0.13.2 and newer) solves a small
