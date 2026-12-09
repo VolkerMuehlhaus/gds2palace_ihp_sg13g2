@@ -6,6 +6,7 @@
  "thermal_map": "../thermalmap_footprints.json",
  "technology": "ihp_sg13",
  "device_heat_sources": "coarse",
+ "via_rectangles": true,
  "reference_temperature_K": 298.0,
  "substrate_table": {
   "name": "Si_vs_T_IHP",
@@ -100,6 +101,35 @@
     "Ny": "1",
     "le": "0.9u",
     "we": "0.07u"
+   },
+   "blocks": {
+    "Cont": {
+     "layers": [
+      "Cont",
+      "EMITTER_CONTACT"
+     ],
+     "shapes": 6,
+     "rect_um": [
+      -0.825,
+      -1.22,
+      6.375,
+      1.21
+     ],
+     "fill_factor": 0.1304
+    },
+    "Metal1": {
+     "layers": [
+      "Metal1"
+     ],
+     "shapes": 6,
+     "rect_um": [
+      -0.975,
+      -1.26,
+      6.525,
+      1.46
+     ],
+     "fill_factor": 0.4613
+    }
    }
   }
  ]

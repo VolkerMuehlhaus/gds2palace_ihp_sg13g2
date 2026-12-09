@@ -316,6 +316,7 @@ is the complete list, search for `get_optional_setting`):
 | `ELMER_MPI_THREADS` | `1` | Elmer: number of MPI processes; the mesh is partitioned for them and `run_elmer` starts `mpirun`/`mpiexec` |
 | `heat_flux_output` | `False` | Elmer thermal: also write heat flux (W/m²) and temperature gradient (K/m), per body, to the result file |
 | `device_heat_sources` | `'detailed'` | Elmer thermal (newer than 0.13.3): `'coarse'` replaces each transistor's heat shapes by its footprint from the thermal map of the KLayout thermal export, for a coarse mesh; the results command adds the device temperature. See "Coarse device models" below |
+| `via_rectangles` | `True` in a coarse model, else `False` | Elmer thermal (newer than 0.13.3): the vias between the same two metal shapes, closer than `merge_polygon_size`, become one rectangle each, with a fill factor that keeps their vertical heat conductance. Fewer, simpler shapes for a large model to mesh. The device data were fitted with it on |
 | `thermal_map` | `<gds stem>_thermalmap.json` next to the GDS | Elmer thermal: the thermal map of the KLayout thermal export, for `device_heat_sources` and the device names in the results |
 
 **Unknown keys are silently ignored.** A typo such as `settings['nogui']`
@@ -495,9 +496,14 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     `settings['device_heat_sources'] = 'coarse'`, every device of the thermal
     map with a footprint gets that rectangle as its heat source (on `Activ`
     for SG13G2), so the mesh at the devices can be coarse (`refined_cellsize`
-    up to 2 µm). Every thermal run writes `thermal_sources.json` (the model's
-    heat sources) and Elmer `thermal_sources.dat` (mean and hottest
-    temperature per heat source, also with MPI).
+    up to 2 µm). The footprint is one volume. Where the device data name
+    `blocks` (npn13G2: its contacts with the emitter windows, and its
+    Metal1), the device's shapes on those layers become one block each,
+    with a fill factor that keeps their material's share, also without
+    `fill_factor_correction`; other devices keep their shapes. Every
+    thermal run writes `thermal_sources.json` (the model's heat sources)
+    and Elmer `thermal_sources.dat` (mean and hottest temperature per heat
+    source, also with MPI).
     `python -m gds2palace.util_thermal_devices <run folder>` writes
     `<model>_temperatures.csv`: per heat source its temperature, and for a
     coarse device the device temperature (footprint plus a correction from

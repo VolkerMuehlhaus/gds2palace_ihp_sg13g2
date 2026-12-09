@@ -170,6 +170,163 @@ def test_cut_or_missing_footprint_stays_detailed(stackup, tmp_path):
     assert result["sources"][0]["note"] == "no footprint"
 
 
+# --- the device blocks of a coarse npn13G2 ----------------------------------------------------------------------
+
+
+def gds_shapes(layer):
+    """shapely shapes of one layer of the test layout, straight from the GDS (independent of read_gds)"""
+    import gdstk
+    from shapely.geometry import Polygon
+    cell = [c for c in gdstk.read_gds(GDS).cells if c.name == "npn13G2_Nx4"][0].flatten()
+    return [Polygon(p.points) for p in cell.polygons if p.layer == layer and p.datatype == 0]
+
+
+def expected_blocks():
+    """The blocks as the device data define them, computed from the GDS shapes: Cont + EMITTER_CONTACT inside the
+    footprint as their bounding box with their area as fill factor; Metal1 inside the footprint as its bounding box
+    with the covered fraction."""
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+    fx1, fy1, fx2, fy2 = FOOTPRINT
+    contacts = [s for s in gds_shapes(6) + gds_shapes(322)
+                if s.bounds[0] >= fx1 and s.bounds[1] >= fy1 and s.bounds[2] <= fx2 and s.bounds[3] <= fy2]
+    c_box = unary_union(contacts).bounds
+    c_fill = sum(s.area for s in contacts) / box(*c_box).area
+    inner = unary_union(gds_shapes(8)).intersection(box(*FOOTPRINT))
+    m_box = inner.bounds
+    return {"Cont": (c_box, c_fill, len(contacts)), "Metal1": (m_box, inner.area / box(*m_box).area)}
+
+
+def read_layout(stackup, merge_polygon_size):
+    materials_list, dielectrics_list, metals_list = stackup
+    objects = thermal_objects()
+    return gds_reader.read_gds(GDS, metals_list.getlayernumbers() + objects.layers, cellname="npn13G2_Nx4",
+                               purposelist=[0, 20], metals_list=metals_list, merge_polygon_size=merge_polygon_size,
+                               gds_boundary_layers=dielectrics_list.get_boundary_layers()), objects
+
+
+def on_layer(allpolygons, metals_list, name):
+    layer = metals_list.getbylayername(name)
+    return [p for p in allpolygons.polygons if metals_list.getbylayernumber(p.layernum) is layer]
+
+
+def coarse_blocks(stackup, merge_polygon_size, thermal_map=MAP, mode="coarse"):
+    metals_list = stackup[2]
+    allpolygons, objects = read_layout(stackup, merge_polygon_size)
+    if allpolygons.via_originals:
+        allpolygons.compute_via_fill_factors()      # as create_model does before the blocks
+    before = list(allpolygons.polygons)
+    plan = util_thermal_devices.plan_sources({"thermal_map": thermal_map, "device_heat_sources": mode}, allpolygons,
+                                             objects, metals_list, mesh_size=lambda layer: 2.0)
+    blocked, messages = util_thermal_devices.device_blocks(plan, allpolygons, metals_list)
+    return allpolygons, before, plan, blocked, messages
+
+
+@pytest.mark.parametrize("merge_polygon_size", [0, 2.0])   # the contacts as drawn / merged by read_gds
+def test_coarse_device_blocks(stackup, merge_polygon_size):
+    metals_list = stackup[2]
+    allpolygons, before, plan, blocked, messages = coarse_blocks(stackup, merge_polygon_size)
+    expected = expected_blocks()
+
+    (cont,) = [p for p in on_layer(blocked, metals_list, "Cont") if getattr(p, "device_block", False)]
+    assert [cont.xmin, cont.ymin, cont.xmax, cont.ymax] == pytest.approx(expected["Cont"][0])
+    assert cont.fill_factor == pytest.approx(expected["Cont"][1], rel=1e-6)
+    assert on_layer(blocked, metals_list, "EMITTER_CONTACT") == []       # joined with Cont
+    (metal1,) = [p for p in on_layer(blocked, metals_list, "Metal1") if getattr(p, "device_block", False)]
+    assert [metal1.xmin, metal1.ymin, metal1.xmax, metal1.ymax] == pytest.approx(expected["Metal1"][0])
+    assert metal1.fill_factor == pytest.approx(expected["Metal1"][1], rel=1e-6)
+
+    record = plan["sources"][0]["blocks"]
+    assert record["Cont"]["layers"] == ["Cont", "EMITTER_CONTACT"] and record["Metal1"]["layers"] == ["Metal1"]
+    assert record["Cont"]["fill_factor"] == pytest.approx(expected["Cont"][1], abs=1e-4)
+    assert plan["fill_factor_layers"] == ["Cont", "Metal1"]
+    assert messages == ["Coarse devices: their shapes as one block per layer: Cont of 1 device(s), "
+                        "Metal1 of 1 device(s)"]
+    # the user's polygons stay unchanged, for other models of the same script
+    assert allpolygons.polygons == before
+
+
+def test_metal1_outside_the_footprint_stays(stackup):
+    """Metal1 that reaches out of the footprint keeps its part outside, solid: the total Metal1 area outside the
+    block is the same as before."""
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+    from gds2palace.util_gds_reader import polygon_shape
+    metals_list = stackup[2]
+    allpolygons, before, plan, blocked, _ = coarse_blocks(stackup, 0)
+    block = [p for p in on_layer(blocked, metals_list, "Metal1") if getattr(p, "device_block", False)][0]
+    rect = box(block.xmin, block.ymin, block.xmax, block.ymax)
+    outside_before = unary_union([polygon_shape(p) for p in on_layer(allpolygons, metals_list, "Metal1")]).difference(rect)
+    rest = [p for p in on_layer(blocked, metals_list, "Metal1") if not getattr(p, "device_block", False)]
+    outside_after = unary_union([polygon_shape(p) for p in rest]) if rest else box(0, 0, 0, 0)
+    assert outside_after.area == pytest.approx(outside_before.area, rel=1e-6)
+    assert all(p.fill_factor == 1.0 for p in rest)
+
+
+def test_detailed_keeps_the_device_shapes(stackup):
+    allpolygons, before, plan, blocked, messages = coarse_blocks(stackup, 0, mode="detailed")
+    assert blocked is allpolygons and messages == [] and "fill_factor_layers" not in plan
+
+
+def with_device_data(tmp_path, change):
+    """A copy of the package's device data with change(data) applied, in tmp_path"""
+    with open(os.path.join(util_thermal_devices.data_dir(), "ihp_sg13.json"), encoding="utf-8") as f:
+        data = json.load(f)
+    change(data)
+    (tmp_path / "ihp_sg13.json").write_text(json.dumps(data), encoding="utf-8")
+    return str(tmp_path)
+
+
+def test_device_type_without_blocks_is_left_alone(stackup, tmp_path):
+    folder = with_device_data(tmp_path, lambda data: data["devices"]["npn13G2"].pop("blocks"))
+    metals_list = stackup[2]
+    allpolygons, objects = read_layout(stackup, 0)
+    plan = util_thermal_devices.plan_sources({"thermal_map": MAP, "device_heat_sources": "coarse"}, allpolygons,
+                                             objects, metals_list, mesh_size=lambda layer: 2.0)
+    blocked, messages = util_thermal_devices.device_blocks(plan, allpolygons, metals_list, data_folder=folder)
+    assert blocked is allpolygons and messages == []
+
+
+def test_block_layers_must_agree(stackup, tmp_path):
+    """A block lies on one layer: joining a via with a conductor (another z range) is refused."""
+    def change(data):
+        data["devices"]["npn13G2"]["blocks"] = [["Cont", "Metal1"]]
+    folder = with_device_data(tmp_path, change)
+    metals_list = stackup[2]
+    allpolygons, objects = read_layout(stackup, 0)
+    plan = util_thermal_devices.plan_sources({"thermal_map": MAP, "device_heat_sources": "coarse"}, allpolygons,
+                                             objects, metals_list, mesh_size=lambda layer: 2.0)
+    with pytest.raises(util_thermal_devices.ThermalDeviceError, match="different kind, z range or material"):
+        util_thermal_devices.device_blocks(plan, allpolygons, metals_list, data_folder=folder)
+
+
+def test_block_layers_missing_in_the_stackup_are_skipped(stackup, tmp_path):
+    """A stackup of the same technology without one of the layers (e.g. no EMITTER_CONTACT): the block is made of
+    the layers it has."""
+    def change(data):
+        data["devices"]["npn13G2"]["blocks"] = [["NO_SUCH_LAYER"], ["Cont", "EMITTER_CONTACT"]]
+    folder = with_device_data(tmp_path, change)
+    metals_list = stackup[2]
+    allpolygons, objects = read_layout(stackup, 0)
+    plan = util_thermal_devices.plan_sources({"thermal_map": MAP, "device_heat_sources": "coarse"}, allpolygons,
+                                             objects, metals_list, mesh_size=lambda layer: 2.0)
+    blocked, messages = util_thermal_devices.device_blocks(plan, allpolygons, metals_list, data_folder=folder)
+    assert list(plan["sources"][0]["blocks"]) == ["Cont"]
+
+
+@pytest.mark.parametrize("fitted, setting, warned", [(True, True, False), (True, False, True), (None, False, False)])
+def test_via_rectangles_differ_from_the_fit(tmp_path, fitted, setting, warned):
+    def change(data):
+        if fitted is None:
+            data["fitted_with"].pop("via_rectangles")
+        else:
+            data["fitted_with"]["via_rectangles"] = fitted
+    folder = with_device_data(tmp_path, change)
+    plan = {"footprints": {202: ((0, 0, 1, 1), "Activ")}, "map": {"technology": "ihp_sg13"}}
+    notes = util_thermal_devices.fitted_with_notes(plan, setting, data_folder=folder)
+    assert bool(notes) == warned
+
+
 # --- the model -------------------------------------------------------------------------------------------------
 
 
@@ -212,14 +369,36 @@ def test_coarse_model_files(stackup, tmp_path):
     assert source["method"] == "coarse" and source["target_layer"] == "Activ"
     assert source["footprint_rect_um"] == FOOTPRINT and source["mesh_size_um"] == 2.0
 
-    with open(os.path.join(sim_path, "npn13G2_Nx4_coarse_h2.msh")) as f:
-        assert '"source_202"' in f.read()
+    assert sorted(source["blocks"]) == ["Cont", "Metal1"] and record["via_rectangles"] is True
+
+    # the footprint is one volume (the device's Activ shape cut away from it, not splitting it); Cont and Metal1
+    # are one block each, with their fill factor
+    expected = expected_blocks()
+    groups = mesh_groups(os.path.join(sim_path, "npn13G2_Nx4_coarse_h2.msh"))
+    assert groups["source_202"] == 1
+    assert [name for name in groups if name.startswith("EMITTER_CONTACT")] == []
+    assert groups[f"Cont_x{expected['Cont'][1]:.2f}"] == 1
+    assert groups[f"Metal1_x{expected['Metal1'][1]:.2f}"] == 1
+
+
+def mesh_groups(msh):
+    """Number of volumes per 3D physical group of a mesh file."""
+    import gmsh
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.open(msh)
+        return {gmsh.model.getPhysicalName(dim, tag): len(gmsh.model.getEntitiesForPhysicalGroup(dim, tag))
+                for dim, tag in gmsh.model.getPhysicalGroups(3)}
+    finally:
+        gmsh.finalize()
 
 
 def test_detailed_model_record(stackup, tmp_path):
     sim_path = build(stackup, tmp_path, "detailed")
     record = util_thermal_devices.read_sources_record(sim_path)
     assert record["device_heat_sources"] == "detailed" and record["substrate_table"] is None
+    assert record["via_rectangles"] is False      # off by default outside coarse models
     (source,) = record["sources"]
     assert source["method"] == "detailed" and source["target_layer"] == "HEAT_TRANSISTOR"
     assert source["device"] == "npn13G2@0,0"
@@ -240,7 +419,7 @@ def run_copy(tmp_path, change=None):
 
 
 def test_source_temperatures_from_elmer():
-    assert util_thermal_devices.read_source_temperatures(RUN) == {202: pytest.approx((298.0262267, 298.0313680))}
+    assert util_thermal_devices.read_source_temperatures(RUN) == {202: pytest.approx((298.0262153, 298.0310644))}
 
 
 def test_mpi_column_names(tmp_path):
@@ -257,11 +436,11 @@ def test_device_temperature_of_the_stored_run():
     rows, messages, t_ref = util_thermal_devices.device_temperatures(RUN)
     (row,) = rows
     assert t_ref == 298.0 and row["method"] == "coarse" and row["note"] == ""
-    assert row["dT_mean_K"] == pytest.approx(0.0262267, rel=1e-5)
+    assert row["dT_mean_K"] == pytest.approx(0.0262153, rel=1e-5)
     # footprint plus P * R_corr: the converged fine model of the study gives 2981.5 / 3309 K/W
-    assert row["dT_device_mean_K"] / POWER == pytest.approx(2968.7, rel=1e-3)
-    assert row["dT_device_max_K"] / POWER == pytest.approx(3296.4, rel=1e-3)
-    assert row["R_corr_mean_K_per_W"] == pytest.approx(2311.9, rel=1e-3)
+    assert row["dT_device_mean_K"] / POWER == pytest.approx(2969.6, rel=1e-3)
+    assert row["dT_device_max_K"] / POWER == pytest.approx(3297.3, rel=1e-3)
+    assert row["R_corr_mean_K_per_W"] == pytest.approx(2313.1, rel=1e-3)
     assert util_thermal_devices.WIRING_NOTE in messages
 
 

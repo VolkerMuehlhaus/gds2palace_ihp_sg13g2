@@ -67,6 +67,7 @@ import types
 from . import util_elmer
 from . import util_calibration
 from . import util_thermal_devices
+from . import util_gds_reader
 from .util_stackup_reader import PEC_MATERIAL_NAME, thermal_conductivity_spec
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the
@@ -707,7 +708,8 @@ def add_metal_volumes (allpolygons, metals_list, meshseed=0):
                             # set name of metal layer to extruded volume
                             # we also use that to identify the volumes later
                             gmsh.model.setEntityName(dim=3,tag=tag, name=layername)
-                            if metal_layer.is_via:
+                            if metal_layer.is_via or poly.fill_factor != 1.0:
+                                # conductors: only the blocks of coarse devices in thermal models
                                 via_fill_factor_by_tag[tag] = poly.fill_factor
                 else:
                     # sheet metal
@@ -1594,6 +1596,37 @@ def add_thermal_sources (allpolygons, metals_list, thermal_objects, footprints=N
 
 
 
+def _cut_volumes_from_coarse_sources (coarse_dimtags, dielectric_dimtags, via_fill_factor_by_tag):
+    """Cut every volume that overlaps a coarse heat source box away from it, before fragment(): otherwise fragment()
+    splits the box along the other volume's outline into pieces that all become the source again, with faces
+    between them that only make the mesh finer (the device's Activ shape lies inside its footprint, at the same
+    height). The overlap belonged to the heat source anyway, so the geometry stays the same. The pieces of a cut
+    volume keep its name and fill factor. Dielectrics are already cut by all metals and sources."""
+    if not coarse_dimtags:
+        return
+    eps = 1e-6
+    boxes = [gmsh.model.occ.getBoundingBox(*dimtag) for dimtag in coarse_dimtags]
+
+    def overlaps(b):
+        return any(b[0] < s[3] - eps and s[0] < b[3] - eps and b[1] < s[4] - eps and s[1] < b[4] - eps
+                   and b[2] < s[5] - eps and s[2] < b[5] - eps for s in boxes)
+
+    skip = set(coarse_dimtags) | set(dielectric_dimtags)
+    candidates = [dimtag for dimtag in gmsh.model.occ.getEntities(3)
+                  if dimtag not in skip and overlaps(gmsh.model.occ.getBoundingBox(*dimtag))]
+    if not candidates:
+        return
+    names = {dimtag: gmsh.model.getEntityName(*dimtag) for dimtag in candidates}
+    _, out_map = gmsh.model.occ.cut(candidates, coarse_dimtags, -1, removeObject=True, removeTool=False)
+    gmsh.model.occ.synchronize()
+    for n, dimtag in enumerate(candidates):
+        # out_map lists the objects first, in input order; a volume inside a source box has no pieces left
+        for _, piece_tag in out_map[n]:
+            gmsh.model.setEntityName(dim=3, tag=piece_tag, name=names[dimtag])
+            if dimtag[1] in via_fill_factor_by_tag:
+                via_fill_factor_by_tag[piece_tag] = via_fill_factor_by_tag[dimtag[1]]
+
+
 def _thermal_objects_with_footprints (thermal_objects, footprints):
     """A copy of thermal_objects in which each coarse heat source (footprints, from util_thermal_devices.plan_sources)
     takes its footprint's target layer. The user's objects stay unchanged, for other models of the same script."""
@@ -1689,8 +1722,9 @@ def _elmer_thermal_config (physical_groups_3D, physical_groups_2D, metals_list, 
         layername = item["layername"]
         groupname = item["groupname"]
         metal = metals_list.getbylayername(layername)
-        # fill factor of merged via arrays, 1.0 unless fill_factor_correction split this via layer
-        via_fill_factor = item.get("fill_factor", 1.0) if (metal is not None and metal.is_via) else 1.0
+        # fill factor of merged via arrays (fill_factor_correction, via rectangles) and of the conductor blocks
+        # of coarse devices, else 1.0
+        via_fill_factor = item.get("fill_factor", 1.0) if metal is not None else 1.0
 
         if metal is not None and _is_pec_material(metal.material):
             # PEC volume, or heat source with a PEC target layer
@@ -2151,6 +2185,9 @@ def create_model (excite_ports, settings):
     elmer_thermal_iterative = get_optional_setting (settings, "iterative", True)
     # Elmer thermal: also write heat flux and temperature gradient (per body) to the result file
     heat_flux_output = get_optional_setting (settings, "heat_flux_output", False)
+    # scale via conductivity (thermal: heat conductivity) by the fill factor of merged via arrays
+    fill_factor_correction = get_optional_setting(settings, 'fill_factor_correction', False)
+    fill_factors_computed = False
     if elmer_thermal:
         elmer = True
         filled_metals = True # solid metal volumes for thermal
@@ -2162,8 +2199,23 @@ def create_model (excite_ports, settings):
                 settings, allpolygons, thermal_objects, metals_list,
                 mesh_size=lambda layer: refined_cellsize_override_dict.get(f'source_{layer}', refined_cellsize),
                 unit=unit)
+            # via rectangles: on by default in coarse models (the device data are fitted with them), see via_rectangles()
+            via_rectangles = get_optional_setting(settings, 'via_rectangles', thermal_plan['mode'] == 'coarse')
+            if (fill_factor_correction or via_rectangles or thermal_plan['footprints']) and allpolygons.via_originals:
+                # blocks and rectangles take their fill factor from the merged vias they replace
+                allpolygons.compute_via_fill_factors()
+                fill_factors_computed = True
+            # coarse devices: their shapes as one block per layer group, per the device data
+            allpolygons, block_messages = util_thermal_devices.device_blocks(thermal_plan, allpolygons, metals_list)
+            thermal_plan['messages'].extend(block_messages)
+            thermal_plan['messages'].extend(util_thermal_devices.fitted_with_notes(thermal_plan, via_rectangles))
         except util_thermal_devices.ThermalDeviceError as e:
             raise _thermal_setup_error(str(e))
+        if via_rectangles:
+            allpolygons, rectangle_layers, rectangle_messages = util_gds_reader.via_rectangles(allpolygons, metals_list)
+            thermal_plan['fill_factor_layers'] = sorted(set(thermal_plan.get('fill_factor_layers', ())) | set(rectangle_layers))
+            thermal_plan['messages'].extend(rectangle_messages)
+        thermal_plan['via_rectangles'] = bool(via_rectangles)
         for line in thermal_plan['messages']:
             print(line)
         thermal_objects = _thermal_objects_with_footprints(thermal_objects, thermal_plan['footprints'])
@@ -2185,9 +2237,7 @@ def create_model (excite_ports, settings):
     # thin layers along all faces of filled conductors (skin effect), see add_conductor_skin_cores(); not for thermal
     skin_layers = skin_layers and filled_metals_em
 
-    # scale via conductivity (thermal: heat conductivity) by the fill factor of merged via arrays
-    fill_factor_correction = get_optional_setting(settings, 'fill_factor_correction', False)
-    if fill_factor_correction:
+    if fill_factor_correction and not fill_factors_computed:
         if allpolygons.via_originals:
             allpolygons.compute_via_fill_factors()
         else:
@@ -2458,7 +2508,15 @@ def create_model (excite_ports, settings):
             gmsh.model.setEntityName(dim=3, tag=piece_tag, name=dielectric_names[original_tag])
         dielectric_pieces.extend(pieces)
     dielectric_volume_dimtags = dielectric_pieces
-    
+
+    if elmer_thermal and thermal_plan['footprints']:
+        # a coarse heat source must stay one simple box: cut the volumes it overlaps (the device's own Activ
+        # shape, at the same height) away from it, so that fragment() below doesn't split it along their outlines
+        coarse_names = {f'source_{layer}' for layer in thermal_plan['footprints']}
+        coarse_dimtags = [(3, tag) for name, tags in thermalsource_dimtags_created_3D.items() if name in coarse_names
+                          for tag in tags]
+        _cut_volumes_from_coarse_sources(coarse_dimtags, dielectric_volume_dimtags, via_fill_factor_by_tag)
+
     # Now embed/fragment metal and dielectric volumes, return value geom_map keeps mapping between original tags and new tags after fragmenting
 
     geom_dimtags = [x for x in gmsh.model.occ.getEntities(dim=3)]
@@ -2753,11 +2811,13 @@ def create_model (excite_ports, settings):
         volume_list = metal_volume_dict[key]
         if len(volume_list)>0:
             via_metal = metals_list.getbylayername(key)
-            if fill_factor_correction and via_metal is not None and via_metal.is_via:
+            # the blocks of coarse devices and the via rectangles always take their fill factor (thermal only)
+            thermal_fill = elmer_thermal and key in thermal_plan.get('fill_factor_layers', ())
+            if via_metal is not None and ((fill_factor_correction and via_metal.is_via) or thermal_fill):
                 # one physical group (and later one material) per range of similar fill factor
                 buckets = _bucket_by_fill_factor([(tag, final_fillfactor_by_tag.get(tag, 1.0)) for tag in volume_list])
                 via_material = materials_list.get_by_name(via_metal.material)
-                print(f'Fill factor correction for via layer {key}: {len(buckets)} group(s)')
+                print(f'Fill factor correction for {"via " if via_metal.is_via else ""}layer {key}: {len(buckets)} group(s)')
                 used_groupnames = set()
                 for i, bucket in enumerate(buckets):
                     groupname = f'{key}_x{bucket["mean_fill_factor"]:.2f}'
@@ -3896,8 +3956,17 @@ def create_model (excite_ports, settings):
         # so a retry would be skipped silently ("I'm busy!"). With 0, the failed volumes are
         # left without elements instead, which is checked here.
         def volumes_without_mesh ():
+            empty = [tag for _, tag in gmsh.model.getEntities(3)
+                     if sum(len(e) for e in gmsh.model.mesh.getElements(3, tag)[1]) == 0]
+            if empty:
+                return empty
+            # Elements whose nodes belong to no entity: a full-chip thermal model (seed 2, after seed 1 failed in
+            # boundary recovery) had 14 tetrahedra and 4 triangles at one spot with such a node, with no error from
+            # gmsh. The .msh file then refers to node 0 there, and ElmerGrid crashes (segmentation fault). Treat
+            # these volumes as failed, so that the next seed or HXT is tried.
+            known = set(gmsh.model.mesh.getNodes()[0].tolist())
             return [tag for _, tag in gmsh.model.getEntities(3)
-                    if sum(len(e) for e in gmsh.model.mesh.getElements(3, tag)[1]) == 0]
+                    if any(not known.issuperset(nodes.tolist()) for nodes in gmsh.model.mesh.getElements(3, tag)[2])]
 
         def degenerate_elements ():
             """[(volume name, element center)] of the 3D elements with (almost) zero or negative volume."""
@@ -3973,7 +4042,7 @@ def create_model (excite_ports, settings):
         # never write an incomplete mesh, e.g. a surface-only mesh that Palace would read as 2D
         unmeshed = volumes_without_mesh()
         if unmeshed:
-            print(f'ERROR: 3D meshing failed, {len(unmeshed)} volume(s) without mesh elements.')
+            print(f'ERROR: 3D meshing failed, {len(unmeshed)} volume(s) without mesh elements or with elements on nodes outside the mesh.')
             exit(1)
 
         # A coarse mesh around small conductors (e.g. 0.7 um metal fingers with a cell size of several um) can leave

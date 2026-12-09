@@ -148,6 +148,7 @@ the results command needs nothing but the run folder, and no GUI has to pass any
     "thermal_map": "../../thermal_npn13G2_Nx4_thermalmap.json",
     "technology": "ihp_sg13",
     "device_heat_sources": "coarse",
+    "via_rectangles": true,
     "reference_temperature_K": 298.0,
     "substrate_table": {"name": "Si_vs_T_IHP", "points": [[295.0, 85.0], [298.15, 83.01], [313.15, 77.75]]},
     "sources": [
@@ -161,6 +162,10 @@ the results command needs nothing but the run folder, and no GUI has to pass any
             "footprint_rect_um": [-2.45, -2.43, 8.0, 2.88],
             "footprint_from": "shape",
             "mesh_size_um": 2.0,
+            "blocks": {"Cont": {"layers": ["Cont", "EMITTER_CONTACT"], "shapes": 6,
+                                "rect_um": [-0.825, -1.22, 6.375, 1.21], "fill_factor": 0.1304},
+                       "Metal1": {"layers": ["Metal1"], "shapes": 6,
+                                  "rect_um": [-0.975, -1.26, 6.525, 1.46], "fill_factor": 0.4613}},
             "device": "npn13G2@0,0",
             "instance": null,
             "pcell": "npn13G2",
@@ -170,6 +175,8 @@ the results command needs nothing but the run folder, and no GUI has to pass any
 }
 ```
 
+- `via_rectangles`: whether the model's via shapes were drawn as rectangles (`settings['via_rectangles']`, on by
+  default in a coarse model).
 - `reference_temperature_K`: the lowest constant temperature of the model, the reference of every temperature rise.
 - `thermal_map`, `technology`: `null` for a model without a map. `stackup`, `gds`: the files the model was built
   from, `null` if gds2palace doesn't know them.
@@ -178,7 +185,10 @@ the results command needs nothing but the run folder, and no GUI has to pass any
   sources. The results command takes the table from here, so it doesn't need the stackup file.
 - Per heat source: `body` is the Elmer body (`source_<layer>`); `method` is `"detailed"` or `"coarse"`;
   `footprint_um` (W, L), `footprint_rect_um` (in the GDS's coordinates) and `footprint_from` only for `coarse`; `mesh_size_um` is the mesh size at the source
-  (`refined_cellsize`, or that layer's `refined_cellsize_override`). The device keys come from the map, `null`
+  (`refined_cellsize`, or that layer's `refined_cellsize_override`). `blocks` (optional, `coarse` only): the device's
+  shapes that became one block each (see `blocks` in section 5), named by the block's first layer: its layers, the
+  number of shapes, the block (`rect_um`) and its fill factor (the shapes' area inside the footprint over the
+  block's area). The device keys come from the map, `null`
   without one. `note` (optional): why a source of a coarse model stays detailed (`not in the thermal map`, `no
   footprint`, `footprint cut by the region`, ...).
 - Sources are listed by device and instance, and the layer is one field among them: the format doesn't assume one
@@ -218,6 +228,7 @@ and never use another technology's values.
         "thermal_mesh_growth": 0.3,
         "merge_polygon_size_um": 2.0,
         "fill_factor_correction": true,
+        "via_rectangles": true,
         "meshsize_max_um": 100.0,
         "total_thickness_um": 750.0,
         "region_um": 1000.0
@@ -229,6 +240,7 @@ and never use another technology's values.
     "devices": {
         "npn13G2": {
             "model": "halfspace_footprint",
+            "blocks": [["Cont", "EMITTER_CONTACT"], ["Metal1"]],
             "substrate_share": 0.89,
             "rth": {"rule": "power_law", "variable": "Nx", "range": [1, 10],
                     "mean": {"a": 9594.0, "p": -0.846}, "peak": {"a": 10593.0, "p": -0.842}},
@@ -248,7 +260,8 @@ and never use another technology's values.
 ```
 
 - `fitted_with`: the conditions of the fit. The values hold for this stackup's substrate, EPI and footprint layer;
-  a change there is the user's responsibility (the thermal guide says so). `substrate_table` names the k(T) table
+  a change there is the user's responsibility (the thermal guide says so). gds2palace warns when a coarse model's
+  `via_rectangles` differs from the fit's. `substrate_table` names the k(T) table
   of the fit; the results command reads the table itself from the model's stackup.
 - `reference`: the conditions of every `Rth` value: backside temperature and power per emitter.
 - `mesh_factor`: the footprint term of `R_corr` is `R_halfspace(W, L) · (a − b · h / √(W·L))`, valid for
@@ -260,6 +273,14 @@ and never use another technology's values.
 - Per device type (the pcell name): `model` names the correction model; `halfspace_footprint` is the only one so far,
   and a device class with other physics adds a model, not a new format. `substrate_share` is the exponent of the
   substrate's k(T) in the Kirchhoff transform of `R_corr`.
+- `blocks` (optional): groups of stackup layers whose shapes at a coarse device gds2palace replaces by one block
+  each, with a fill factor that keeps the material's share (applied also without `fill_factor_correction`). For a
+  via group, the shapes inside the footprint; for a conductor group, the parts inside the footprint, while the
+  parts outside it (the wiring) stay as drawn. The layers of one group must agree in kind, z range and material,
+  else gds2palace stops with an error; layers that the stackup doesn't have are left out. For the npn13G2 the
+  groups are its contacts with the emitter windows (0.07 µm wide) and its Metal1: as drawn, they would set the mesh
+  at every device. The `Rth` values were fitted with the blocks, so the key belongs to the device data, not to the
+  user's settings. A device type without `blocks` keeps its shapes as drawn.
 - `rth`: `Rth_device` from the mean and from the peak temperature. One rule type, `power_law`:
   `Rth = a · variable^p` over `range`. A device with a length parameter (`by`) has one law per length in `laws`;
   between two lengths, `log(a)` and `p` are interpolated linearly over `log(length)`. Outside `range` or

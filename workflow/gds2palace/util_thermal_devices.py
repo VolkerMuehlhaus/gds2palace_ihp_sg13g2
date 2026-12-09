@@ -36,6 +36,7 @@ come from the study thermal_simulation_IHP; the file format is described in
 more_examples/thermal_simulation_using_Elmer/thermal_model_files.md, section 5.
 """
 
+import copy
 import json
 import math
 import os
@@ -458,6 +459,141 @@ def plan_sources(settings, allpolygons, thermal_objects, metals_list, mesh_size=
             "messages": messages}
 
 
+def polygon_layernum(layer, polygons, metals_list):
+    """The layer number of a stackup layer as the polygons carry it (the stackup has it as text)."""
+    for p in polygons:
+        if metals_list.getbylayernumber(p.layernum) is layer:
+            return p.layernum
+    try:
+        return int(layer.layernum)
+    except (TypeError, ValueError):
+        return layer.layernum
+
+
+def _block_layers(names, metals_list, pcell):
+    """The stackup layers of one block of the device data, the ones present in this stackup. They must be of one
+    kind (via or conductor), with the same z range and material: the block lies on the first of them."""
+    layers = [metals_list.getbylayername(name) for name in names]
+    layers = [layer for layer in layers if layer is not None]
+    if not layers:
+        return []
+    first = layers[0]
+    for layer in layers[1:]:
+        if (layer.is_via != first.is_via or layer.is_sheet or first.is_sheet or layer.material != first.material
+                or abs(layer.zmin - first.zmin) > 1e-6 or abs(layer.zmax - first.zmax) > 1e-6):
+            raise ThermalDeviceError(
+                f"Device data of {pcell}: the block {names} joins layers of different kind, z range or material "
+                f"({first.name} and {layer.name} in this stackup). A block lies on one layer: its layers must "
+                "agree.")
+    return layers
+
+
+def device_blocks(plan, allpolygons, metals_list, data_folder=None):
+    """Replace the small shapes of each coarse device by one block per layer group, as its device data say (key
+    'blocks' of the device type: a list of layer groups, e.g. [["Cont", "EMITTER_CONTACT"], ["Metal1"]]). A coarse
+    model then has no features much smaller than its mesh at the devices; the device data were fitted with the same
+    blocks. Device types without 'blocks' and technologies without device data are left as they are.
+
+    Per footprint and layer group, on the group's first layer:
+    - via layers: the shapes that lie inside the footprint become their bounding box; its fill factor is their
+      area (times their own fill factor) over the box area.
+    - conductor layers: the shapes that reach into the footprint are joined; their part inside the footprint
+      becomes its bounding box, with the covered fraction as fill factor; the parts outside stay, solid.
+    The fill factor always applies (plan['fill_factor_layers']), also without settings['fill_factor_correction'].
+
+    Returns (allpolygons, messages): a copy of allpolygons with the blocks (the original stays unchanged, for other
+    models of the same script), and lines to print. Adds 'blocks' to the plan's source records."""
+    footprints = plan.get("footprints") or {}
+    if not footprints:
+        return allpolygons, []
+    try:
+        data = read_device_data(((plan.get("map") or {}).get("technology")), data_folder)
+    except ValueError as e:
+        raise ThermalDeviceError(str(e))
+    if not data:
+        return allpolygons, []
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+    from .util_gds_reader import gds_polygon, polygon_shape, polygons_from_shape
+
+    def rectangle(layernum, x1, y1, x2, y2, fill_factor):
+        block = gds_polygon(layernum)
+        for x, y in ((x1, y1), (x2, y1), (x2, y2), (x1, y2)):
+            block.add_vertex(x, y)
+        block.process_pts()
+        block.fill_factor = fill_factor
+        block.device_block = True
+        return block
+
+    records = {r["layer"]: r for r in plan.get("sources", [])}
+    polygons = list(allpolygons.polygons)
+    count = {}
+    eps = 1e-6
+    for layer, (rect, _target) in sorted(footprints.items()):
+        record = records.get(layer, {})
+        pcell = record.get("pcell")
+        for names in (data["devices"].get(pcell) or {}).get("blocks") or []:
+            layers = _block_layers(names, metals_list, pcell)
+            if not layers:
+                continue
+            ids = {id(layer_) for layer_ in layers}
+            on_group = [p for p in polygons if id(metals_list.getbylayernumber(p.layernum)) in ids]
+            footprint = box(*rect)
+            if layers[0].is_via:
+                shapes = [p for p in on_group if p.xmin >= rect[0] - eps and p.ymin >= rect[1] - eps
+                          and p.xmax <= rect[2] + eps and p.ymax <= rect[3] + eps]
+                if not shapes:
+                    continue
+                x1, y1 = min(p.xmin for p in shapes), min(p.ymin for p in shapes)
+                x2, y2 = max(p.xmax for p in shapes), max(p.ymax for p in shapes)
+                area = sum(polygon_shape(p).area * p.fill_factor for p in shapes)
+                fill_factor = min(1.0, area / ((x2 - x1) * (y2 - y1)))
+                new = [rectangle(polygon_layernum(layers[0], polygons, metals_list), x1, y1, x2, y2, fill_factor)]
+            else:
+                shapes = [p for p in on_group if p.xmax > rect[0] + eps and p.xmin < rect[2] - eps
+                          and p.ymax > rect[1] + eps and p.ymin < rect[3] - eps]
+                joined = unary_union([polygon_shape(p) for p in shapes]) if shapes else None
+                inner = joined.intersection(footprint) if joined is not None else None
+                if inner is None or inner.area <= eps:
+                    continue
+                x1, y1, x2, y2 = inner.bounds
+                fill_factor = min(1.0, inner.area / ((x2 - x1) * (y2 - y1)))
+                layernum = polygon_layernum(layers[0], polygons, metals_list)
+                new = [rectangle(layernum, x1, y1, x2, y2, fill_factor)]
+                new += polygons_from_shape(joined.difference(box(x1, y1, x2, y2)), layernum)
+            drop = {id(p) for p in shapes}
+            polygons = [p for p in polygons if id(p) not in drop] + new
+            record.setdefault("blocks", {})[layers[0].name] = {
+                "layers": [layer_.name for layer_ in layers], "shapes": len(shapes),
+                "rect_um": [round(v, 4) for v in (x1, y1, x2, y2)], "fill_factor": round(fill_factor, 4)}
+            count[layers[0].name] = count.get(layers[0].name, 0) + 1
+    if not count:
+        return allpolygons, []
+    plan["fill_factor_layers"] = sorted(set(plan.get("fill_factor_layers", ())) | set(count))
+    result = copy.copy(allpolygons)
+    result.polygons = polygons
+    lines = ", ".join(f"{name} of {n} device(s)" for name, n in sorted(count.items()))
+    return result, [f"Coarse devices: their shapes as one block per layer: {lines}"]
+
+
+def fitted_with_notes(plan, via_rectangles, data_folder=None):
+    """A warning if a coarse model's via rectangles (settings['via_rectangles']) differ from those of the device data's
+    fit (fitted_with.via_rectangles): the correction holds for the geometry it was fitted with."""
+    if not plan.get("footprints"):
+        return []
+    technology = (plan.get("map") or {}).get("technology")
+    try:
+        data = read_device_data(technology, data_folder)
+    except ValueError:
+        return []
+    fitted = ((data or {}).get("fitted_with") or {}).get("via_rectangles")
+    if fitted is None or bool(fitted) == bool(via_rectangles):
+        return []
+    return [f"Warning: the device data of {technology} were fitted {'with' if fitted else 'without'} via rectangles, "
+            f"this model is {'with' if via_rectangles else 'without'} (settings['via_rectangles']). The device "
+            "temperatures' correction holds for the geometry it was fitted with."]
+
+
 def _relative(path, folder):
     if not path:
         return None
@@ -497,6 +633,7 @@ def write_sources_record(sim_path, plan, thermal_objects, stackup=None, gds=None
         "thermal_map": _relative(plan["map_path"], sim_path),
         "technology": thermal_map.get("technology"),
         "device_heat_sources": plan["mode"],
+        "via_rectangles": plan.get("via_rectangles", False),
         "reference_temperature_K": min(temps) if temps else None,
         "substrate_table": _substrate_table(plan, materials_list) if plan["footprints"] else None,
         "sources": plan["sources"],

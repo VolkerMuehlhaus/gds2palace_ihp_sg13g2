@@ -6,10 +6,11 @@
     "stackup": "SG13G2_FEM_200um.xml",
     "substrate_table": "Si_vs_T_IHP",
     "k_substrate_W_per_mK": 83.0,
-    "gds2palace": "0.13.2 (commit ec40eca)",
+    "gds2palace": "0.13.3+ (branch coarse-thermal, commit PENDING), coarse mode with device blocks and via rectangles",
     "thermal_mesh_growth": 0.3,
     "merge_polygon_size_um": 2.0,
     "fill_factor_correction": true,
+    "via_rectangles": true,
     "meshsize_max_um": 100.0,
     "total_thickness_um": 750.0,
     "region_um": 1000.0
@@ -19,10 +20,10 @@
     "power_per_emitter_W": 1e-05
   },
   "mesh_factor": {
-    "a": 0.956,
-    "b": 0.272,
+    "a": 0.953,
+    "b": 0.267,
     "max_h_um": 2.0,
-    "source": "thermal_simulation_IHP commit 9abd3e5: testcases/transistor_meshsize/npn13G2_coarse_model (formula.csv; TRANS footprints of npn13G2 Nx = 1-10 at h = 0.5-5 um; h = 5 um not supported)"
+    "source": "thermal_simulation_IHP commit PENDING: testcases/transistor_meshsize/npn13G2_coarse_model (formula.csv; TRANS and 5 um footprints of npn13G2 Nx = 1-10 at h = 0.5-5 um, built with device_heat_sources = coarse; h = 5 um not supported)"
   },
   "detailed_mesh": {
     "pcells": ["rhigh", "rppd", "rsil"],
@@ -32,6 +33,7 @@
   "devices": {
     "npn13G2": {
       "model": "halfspace_footprint",
+      "blocks": [["Cont", "EMITTER_CONTACT"], ["Metal1"]],
       "substrate_share": 0.89,
       "rth": {
         "rule": "power_law",
@@ -53,6 +55,7 @@
     },
     "npn13G2L": {
       "model": "halfspace_footprint",
+      "blocks": [["Cont"], ["Metal1"]],
       "substrate_share": 0.89,
       "rth": {
         "rule": "power_law",
@@ -117,6 +120,7 @@
     },
     "npn13G2V": {
       "model": "halfspace_footprint",
+      "blocks": [["Cont"], ["Metal1"]],
       "substrate_share": 0.89,
       "rth": {
         "rule": "power_law",

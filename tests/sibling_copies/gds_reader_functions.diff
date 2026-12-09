@@ -1,4 +1,4 @@
-only in gds2palace_ihp_sg13g2: _fracture_valid_pieces, _is_benign_single_keyhole, _repair_malformed_polygons, _union_reference, all_polygons_list.get_drawn_bounding_box, all_polygons_list.update_bounding_box
+only in gds2palace_ihp_sg13g2: _fracture_valid_pieces, _is_benign_single_keyhole, _rectangle_clusters, _repair_malformed_polygons, _union_reference, all_polygons_list.get_drawn_bounding_box, all_polygons_list.update_bounding_box, polygon_shape, polygons_from_shape, via_rectangles
 only in openems_ihp_sg13g2: 
 == all_bounding_box_list.get_layer_bounding_box
 @@
@@ -9,6 +9,7 @@ only in openems_ihp_sg13g2:
 == all_polygons_list.__init__
 @@
 -    self.derived_layernums = set()
+-    self.merge_polygon_size = 0
 == all_polygons_list.add_polygon
 @@
 -def add_polygon(self, xy, layernum, is_port=False):
@@ -21,6 +22,8 @@ only in openems_ihp_sg13g2:
 +    poly.is_via = is_via
 == all_polygons_list.merge
 @@
+-    self.merge_polygon_size = max(getattr(self, 'merge_polygon_size', 0) or 0, getattr(another_polygons_list, 'merge_polygon_size', 0) or 0)
+@@
 -    self.derived_layernums |= getattr(another_polygons_list, 'derived_layernums', set())
 == gds_polygon.__init__
 @@
@@ -30,6 +33,8 @@ only in openems_ihp_sg13g2:
 -    mystr = 'Layer = ' + layer_text(self.layernum) + ', Polygon = ' + str(self.pts)
 +    mystr = 'Layer = ' + layer_text(self.layernum) + ', Polygon = ' + str(self.pts) + ', Via = ' + str(self.is_via)
 == read_gds
+@@
+-        all_polygons.merge_polygon_size = merge_polygon_size
 @@
 -            all_polygons.derived_layernums = set(derived_layers.getlayernumbers())
 @@
