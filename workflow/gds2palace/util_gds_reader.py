@@ -304,6 +304,16 @@ class gds_polygon:
     return mystr
 
 
+def print_unmerged_vias_note (unmerged_layers):
+  """The note for via layers where via array merging merged nothing (see all_polygons_list.compute_via_fill_factors)."""
+  if unmerged_layers:
+    print(f'Note: via array merging did not merge any vias on layer(s) {", ".join(str(n) for n in unmerged_layers)}, '
+          'all fill factors are 1.0 there. If the vias in this GDSII file are already merged (e.g. by '
+          'an older gds_prepare_for_EM or setupEM Tools > Simplify GDS), fill factor correction is not possible: '
+          'the original vias are not in the file, and the merged vias are treated as solid metal. '
+          'gds_prepare_for_EM 1.10.0 and newer stores the fill factor on each merged via.')
+
+
 class all_polygons_list:
   """
   Class instance holds all polygon data (all polygons with their layer data etc)
@@ -324,9 +334,11 @@ class all_polygons_list:
     # read_gds' merge_polygon_size: via shapes this close belong together (via_rectangles)
     self.merge_polygon_size = 0
 
-  def compute_via_fill_factors (self):
+  def compute_via_fill_factors (self, note=True):
     """Set fill_factor on every polygon of a via layer that went through via array merging,
     from its overlap with the unmerged vias. Polygons on other layers keep fill_factor 1.0.
+    Returns the via layers where nothing was merged. With note=False the caller prints the note
+    for them (print_unmerged_vias_note), e.g. after coarse device blocks took some layers' vias.
     """
     unmerged_layers = []
     for layernum, original_vias in self.via_originals.items():
@@ -346,12 +358,15 @@ class all_polygons_list:
       # nothing merged, every fill factor 1.0: often the vias in the file are already merged
       if not stored and len(layer_polys) == len(original_vias) and all(abs(f - 1.0) < 1e-6 for f in fill_factors):
         unmerged_layers.append(layernum)
-    if unmerged_layers:
-      print(f'Note: via array merging did not merge any vias on layer(s) {", ".join(str(n) for n in unmerged_layers)}, '
-            'all fill factors are 1.0 there. If the vias in this GDSII file are already merged (e.g. by '
-            'an older gds_prepare_for_EM or setupEM Tools > Simplify GDS), fill factor correction is not possible: '
-            'the original vias are not in the file, and the merged vias are treated as solid metal. '
-            'gds_prepare_for_EM 1.10.0 and newer stores the fill factor on each merged via.')
+    if note:
+      print_unmerged_vias_note(unmerged_layers)
+    return unmerged_layers
+
+  def drop_layers_in_device_blocks (self, layernums):
+    """The layers of layernums that still have shapes outside coarse device blocks: a layer whose vias all went
+    into device blocks (util_thermal_devices.device_blocks) needs no note about its unmerged vias."""
+    return [layernum for layernum in layernums
+            if any(poly.layernum == layernum and not getattr(poly, 'device_block', False) for poly in self.polygons)]
 
   def print_layers (self, metals_list=None):
     """Print what was read into which layer, for checking a model: per layer the stackup layer name(s), the

@@ -2201,12 +2201,15 @@ def create_model (excite_ports, settings):
                 unit=unit)
             # via rectangles: on by default in coarse models (the device data are fitted with them), see via_rectangles()
             via_rectangles = get_optional_setting(settings, 'via_rectangles', thermal_plan['mode'] == 'coarse')
+            unmerged_layers = []
             if (fill_factor_correction or via_rectangles or thermal_plan['footprints']) and allpolygons.via_originals:
                 # blocks and rectangles take their fill factor from the merged vias they replace
-                allpolygons.compute_via_fill_factors()
+                unmerged_layers = allpolygons.compute_via_fill_factors(note=False)
                 fill_factors_computed = True
             # coarse devices: their shapes as one block per layer group, per the device data
             allpolygons, block_messages = util_thermal_devices.device_blocks(thermal_plan, allpolygons, metals_list)
+            # no note on layers whose vias all went into device blocks (e.g. npn13G2's single emitter windows)
+            util_gds_reader.print_unmerged_vias_note(allpolygons.drop_layers_in_device_blocks(unmerged_layers))
             thermal_plan['messages'].extend(block_messages)
             thermal_plan['messages'].extend(util_thermal_devices.fitted_with_notes(thermal_plan, via_rectangles))
         except util_thermal_devices.ThermalDeviceError as e:

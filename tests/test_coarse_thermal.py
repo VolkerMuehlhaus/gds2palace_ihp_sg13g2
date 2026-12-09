@@ -246,6 +246,23 @@ def test_coarse_device_blocks(stackup, merge_polygon_size):
     assert allpolygons.polygons == before
 
 
+@pytest.mark.parametrize("mode, noted", [("coarse", False), ("detailed", True)])
+def test_no_unmerged_note_for_vias_in_device_blocks(stackup, capsys, mode, noted):
+    """The emitter windows are single vias, nothing to merge: in a coarse model they go into the Cont block,
+    so the note about vias merged before stays away; a detailed model keeps it."""
+    metals_list = stackup[2]
+    allpolygons, _ = read_layout(stackup, 2.0)
+    unmerged = allpolygons.compute_via_fill_factors(note=False)
+    emitter = metals_list.getbylayername("EMITTER_CONTACT")
+    (emitter_id,) = {p.layernum for p in allpolygons.polygons if metals_list.getbylayernumber(p.layernum) is emitter}
+    assert emitter_id in unmerged
+    assert capsys.readouterr().out.count("did not merge") == 0
+    plan = util_thermal_devices.plan_sources({"thermal_map": MAP, "device_heat_sources": mode}, allpolygons,
+                                             thermal_objects(), metals_list, mesh_size=lambda layer: 2.0)
+    blocked, _ = util_thermal_devices.device_blocks(plan, allpolygons, metals_list)
+    assert (emitter_id in blocked.drop_layers_in_device_blocks(unmerged)) == noted
+
+
 def test_metal1_outside_the_footprint_stays(stackup):
     """Metal1 that reaches out of the footprint keeps its part outside, solid: the total Metal1 area outside the
     block is the same as before."""

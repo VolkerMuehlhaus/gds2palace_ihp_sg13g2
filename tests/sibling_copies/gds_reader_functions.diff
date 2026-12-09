@@ -1,4 +1,4 @@
-only in gds2palace_ihp_sg13g2: _fracture_valid_pieces, _is_benign_single_keyhole, _rectangle_clusters, _repair_malformed_polygons, _union_reference, all_polygons_list.get_drawn_bounding_box, all_polygons_list.update_bounding_box, polygon_shape, polygons_from_shape, via_rectangles
+only in gds2palace_ihp_sg13g2: _fracture_valid_pieces, _is_benign_single_keyhole, _rectangle_clusters, _repair_malformed_polygons, _union_reference, all_polygons_list.drop_layers_in_device_blocks, all_polygons_list.get_drawn_bounding_box, all_polygons_list.update_bounding_box, polygon_shape, polygons_from_shape, print_unmerged_vias_note, via_rectangles
 only in openems_ihp_sg13g2: 
 == all_bounding_box_list.get_layer_bounding_box
 @@
@@ -20,6 +20,16 @@ only in openems_ihp_sg13g2:
 +def add_rectangle(self, x1, y1, x2, y2, layernum, is_port=False, is_via=False):
 @@
 +    poly.is_via = is_via
+== all_polygons_list.compute_via_fill_factors
+@@
+-def compute_via_fill_factors(self, note=True):
++def compute_via_fill_factors(self):
+@@
+-    if note:
+-        print_unmerged_vias_note(unmerged_layers)
+-    return unmerged_layers
++    if unmerged_layers:
++        print(f"Note: via array merging did not merge any vias on layer(s) {', '.join((str(n) for n in unmerged_layers))}, all fill factors are 1.0 there. If the vias in this GDSII file are already merged (e.g. by an older gds_prepare_for_EM or setupEM Tools > Simplify GDS), fill factor correction is not possible: the original vias are not in the file, and the merged vias are treated as solid metal. gds_prepare_for_EM 1.10.0 and newer stores the fill factor on each merged via.")
 == all_polygons_list.merge
 @@
 -    self.merge_polygon_size = max(getattr(self, 'merge_polygon_size', 0) or 0, getattr(another_polygons_list, 'merge_polygon_size', 0) or 0)
