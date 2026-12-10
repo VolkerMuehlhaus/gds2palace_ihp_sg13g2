@@ -337,7 +337,7 @@ python -m gds2palace.util_thermal_devices <run folder>
 It writes `<model>_temperatures.csv` with one row per heat source: the temperature of the footprint, and the device
 temperature (`T_device_mean_K`, `T_device_max_K`), which is the footprint's plus the correction from the device
 data at the device's power and temperature. The columns are described in
-[thermal_model_files.md](thermal_model_files.md). setupThermal shows the same table.
+[thermal_model_files.md](../../doc/file_formats/thermal_model_files.md). setupThermal shows the same table.
 
 ### Resistors and other devices
 
