@@ -137,7 +137,7 @@ A heat source takes the z range and the material of its target layer, not its sh
 ### Transistors
 
 - **Heat source:** a transistor dissipates its heat in a thin layer at the top of the silicon. With `Activ` as the target, the heat source is ten times thicker and the device comes out about a quarter too cool.
-- **Emitter contact:** an npn13G2's emitter is connected to Metal1 directly over its emitter window, without `Cont` (IHP's LVS deck connects EmWind to Metal1). The thermal export therefore draws the emitter windows on `Cont` (KLayout EM Export newer than 0.6.1). Without them, the heat reaches the emitter's Metal1 only through 0.64 µm of oxide. npn13G2L and npn13G2V connect their emitters through `Cont`, which their layouts draw.
+- **Emitter contact:** an npn13G2's emitter is connected to Metal1 directly over its emitter window, without `Cont` (IHP's LVS deck connects EmWind to Metal1). The thermal export therefore draws the emitter windows on `Cont` (KLayout EM Export 0.7.0 and newer). Without them, the heat reaches the emitter's Metal1 only through 0.64 µm of oxide. npn13G2L and npn13G2V connect their emitters through `Cont`, which their layouts draw.
 
 Thermal resistance of an npn13G2 with 8 emitters (750 µm substrate, vias merged at 2 µm with `fill_factor_correction`), against the 1747 K/W of the PDK's transistor model:
 

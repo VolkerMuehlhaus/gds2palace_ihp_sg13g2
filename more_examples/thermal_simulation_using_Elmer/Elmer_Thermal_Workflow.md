@@ -166,7 +166,7 @@ With 10 µm, 5 of 40 orders still failed.
 
 ### 3D meshing without gmsh's random node move
 
-gds2palace (newer than 0.13.3) makes the first 3D mesh without gmsh's random move of the surface nodes, which made large models mesh or fail by chance. A line "3D mesh repaired at ... node(s)" is normal. If the mesh fails, gds2palace meshes again by itself with other random seeds.
+gds2palace (0.14.0 and newer) makes the first 3D mesh without gmsh's random move of the surface nodes, which made large models mesh or fail by chance. A line "3D mesh repaired at ... node(s)" is normal. If the mesh fails, gds2palace meshes again by itself with other random seeds.
 
 When zero-volume elements remain, lower `stacked_edge_refinement` (e.g. to 2), or use a finer mesh where it is much coarser than the conductors. When gmsh crashes in 3D meshing, run the model again with the `settings['mesh_random_seed']` that the message names.
 

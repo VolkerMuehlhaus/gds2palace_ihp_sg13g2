@@ -293,7 +293,7 @@ is the complete list, search for `get_optional_setting`):
 | `meshsize_max` | `70` | Upper limit of the mesh size, in `unit` |
 | `refined_cellsize_override` | `[]` | Per-layer mesh size, e.g. `[['Metal3', 10], ['Metal2', 2]]` |
 | `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (0.13.3 and newer). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in the thermal guide |
-| `mesh_random_seed` | `None` (gmsh's 1) | gmsh's `Mesh.RandomSeed` for the 3D mesh (newer than 0.13.3); the retries after a failed 3D mesh or zero-volume elements use the next two seeds. Set another value only when gds2palace says so, after gmsh crashed in 3D meshing |
+| `mesh_random_seed` | `None` (gmsh's 1) | gmsh's `Mesh.RandomSeed` for the 3D mesh (0.14.0 and newer); the retries after a failed 3D mesh or zero-volume elements use the next two seeds. Set another value only when gds2palace says so, after gmsh crashed in 3D meshing |
 | `substrate_refinement` | `False` | Extra refinement into the substrate, rarely needed |
 | `order` | `2` | FEM basis order: 1 = quick check only, 2 = normal, 3 = most accurate (Palace only) |
 | `adaptive_mesh_iterations` | `0` | Palace adaptive mesh refinement (AMR) passes |
@@ -317,7 +317,7 @@ is the complete list, search for `get_optional_setting`):
 | `iterative` | `False` for Elmer EM, `True` for Elmer thermal | Elmer linear solver: iterative or direct (EM: MUMPS, thermal: UMFPACK) |
 | `ELMER_MPI_THREADS` | `1` | Elmer: number of MPI processes; the mesh is partitioned for them and `run_elmer` starts `mpirun`/`mpiexec` |
 | `heat_flux_output` | `False` | Elmer thermal: also write heat flux (W/m²) and temperature gradient (K/m), per body, to the result file |
-| `device_heat_sources` | `'detailed'` | Elmer thermal (newer than 0.13.3): `'coarse'` replaces each transistor's heat shapes by its footprint from the thermal map of the KLayout thermal export, for a coarse mesh; the results command adds the device temperature. See "Coarse device models" below |
+| `device_heat_sources` | `'detailed'` | Elmer thermal (0.14.0 and newer): `'coarse'` replaces each transistor's heat shapes by its footprint from the thermal map of the KLayout thermal export, for a coarse mesh; the results command adds the device temperature. See "Coarse device models" below |
 | `thermal_map` | `<gds stem>_thermalmap.json` next to the GDS | Elmer thermal: the thermal map of the KLayout thermal export, for `device_heat_sources` and the device names in the results |
 
 **Unknown keys are silently ignored.** A typo such as `settings['nogui']`
@@ -493,7 +493,7 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     and `temperature grad`, per body). `python -m gds2palace.scripts.thermal_summary <path>`
     prints them. The heat flow always adds up to the input power, so it is
     no mesh check: for that, compare with a run with a finer mesh.
-  - Coarse device models (newer than 0.13.3): with
+  - Coarse device models (0.14.0 and newer): with
     `settings['device_heat_sources'] = 'coarse'`, every device of the thermal
     map with a footprint gets that rectangle as its heat source (on `Activ`
     for SG13G2), so the mesh at the devices can be coarse (`refined_cellsize`
@@ -524,7 +524,7 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     volumes without mesh, zero-volume elements), depending on gmsh's random
     seed, the polygon order and the operating system, so one passing run
     proved nothing. The cause was gmsh's random move of the surface nodes
-    before the 3D step. Newer than 0.13.3, gds2palace makes the first 3D mesh
+    before the 3D step. gds2palace 0.14.0 and newer makes the first 3D mesh
     without it and repairs the nodes that gmsh then adds on a surface ("3D
     mesh repaired at ... node(s)" is normal, not a warning). Only when that
     mesh fails, it meshes again with gmsh's random move and the next two

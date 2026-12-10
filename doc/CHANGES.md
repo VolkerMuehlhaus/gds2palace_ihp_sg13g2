@@ -6,6 +6,7 @@ This is an (incomplete) list of changes and new features.
 
 The main new features of the last months, with the version that brought them:
 
+- **Coarse device models in thermal simulations**: a whole chip meshed coarsely, with the temperature of each transistor (0.14.0)
 - **Fill factor correction for vias merged by gds_prepare_for_EM**, which now stores each merged via's fill factor (0.13.3)
 - **Linux installation without sudo**: Palace as a pip package when the container can't be installed, with a check of the installation (0.13.2)
 - **Ready-made Palace 0.20.0 container image**, the default of the install scripts (26 November)
@@ -20,7 +21,7 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## From 8 December 2026
+## From 8 December 2026 (0.14.0, released on 10 December)
 
 ### New
 
@@ -30,7 +31,7 @@ Each dated section below lists the new features first, then changed behaviour, t
 ### Changed
 
 **SG13G2 stackups: `EMITTER_CONTACT` removed, the emitter windows are on `Cont`**  
-The thermal-only layer `EMITTER_CONTACT` (GDS 322) was a copy of `Cont`. It is gone from `SG13G2_FEM_200um.xml` and `SG13G2_FEM_200um_passi3D.xml`; the KLayout plug-in's thermal export (newer than 0.6.1) draws an npn13G2's emitter windows on `Cont` instead. The thermal model is the same. Update the plug-in before you use the new stackups: with 0.6.0 or 0.6.1, the emitter windows are left out and an npn13G2 comes out about 8 % too warm. For a thermal export made before, gds2palace warns: export it again, or keep using the stackup it was made with.
+The thermal-only layer `EMITTER_CONTACT` (GDS 322) was a copy of `Cont`. It is gone from `SG13G2_FEM_200um.xml` and `SG13G2_FEM_200um_passi3D.xml`; the KLayout plug-in's thermal export (0.7.0 and newer) draws an npn13G2's emitter windows on `Cont` instead. The thermal model is the same. Update the plug-in before you use the new stackups: with 0.6.0 or 0.6.1, the emitter windows are left out and an npn13G2 comes out about 8 % too warm. For a thermal export made before, gds2palace warns: export it again, or keep using the stackup it was made with.
 
 **3D meshing of large thermal models no longer depends on chance**  
 A whole-chip thermal model could mesh or fail depending on gmsh's random seed, the order of the polygons in the GDSII file, or the operating system (issue 136). The cause was gmsh's small random move of the surface nodes before the 3D step. gds2palace now makes the first 3D mesh without it; the line "3D mesh repaired at ... node(s)" that can follow is normal. Only when this mesh fails, it meshes again as before, with other random seeds. This holds for EM models too; their meshes can differ slightly from before. See [3D meshing without gmsh's random node move](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md#3d-meshing-without-gmshs-random-node-move).
