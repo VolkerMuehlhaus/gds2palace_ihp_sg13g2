@@ -18,7 +18,7 @@
 
 # -*- coding: utf-8 -*-
 
-__version__ = "1.26.0"
+__version__ = "1.26.1"
 
 # solvers where settings['fill_factor_correction'] is applied (checked by setupEM)
 FILL_FACTOR_CORRECTION_SOLVERS = ("palace", "elmer", "elmer_thermal")
@@ -3971,6 +3971,10 @@ def create_model (excite_ports, settings):
 
 
     gmsh.option.setNumber("Mesh.Algorithm", 5)
+    # 3D: Delaunay (1), the default of gmsh 4. gmsh 5 has another default (11), which gives coarser meshes for the
+    # same settings (4 to 12 % fewer nodes on the EM examples, S-parameters differ by up to 0.02); with 1 set here,
+    # gmsh 5 gives the meshes of gmsh 4, so results, test references and the coarse thermal device data stay valid.
+    gmsh.option.setNumber("Mesh.Algorithm3D", 1)
     gmsh.option.setNumber("Mesh.Optimize", 1)
     gmsh.option.setNumber("Mesh.Smoothing", 10)
     
