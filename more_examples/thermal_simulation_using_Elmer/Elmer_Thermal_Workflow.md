@@ -300,6 +300,68 @@ high, over several microns.
 For this, the nodes on an interface are duplicated in the result file, once
 for each body. The temperature is the same at both copies.
 
+## Coarse device models
+
+A transistor's heat comes from bars a fraction of a micron wide, and its temperature is only right with a mesh that
+fine. That works for a single device or a cell. A whole chip with hundreds of transistors can't be meshed that
+fine. A coarse device model (gds2palace 0.14.0 and newer) solves the chip with a coarse mesh and adds what the mesh
+can't resolve as a correction per device.
+
+### What the model does
+
+With `settings['device_heat_sources'] = 'coarse'`, each transistor is heated over one rectangle, its footprint,
+in place of its heat bars. The footprint lies on `Activ`, the transistor's own silicon, and carries the transistor's
+power. The mesh at the footprints can then be up to 2 µm (`refined_cellsize`).
+
+To keep the mesh small, an npn13G2's contacts and its Metal1 become one block each, and the vias between the same
+two metal shapes become one rectangle. Each gets a fill factor, so that it conducts as much heat as the shapes it
+replaces. The wiring outside the footprint stays as drawn.
+
+### What you need
+
+- A layout from the thermal export of the KLayout plug-in (KLayout EM Export 0.7.0 or newer). It writes the thermal
+  map `<gds stem>_thermalmap.json` next to the GDSII file, with the footprint of each transistor;
+  `settings['thermal_map']` names another file.
+- Device data for the technology. gds2palace ships them for IHP SG13G2: npn13G2, npn13G2L and npn13G2V.
+- A `read_gds()` call that doesn't mirror or offset the layout: the footprints are in layout coordinates.
+
+### The device temperature
+
+The solved temperature of a footprint is that of a coarse patch of silicon, which is cooler than the device. The
+results command adds the device's own share:
+
+```
+python -m gds2palace.util_thermal_devices <run folder>
+```
+
+It writes `<model>_temperatures.csv` with one row per heat source: the temperature of the footprint, and the device
+temperature (`T_device_mean_K`, `T_device_max_K`), which is the footprint's plus the correction from the device
+data at the device's power and temperature. The columns are described in
+[thermal_model_files.md](../../doc/file_formats/thermal_model_files.md). setupThermal shows the same table.
+
+### Resistors and other devices
+
+Only devices with a footprint in the thermal map and with device data are coarse. Resistors and MOSFETs keep
+their own heat shapes. A heated resistor then needs a fine mesh of its own, an eighth of its body width, set with
+`refined_cellsize_override` for its heat source (`['source_<layer>', size]`). setupThermal enters these sizes itself.
+A resistor without power needs none.
+
+### Limits
+
+- A transistor without power gets a mean temperature, but no peak temperature.
+- A transistor with much less power than its neighbours: the mean is right, the peak comes out too low.
+- Metal that carries heat away from a transistor, e.g. a pillar on its emitters, is not part of the correction: the
+  device temperature is then on the hot side.
+- Footprints that overlap or touch are refused. A footprint cut by the region box stays detailed.
+- A device outside the range of the device data gets no device temperature; the `note` column says why.
+- A model holds about 950 heat sources.
+
+### Messages
+
+The messages of a coarse model (devices left detailed, a thermal map that doesn't fit the stackup, device data
+fitted with other settings) are printed when the model is built, and repeated as comment lines at the top of the
+CSV file.
+
 ## Alternative: using setupThermal
 
 [setupThermal](https://github.com/VolkerMuehlhaus/setupEM) is a desktop GUI

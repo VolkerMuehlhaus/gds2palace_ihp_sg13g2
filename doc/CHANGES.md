@@ -21,12 +21,22 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## After 10 December 2026 (not released yet)
+
+### New
+
+**The shared file formats are documented**  
+[doc/file_formats](file_formats/README.md) describes the files that the tools exchange, for everyone who reads or writes them: the settings files (`.simcfg`, `.tsimcfg`), the port shapes and their properties in the layout, the port map, and the files of a thermal model (moved there from the thermal example folder).
+
+**Thermal guide: Coarse device models**  
+The [thermal guide](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md#coarse-device-models) has a section on coarse device models: what they do, what they need, the device temperature and the limits.
+
 ## From 8 December 2026 (0.14.0, released on 10 December)
 
 ### New
 
 **Coarse device models in thermal simulations**  
-`settings['device_heat_sources'] = 'coarse'` replaces each transistor's heat shapes by its footprint from the thermal map of the KLayout thermal export, so that a whole chip can be meshed coarsely. `python -m gds2palace.util_thermal_devices <run folder>` then gives the device temperatures, with a correction from device data that ship with gds2palace (npn13G2, npn13G2L, npn13G2V). Resistors stay detailed. To keep the mesh small, an npn13G2's contacts and its Metal1 become one block each, and the vias between the same two metal shapes become one rectangle, with fill factors that keep their heat conductance. Every thermal run now also writes the temperature of each heat source (`thermal_sources.dat`) and a record of its heat sources (`thermal_sources.json`), see [thermal_model_files.md](../more_examples/thermal_simulation_using_Elmer/thermal_model_files.md).
+`settings['device_heat_sources'] = 'coarse'` replaces each transistor's heat shapes by its footprint from the thermal map of the KLayout thermal export, so that a whole chip can be meshed coarsely. `python -m gds2palace.util_thermal_devices <run folder>` then gives the device temperatures, with a correction from device data that ship with gds2palace (npn13G2, npn13G2L, npn13G2V). Resistors stay detailed. To keep the mesh small, an npn13G2's contacts and its Metal1 become one block each, and the vias between the same two metal shapes become one rectangle, with fill factors that keep their heat conductance. Every thermal run now also writes the temperature of each heat source (`thermal_sources.dat`) and a record of its heat sources (`thermal_sources.json`), see [thermal_model_files.md](file_formats/thermal_model_files.md).
 
 ### Changed
 

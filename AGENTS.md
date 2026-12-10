@@ -78,6 +78,7 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 | What Elmer EM models don't support or do differently than Palace models | [`doc/EM_model_limitations_Elmer.md`](doc/EM_model_limitations_Elmer.md) |
 | Which stackup file to use | [`XML_stackup/README.md`](XML_stackup/README.md), [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md) |
 | XML stackup format reference | [`doc/XML_stackup_format/XML_stackup_format.md`](doc/XML_stackup_format/XML_stackup_format.md) |
+| Files shared with setupEM and the KLayout plug-in (`.simcfg`, `.tsimcfg`, port map, thermal map) and the layer conventions inside the GDS (port layers, EM region, fill factor) | [`doc/file_formats/README.md`](doc/file_formats/README.md) |
 | Derived layers (layers computed by boolean operations) | [`doc/XML_stackup_format/derived_layers.md`](doc/XML_stackup_format/derived_layers.md) |
 | Stackup format tutorial, step by step | [`more_examples/XML_stackup_format_examples/`](more_examples/XML_stackup_format_examples/) |
 | Installing the Palace solver | [`doc/building-palace-apptainer.md`](doc/building-palace-apptainer.md), [`doc/building-palace-spack.md`](doc/building-palace-spack.md), [`scripts/install_linux/`](scripts/install_linux/README.md), [`scripts/install_windows/`](scripts/install_windows/README.md) |

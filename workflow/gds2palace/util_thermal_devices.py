@@ -33,7 +33,7 @@ substrate (kirchhoff_rise, device_rise).
 The code is generic. All values of a technology come from its device data file, thermal_data/<technology>.json in
 this package (read_device_data); a technology or device without data has no coarse model. The method and the data
 come from the study thermal_simulation_IHP; the file format is described in
-more_examples/thermal_simulation_using_Elmer/thermal_model_files.md, section 5.
+doc/file_formats/thermal_model_files.md, section 5.
 """
 
 import copy
