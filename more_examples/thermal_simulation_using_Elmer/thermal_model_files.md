@@ -162,7 +162,7 @@ the results command needs nothing but the run folder, and no GUI has to pass any
             "footprint_rect_um": [-2.45, -2.43, 8.0, 2.88],
             "footprint_from": "shape",
             "mesh_size_um": 2.0,
-            "blocks": {"Cont": {"layers": ["Cont", "EMITTER_CONTACT"], "shapes": 6,
+            "blocks": {"Cont": {"layers": ["Cont"], "shapes": 6,
                                 "rect_um": [-0.825, -1.22, 6.375, 1.21], "fill_factor": 0.1304},
                        "Metal1": {"layers": ["Metal1"], "shapes": 6,
                                   "rect_um": [-0.975, -1.26, 6.525, 1.46], "fill_factor": 0.4613}},
@@ -277,7 +277,8 @@ and never use another technology's values.
   each, with a fill factor that keeps the material's share (applied also without `fill_factor_correction`). For a
   via group, the shapes inside the footprint; for a conductor group, the parts inside the footprint, while the
   parts outside it (the wiring) stay as drawn. The layers of one group must agree in kind, z range and material,
-  else gds2palace stops with an error; layers that the stackup doesn't have are left out. For the npn13G2 the
+  else gds2palace stops with an error; layers that the stackup doesn't have are left out (`EMITTER_CONTACT`, which
+  only the SG13G2 stackups of gds2palace 0.13.2 and 0.13.3 have, for the emitter windows that are now on `Cont`). For the npn13G2 the
   groups are its contacts with the emitter windows (0.07 µm wide) and its Metal1: as drawn, they would set the mesh
   at every device. The `Rth` values were fitted with the blocks, so the key belongs to the device data, not to the
   user's settings. A device type without `blocks` keeps its shapes as drawn.

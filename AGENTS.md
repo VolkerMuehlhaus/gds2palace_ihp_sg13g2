@@ -164,10 +164,12 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
     models; in a thermal model a resistor's unheated poly heads may be drawn
     on `HEAT_RESISTOR`, without the contact footprints (see "Thermal-only
     layers" in [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md)).
-  - `EMITTER_CONTACT` (GDS 322, SG13G2 only): in thermal models, an npn13G2's
-    emitter windows (EmWind) as a tungsten via from Activ to Metal1, the
-    emitter's direct connection to Metal1 (no Cont there). Nothing is drawn
-    on it in EM models (see "Transistors" in the same README).
+  - In thermal models, an npn13G2's emitter windows (EmWind) are drawn on
+    `Cont`: the emitter's direct connection to Metal1, which the layout has
+    no contact for (see "Transistors" in the same README). The stackups of
+    gds2palace 0.13.2 and 0.13.3 had a copy of `Cont` for them,
+    `EMITTER_CONTACT` (GDS 322); layouts and stackups from then still work
+    together.
 
   These layers only appear in the model if the layout has shapes on them (or,
   for derived layers, on their source layers).
@@ -316,7 +318,6 @@ is the complete list, search for `get_optional_setting`):
 | `ELMER_MPI_THREADS` | `1` | Elmer: number of MPI processes; the mesh is partitioned for them and `run_elmer` starts `mpirun`/`mpiexec` |
 | `heat_flux_output` | `False` | Elmer thermal: also write heat flux (W/m²) and temperature gradient (K/m), per body, to the result file |
 | `device_heat_sources` | `'detailed'` | Elmer thermal (newer than 0.13.3): `'coarse'` replaces each transistor's heat shapes by its footprint from the thermal map of the KLayout thermal export, for a coarse mesh; the results command adds the device temperature. See "Coarse device models" below |
-| `via_rectangles` | `True` in a coarse model, else `False` | Elmer thermal (newer than 0.13.3): the vias between the same two metal shapes, closer than `merge_polygon_size`, become one rectangle each, with a fill factor that keeps their vertical heat conductance. Fewer, simpler shapes for a large model to mesh. The device data were fitted with it on |
 | `thermal_map` | `<gds stem>_thermalmap.json` next to the GDS | Elmer thermal: the thermal map of the KLayout thermal export, for `device_heat_sources` and the device names in the results |
 
 **Unknown keys are silently ignored.** A typo such as `settings['nogui']`
@@ -474,7 +475,7 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     latest IHP stackups use `HEAT_TRANSISTOR` for transistors and
     `HEAT_RESISTOR` for resistors, not `Activ`: see "Thermal-only layers" in
     [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md).
-    For an npn13G2, also draw its emitter windows on `EMITTER_CONTACT`, the
+    For an npn13G2, also draw its emitter windows on `Cont`, the
     emitter's path into Metal1 ("Transistors" in the same README).
   - A constant-temperature boundary uses only the z position of its target
     layer, so a PEC sheet such as `BACKSIDEGND` works.
@@ -500,7 +501,9 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     `blocks` (npn13G2: its contacts with the emitter windows, and its
     Metal1), the device's shapes on those layers become one block each,
     with a fill factor that keeps their material's share, also without
-    `fill_factor_correction`; other devices keep their shapes. Every
+    `fill_factor_correction`; other devices keep their shapes. The vias
+    between the same two metal shapes, closer than `merge_polygon_size`,
+    become one rectangle each, also with a fill factor. Every
     thermal run writes `thermal_sources.json` (the model's heat sources)
     and Elmer `thermal_sources.dat` (mean and hottest temperature per heat
     source, also with MPI).

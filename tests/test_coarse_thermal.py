@@ -26,6 +26,7 @@ from gds2palace import stackup_reader, gds_reader, simulation_setup, utilities, 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 GDS = os.path.join(DATA, "thermal_npn13G2_Nx4.gds")
+GDS_OLD = os.path.join(DATA, "thermal_npn13G2_Nx4_gds322.gds")     # the same with the emitter windows on GDS 322
 MAP = os.path.join(DATA, "thermalmap_footprints.json")
 RUN = os.path.join(DATA, "thermal_run_npn13G2_Nx4")
 FOOTPRINT = [-2.45, -2.43, 8.0, 2.88]      # the TRANS rectangle of the npn13G2 Nx = 4, from the map
@@ -36,6 +37,21 @@ POWER = 4e-5                               # 0.01 mW per emitter, the reference 
 def stackup():
     return stackup_reader.read_substrate(utilities.get_stackup_path("SG13G2_FEM_200um.xml"),
                                          variable_overrides={"total_thickness": 750})
+
+
+@pytest.fixture(scope="module")
+def old_stackup(tmp_path_factory):
+    """The stackup of gds2palace 0.13.2 to 0.13.x: with EMITTER_CONTACT (GDS 322), a copy of Cont for the emitter
+    windows of an npn13G2. The thermal export of klayout_em_export 0.6 drew them there (GDS_OLD); now on Cont."""
+    with open(utilities.get_stackup_path("SG13G2_FEM_200um.xml"), encoding="utf-8") as f:
+        text = f.read()
+    row = '<Layer Name="HEAT_TRANSISTOR"'
+    assert text.count(row) == 1
+    text = text.replace(row, '<Layer Name="EMITTER_CONTACT" Type="via" Reference="Activ" ReferenceEdge="Top" '
+                             'Material="Cont" Layer="322" Zmin="0.0000" Zmax="0.6400" />\n      ' + row)
+    path = tmp_path_factory.mktemp("old_stackup") / "SG13G2_FEM_200um.xml"
+    path.write_text(text, encoding="utf-8")
+    return stackup_reader.read_substrate(str(path), variable_overrides={"total_thickness": 750})
 
 
 def thermal_objects(power=POWER, layer=202):
@@ -182,13 +198,13 @@ def gds_shapes(layer):
 
 
 def expected_blocks():
-    """The blocks as the device data define them, computed from the GDS shapes: Cont + EMITTER_CONTACT inside the
+    """The blocks as the device data define them, computed from the GDS shapes: Cont (with the emitter windows) inside the
     footprint as their bounding box with their area as fill factor; Metal1 inside the footprint as its bounding box
     with the covered fraction."""
     from shapely.geometry import box
     from shapely.ops import unary_union
     fx1, fy1, fx2, fy2 = FOOTPRINT
-    contacts = [s for s in gds_shapes(6) + gds_shapes(322)
+    contacts = [s for s in gds_shapes(6)
                 if s.bounds[0] >= fx1 and s.bounds[1] >= fy1 and s.bounds[2] <= fx2 and s.bounds[3] <= fy2]
     c_box = unary_union(contacts).bounds
     c_fill = sum(s.area for s in contacts) / box(*c_box).area
@@ -197,10 +213,10 @@ def expected_blocks():
     return {"Cont": (c_box, c_fill, len(contacts)), "Metal1": (m_box, inner.area / box(*m_box).area)}
 
 
-def read_layout(stackup, merge_polygon_size):
+def read_layout(stackup, merge_polygon_size, gds=GDS):
     materials_list, dielectrics_list, metals_list = stackup
     objects = thermal_objects()
-    return gds_reader.read_gds(GDS, metals_list.getlayernumbers() + objects.layers, cellname="npn13G2_Nx4",
+    return gds_reader.read_gds(gds, metals_list.getlayernumbers() + objects.layers, cellname="npn13G2_Nx4",
                                purposelist=[0, 20], metals_list=metals_list, merge_polygon_size=merge_polygon_size,
                                gds_boundary_layers=dielectrics_list.get_boundary_layers()), objects
 
@@ -210,9 +226,9 @@ def on_layer(allpolygons, metals_list, name):
     return [p for p in allpolygons.polygons if metals_list.getbylayernumber(p.layernum) is layer]
 
 
-def coarse_blocks(stackup, merge_polygon_size, thermal_map=MAP, mode="coarse"):
+def coarse_blocks(stackup, merge_polygon_size, thermal_map=MAP, mode="coarse", gds=GDS):
     metals_list = stackup[2]
-    allpolygons, objects = read_layout(stackup, merge_polygon_size)
+    allpolygons, objects = read_layout(stackup, merge_polygon_size, gds)
     if allpolygons.via_originals:
         allpolygons.compute_via_fill_factors()      # as create_model does before the blocks
     before = list(allpolygons.polygons)
@@ -231,13 +247,12 @@ def test_coarse_device_blocks(stackup, merge_polygon_size):
     (cont,) = [p for p in on_layer(blocked, metals_list, "Cont") if getattr(p, "device_block", False)]
     assert [cont.xmin, cont.ymin, cont.xmax, cont.ymax] == pytest.approx(expected["Cont"][0])
     assert cont.fill_factor == pytest.approx(expected["Cont"][1], rel=1e-6)
-    assert on_layer(blocked, metals_list, "EMITTER_CONTACT") == []       # joined with Cont
     (metal1,) = [p for p in on_layer(blocked, metals_list, "Metal1") if getattr(p, "device_block", False)]
     assert [metal1.xmin, metal1.ymin, metal1.xmax, metal1.ymax] == pytest.approx(expected["Metal1"][0])
     assert metal1.fill_factor == pytest.approx(expected["Metal1"][1], rel=1e-6)
 
     record = plan["sources"][0]["blocks"]
-    assert record["Cont"]["layers"] == ["Cont", "EMITTER_CONTACT"] and record["Metal1"]["layers"] == ["Metal1"]
+    assert record["Cont"]["layers"] == ["Cont"] and record["Metal1"]["layers"] == ["Metal1"]
     assert record["Cont"]["fill_factor"] == pytest.approx(expected["Cont"][1], abs=1e-4)
     assert plan["fill_factor_layers"] == ["Cont", "Metal1"]
     assert messages == ["Coarse devices: their shapes as one block per layer: Cont of 1 device(s), "
@@ -246,12 +261,48 @@ def test_coarse_device_blocks(stackup, merge_polygon_size):
     assert allpolygons.polygons == before
 
 
+@pytest.mark.parametrize("merge_polygon_size", [0, 2.0])
+def test_coarse_device_blocks_with_an_older_export(stackup, old_stackup, merge_polygon_size):
+    """An export with the emitter windows on EMITTER_CONTACT and a stackup that has that layer: the same Cont block
+    as with the emitter windows on Cont."""
+    (new,) = [p for p in on_layer(coarse_blocks(stackup, merge_polygon_size)[3], stackup[2], "Cont")
+              if getattr(p, "device_block", False)]
+    _, _, plan, blocked, _ = coarse_blocks(old_stackup, merge_polygon_size, gds=GDS_OLD)
+    (old,) = [p for p in on_layer(blocked, old_stackup[2], "Cont") if getattr(p, "device_block", False)]
+    assert [old.xmin, old.ymin, old.xmax, old.ymax] == pytest.approx([new.xmin, new.ymin, new.xmax, new.ymax])
+    assert old.fill_factor == pytest.approx(new.fill_factor, rel=1e-6)
+    assert on_layer(blocked, old_stackup[2], "EMITTER_CONTACT") == []       # joined with Cont
+    assert plan["sources"][0]["blocks"]["Cont"]["layers"] == ["Cont", "EMITTER_CONTACT"]
+
+
+@pytest.mark.parametrize("mode", ["coarse", "detailed"])
+def test_warning_for_an_older_export_with_a_stackup_without_its_emitter_layer(stackup, old_stackup, tmp_path, mode):
+    """A thermal map from before the emitter windows went to Cont (no emitter_contact_layer) with a stackup that
+    has no EMITTER_CONTACT: a warning. None with the stackup of that time, none for a map that names Cont."""
+    def messages(stack, thermal_map):
+        allpolygons, objects = read_layout(stack, 0, GDS_OLD)
+        return [m for m in util_thermal_devices.plan_sources(
+            {"thermal_map": thermal_map, "device_heat_sources": mode}, allpolygons, objects, stack[2],
+            mesh_size=lambda layer: 2.0)["messages"] if "emitter windows" in m]
+    with open(MAP) as f:
+        data = json.load(f)
+    for row in data["sources"]:
+        assert row.pop("emitter_contact_layer") == "Cont"
+    old_map = tmp_path / "thermalmap.json"
+    old_map.write_text(json.dumps(data))
+    (warning,) = messages(stackup, str(old_map))
+    assert warning.startswith("Warning:") and "EMITTER_CONTACT" in warning and "Export the layout again" in warning
+    assert messages(old_stackup, str(old_map)) == []
+    assert messages(stackup, MAP) == []
+
+
 @pytest.mark.parametrize("mode, noted", [("coarse", False), ("detailed", True)])
-def test_no_unmerged_note_for_vias_in_device_blocks(stackup, capsys, mode, noted):
-    """The emitter windows are single vias, nothing to merge: in a coarse model they go into the Cont block,
-    so the note about vias merged before stays away; a detailed model keeps it."""
+def test_no_unmerged_note_for_vias_in_device_blocks(old_stackup, capsys, mode, noted):
+    """Single vias, nothing to merge (the emitter windows of an older export, on their own layer): in a coarse
+    model they go into the Cont block, so the note about vias merged before stays away; a detailed model keeps it."""
+    stackup = old_stackup
     metals_list = stackup[2]
-    allpolygons, _ = read_layout(stackup, 2.0)
+    allpolygons, _ = read_layout(stackup, 2.0, GDS_OLD)
     unmerged = allpolygons.compute_via_fill_factors(note=False)
     emitter = metals_list.getbylayername("EMITTER_CONTACT")
     (emitter_id,) = {p.layernum for p in allpolygons.polygons if metals_list.getbylayernumber(p.layernum) is emitter}
@@ -318,8 +369,8 @@ def test_block_layers_must_agree(stackup, tmp_path):
 
 
 def test_block_layers_missing_in_the_stackup_are_skipped(stackup, tmp_path):
-    """A stackup of the same technology without one of the layers (e.g. no EMITTER_CONTACT): the block is made of
-    the layers it has."""
+    """A stackup of the same technology without one of the layers (e.g. EMITTER_CONTACT, which only the stackups
+    of gds2palace 0.13.2 to 0.13.x have): the block is made of the layers it has."""
     def change(data):
         data["devices"]["npn13G2"]["blocks"] = [["NO_SUCH_LAYER"], ["Cont", "EMITTER_CONTACT"]]
     folder = with_device_data(tmp_path, change)
@@ -393,7 +444,6 @@ def test_coarse_model_files(stackup, tmp_path):
     expected = expected_blocks()
     groups = mesh_groups(os.path.join(sim_path, "npn13G2_Nx4_coarse_h2.msh"))
     assert groups["source_202"] == 1
-    assert [name for name in groups if name.startswith("EMITTER_CONTACT")] == []
     assert groups[f"Cont_x{expected['Cont'][1]:.2f}"] == 1
     assert groups[f"Metal1_x{expected['Metal1'][1]:.2f}"] == 1
 

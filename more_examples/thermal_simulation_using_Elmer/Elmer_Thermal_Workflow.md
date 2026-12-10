@@ -166,21 +166,9 @@ With 10 µm, 5 of 40 orders still failed.
 
 ### 3D meshing without gmsh's random node move
 
-Before its 3D step, gmsh moves every node on a surface by a tiny random amount (about 1e-9 µm in a chip model). This is meant to avoid nodes that lie exactly in one plane or on one sphere. A layout is full of them: the metal edges of the paragraph above are the clearest case. After the move they lie almost in one plane, and that is worse: the mesher builds hair-thin elements between them, which have zero volume once gmsh has put the nodes back, or it gives up ("Could not recover boundary mesh"). Which of these happens depends on the random numbers, so the same model could mesh with one random seed, polygon order or operating system and fail with another.
+gds2palace (newer than 0.13.3) makes the first 3D mesh without gmsh's random move of the surface nodes, which made large models mesh or fail by chance. A line "3D mesh repaired at ... node(s)" is normal. If the mesh fails, gds2palace meshes again by itself with other random seeds.
 
-gds2palace (newer than 0.13.3) therefore makes the first 3D mesh without the random move. gmsh then more often adds a node of its own on a metal or dielectric surface. gmsh 4.15.1 and 4.15.2 leave such a node out of the model, and it can lie exactly on the edge of a surface triangle; gds2palace repairs both and prints one line, e.g. "3D mesh repaired at 1 node(s) that gmsh added on a metal or dielectric surface". This is normal and needs no action. gmsh's messages of the 3D step are printed when the step is done.
-
-With this, the 300 µm cut-out without `stacked_edge_refinement` meshed at the first attempt in all 20 polygon orders that were tried, on Linux and on Windows, and so did a 700 x 750 µm chip and the whole 180 GHz PA chip (which needed a second seed before).
-
-If the first mesh still fails or has zero-volume elements, gds2palace meshes again the way gmsh does it by default, with another random seed of gmsh (`Mesh.RandomSeed` 2, then 3). Every such attempt starts from a copy of the 1D/2D mesh, so it costs only the 3D step. When the elements remain, the error message says how many of them lie at stacked edges; then lower `stacked_edge_refinement` (e.g. to 2), not `refined_cellsize` or `meshsize_max`.
-
-No retry helps where the mesh is simply too coarse: an EM transformer at a 5 µm mesh over 2 µm traces failed in 11 of 12 polygon orders, with every seed; there the cure is a finer mesh. gmsh can also crash in its 3D step (an access violation; with the random move, in 4 of 40 cut-out orders). Then no retry is possible in the same run, and gds2palace stops with the seed to try next:
-
-```python
-settings['mesh_random_seed'] = 2   # gmsh's random seed for the 3D mesh (default 1); the retries use the next two
-```
-
-On Linux such a crash ends the process with a segmentation fault and no message from gds2palace; set the seed the same way.
+When zero-volume elements remain, lower `stacked_edge_refinement` (e.g. to 2), or use a finer mesh where it is much coarser than the conductors. When gmsh crashes in 3D meshing, run the model again with the `settings['mesh_random_seed']` that the message names.
 
 ### Optional: heat flux and temperature gradient
 

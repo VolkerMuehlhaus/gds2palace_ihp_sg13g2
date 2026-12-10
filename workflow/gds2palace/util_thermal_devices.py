@@ -311,6 +311,9 @@ DETAILED_IN_COARSE_NOTE = ("Heat sources that stay detailed in a coarse model: t
                            "size at the source.")
 
 
+OLD_EMITTER_CONTACT_LAYER = "EMITTER_CONTACT"
+
+
 class ThermalDeviceError(ValueError):
     """A coarse model can't be built as asked: the message says why."""
 
@@ -393,6 +396,18 @@ def plan_sources(settings, allpolygons, thermal_objects, metals_list, mesh_size=
     shapes = {}
     for poly in allpolygons.polygons:
         shapes.setdefault(poly.layernum, []).append((poly.xmin, poly.ymin, poly.xmax, poly.ymax))
+
+    # the layer the export drew the emitter windows on (a map without the key: EMITTER_CONTACT, a copy of Cont that
+    # the SG13G2 stackups of gds2palace 0.13.2 and 0.13.3 had) must be in the stackup, else they are not read
+    emitter_layers = {entry.get("emitter_contact_layer") or OLD_EMITTER_CONTACT_LAYER for entry in by_layer.values()
+                      if float(entry.get("emitter_contact_um2") or 0) > 0}
+    for name in sorted(emitter_layers):
+        if metals_list.getbylayername(name) is None:
+            messages.append(
+                f"Warning: the thermal export drew the transistors' emitter windows on {name}, which this stackup "
+                "doesn't have. They are not in the model, so the heat path from the emitters into the wiring is "
+                "missing and these transistors come out too warm. Export the layout again with the current KLayout "
+                "EM Export plug-in, or use the stackup that the export was made with.")
 
     footprints = {}
     records = []
