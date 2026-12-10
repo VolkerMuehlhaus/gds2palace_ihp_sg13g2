@@ -28,6 +28,7 @@ or PATH) and is skipped without it.
 | `test_via_merge_ring.py` | Via array merging keeps a ring of vias around an opening (a guard ring) whole |
 | `test_stored_fill_factor.py` | Via fill factor stored on vias merged before reading (gds_prepare_for_EM 1.10.0 and newer): read, used without merging, weighted when merged again at run time |
 | `test_stacked_edges.py` | Elmer thermal: finding conductor edges of several layers on one line (axis-parallel, 45° and any angle, with rounded end points), which get a finer mesh |
+| `test_mesh_repair.py` | Repairs of the 3D mesh (`util_mesh_repair.py`): a surface node that lies exactly on a triangle edge is moved into the triangle, and the saved 1D and 2D mesh is restored unchanged for a further 3D attempt |
 | `test_stackup_reader.py` | Stackup reader edge cases: sheets by numeric Zmin/Zmax, negative Substrate Offset, sorted table points, unique layer names |
 | `test_elmer_order.py` | Elmer EM models: FEM order 3 runs as order 2, with a warning |
 | `test_palace_runs.py` | Stored reference meshes solved with the installed Palace, compared with stored results (marker `palace`) |

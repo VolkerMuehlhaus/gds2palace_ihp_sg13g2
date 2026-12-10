@@ -18,7 +18,7 @@
 
 # -*- coding: utf-8 -*-
 
-__version__ = "1.25.2"
+__version__ = "1.26.1"
 
 # solvers where settings['fill_factor_correction'] is applied (checked by setupEM)
 FILL_FACTOR_CORRECTION_SOLVERS = ("palace", "elmer", "elmer_thermal")
@@ -66,12 +66,18 @@ import types
 
 from . import util_elmer
 from . import util_calibration
+from . import util_thermal_devices
+from . import util_gds_reader
+from . import util_mesh_repair
 from .util_stackup_reader import PEC_MATERIAL_NAME, thermal_conductivity_spec
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the
 # mesh size grows by this much per unit of distance, up to the maximum size. A fixed transition of 30 x the refined
 # size grew far too fast for small sizes (0.25 um: 2.6 per unit), and the temperature rise of an npn13G2 came out
 # about 20 % too low; growth rates of 0.5 and 0.16 per unit gave results within 1.2 % of each other.
+# The device data of coarse models (thermal_data/*.json, its mesh factor) were fitted with this value: after a change
+# here or in the refinement around heat sources, run tests/test_coarse_thermal.py with -m elmer, and refit the data if
+# it fails (see AGENTS.md, "Coarse device models").
 THERMAL_MESH_GROWTH = 0.3
 
 # Elmer thermal: mesh size at conductor edges stacked on one vertical plane (find_stacked_edges()), in m. In a 300 um
@@ -82,8 +88,10 @@ THERMAL_MESH_GROWTH = 0.3
 # twice the nodes of 5 um.
 STACKED_EDGE_CELLSIZE = 5e-6
 
-# further tries with the next values of gmsh's Mesh.RandomSeed (settings['mesh_random_seed'], default 1) when 3D
-# Delaunay fails, before the HXT algorithm, and when a finished mesh has zero-volume elements
+# The first 3D mesh is made without gmsh's random move of the surface nodes (Mesh.RandomFactor3D = 0), see
+# util_mesh_repair.py. When 3D Delaunay fails, or the finished mesh has zero-volume elements, this many further tries
+# follow with gmsh's default random move and the next values of Mesh.RandomSeed (settings['mesh_random_seed'],
+# default 1), before the HXT algorithm.
 DELAUNAY_RETRIES = 2
 
 # Neither Palace nor Elmer (both FEM continuum solvers) can represent a literal ideal-conductor
@@ -679,96 +687,123 @@ def add_metal_volumes (allpolygons, metals_list, meshseed=0):
     metal_dimtags_created_sheetlayer = []
     via_fill_factor_by_tag = {}
 
-    # add geometries on metal and via layers (volume only, excluding thin sheets)
+    # We might have one layout polygon mapped to multiple layers in stackup, for special use cases in MIM etc
+    # We then have multiple entries in the XML that share the same layer number
+    # For that special case, get ALL metals from technology file for that same polygon
+    polygons_by_layer = {}
     for poly in allpolygons.polygons:
-        # each poly knows its layer number
+        for metal_layer in metals_list.getallbylayernumber(poly.layernum) or []:
+            polygons_by_layer.setdefault(id(metal_layer), []).append(poly)
 
-        # We might have one layout polygon mapped to multiple layers in stackup, for special use cases in MIM etc
-        # We then  have multiple entries in the XML that share the same layer number
-        # For that special case, get ALL metals from technology file for that same polygon
-        all_assigned = metals_list.getallbylayernumber (poly.layernum) 
-        if all_assigned is not None:
-            for metal_layer in all_assigned:  
-                layername = metal_layer.name
+    def extrude (surfacetags, metal_layer, fill_factor):
+        for surfacetag in surfacetags:
+            out = gmsh.model.occ.extrude([(2, surfacetag)], 0, 0, metal_layer.thickness)
+            tag = out[1][1]
+            # set name of metal layer to extruded volume, we also use that to identify the volumes later
+            gmsh.model.setEntityName(dim=3, tag=tag, name=metal_layer.name)
+            metal_dimtags_created_3D.append((3, tag))
+            if metal_layer.is_via or fill_factor != 1.0:
+                # conductors: only the blocks of coarse devices in thermal models
+                via_fill_factor_by_tag[tag] = fill_factor
 
+    for metal_layer in metals_list.metals:
+        polygons = polygons_by_layer.get(id(metal_layer), [])
+        if not polygons:
+            continue
+        if metal_layer.is_sheet:
+            for poly in polygons:
                 # usually a single surface; more than one if the polygon is a self-touching
                 # "keyhole" shape (a hole, or several disjoint pieces bridged together)
-                surfacetags = create_surfaces_from_polygon (poly, metal_layer.zmin, meshseed)
+                for surfacetag in create_surfaces_from_polygon(poly, metal_layer.zmin, meshseed):
+                    gmsh.model.setEntityName(dim=2, tag=surfacetag, name=metal_layer.name)
+        elif metal_layer.thickness <= 0:
+            continue
+        elif metal_layer.is_via:
+            # vias: one volume per polygon, no merge
+            for poly in polygons:
+                extrude(create_surfaces_from_polygon(poly, metal_layer.zmin, meshseed), metal_layer, poly.fill_factor)
+        else:
+            # Conductors: the shapes of a layer are merged in 2D, then extruded. An OCC fuse of the extruded volumes
+            # gives the same bodies, but gmsh's work after each boolean grows with the whole model: on a 1.6 mm
+            # chip a layer's fuse took about 100 s in the full model, 3 s alone. Shapes with their own fill factor
+            # (the blocks of coarse devices) stay separate volumes, so that they keep it.
+            solid = [poly for poly in polygons if poly.fill_factor == 1.0]
+            for poly in polygons:
+                if poly.fill_factor != 1.0:
+                    extrude(create_surfaces_from_polygon(poly, metal_layer.zmin, meshseed), metal_layer, poly.fill_factor)
+            if solid:
+                from shapely import set_precision, unary_union
+                # snapped to the geometry tolerance (1 nm in um, the GDSII grid): shapes that meet only within
+                # rounding (1.8e-15 apart) are joined, as the OCC fuse joined them within its tolerance; otherwise
+                # two bodies of one layer would share a face
+                grid = gmsh.option.getNumber("Geometry.Tolerance")
+                merged = unary_union([set_precision(util_gds_reader.polygon_shape(poly), grid) for poly in solid])
+                for part in _shapely_polygons(merged):
+                    surfacetag = _plane_surface_with_holes(part, metal_layer.zmin, meshseed)
+                    if surfacetag is not None:
+                        extrude([surfacetag], metal_layer, 1.0)
 
-                if not (metal_layer.is_sheet):
-                    if metal_layer.thickness > 0:
-                        for surfacetag in surfacetags:
-                            out = gmsh.model.occ.extrude([(2,surfacetag)],0,0,metal_layer.thickness)
-                            tag = out[1][1]
-                            # set name of metal layer to extruded volume
-                            # we also use that to identify the volumes later
-                            gmsh.model.setEntityName(dim=3,tag=tag, name=layername)
-                            if metal_layer.is_via:
-                                via_fill_factor_by_tag[tag] = poly.fill_factor
-                else:
-                    # sheet metal
-                    for surfacetag in surfacetags:
-                        gmsh.model.setEntityName(dim=2,tag=surfacetag, name=layername)
-    
-
-    # Try removing duplicates at this stage
-    # gmsh.model.occ.removeAllDuplicates()  # <<<<<< This also splits overlapping polygons into separare items that loose their EntityName, don't do this!!!!
     gmsh.model.occ.synchronize()
-        
-
-    # We have created initial 3D volumes from GDSII, now iterate over 3D entities to merge them
-    volumelist = gmsh.model.getEntities(3)
-    volumecount = len(volumelist)
-    if volumecount>0:
-        # try to merge volumes on each layer
-        for metal_layer in metals_list.metals:
-            if not metal_layer.is_sheet:            
-                # try to merge planar metal volumes
-                layername = metal_layer.name
-                volume_on_layer_list = get_layer_volumes(metals_list, layername)
-
-                if metal_layer.is_via:
-                    # no merge 
-                    metal_dimtags_created_3D.extend(volume_on_layer_list)
-                else:
-
-                    # try boolean union of volumes on this layer
-                    if len(volume_on_layer_list)>1:
-                        # get first element and delete from list
-                        first = volume_on_layer_list.pop(0)
-                        # print('  Layer = ' + layername)
-                        # print('  FUSE, object = ' + str(first)) 
-                        # print('  FUSE, tool   = ' + str(volume_on_layer_list)) 
-
-                        out = gmsh.model.occ.fuse(volume_on_layer_list,[first], -1)
-                        gmsh.model.occ.synchronize()
-
-                        # set name for fused volumes
-                        volume_dimtags = out[0] # TODO: check for complex cases
-
-                        for volume_dimtag in volume_dimtags:
-                            gmsh.model.setEntityName(dim=3,tag=volume_dimtag[1], name=layername)
-                        metal_dimtags_created_3D.extend(volume_dimtags)
-                        gmsh.model.occ.synchronize()
-
-                    elif len(volume_on_layer_list)==1:
-                        # single volume on layer
-                        dim, tag = volume_on_layer_list[0]
-                        gmsh.model.setEntityName(dim=3,tag=tag, name=layername)
-                        metal_dimtags_created_3D.extend(volume_on_layer_list)
-                        gmsh.model.occ.synchronize()
-                   
 
     # Get tags of sheet metals (resistors)
     for metal_layer in metals_list.metals:
-        if metal_layer.is_sheet:            
+        if metal_layer.is_sheet:
             layername = metal_layer.name
             sheet_on_layer_list = get_layer_sheets(metals_list, layername)
             metal_dimtags_created_sheetlayer.extend(sheet_on_layer_list)
 
-
-    
     return metal_dimtags_created_3D, metal_dimtags_created_sheetlayer, via_fill_factor_by_tag
+
+
+def _shapely_polygons (shape):
+    """The polygons of a shapely geometry (Polygon, MultiPolygon or GeometryCollection), collinear points removed"""
+    if shape.is_empty:
+        return []
+    if shape.geom_type == 'Polygon':
+        simple = shape.simplify(0)
+        if simple.geom_type != 'Polygon':
+            return _shapely_polygons(simple)
+        return [simple] if simple.area > 0 else []
+    return [part for geom in getattr(shape, 'geoms', []) for part in _shapely_polygons(geom)]
+
+
+def _plane_surface_with_holes (polygon, zposition, meshseed):
+    """One gmsh plane surface from a shapely polygon with holes, without a boolean. All loops run counterclockwise:
+    the face is the same either way, but OCC's mass of a face with a clockwise hole adds the hole's area instead of
+    subtracting it (gmsh 4.15.2), and the via fill factors and checks read volumes with getMass().
+
+    Returns:
+        int: the surface tag
+    """
+    from shapely.geometry.polygon import orient
+    polygon = orient(polygon, 1.0)
+    tolerance = gmsh.option.getNumber("Geometry.Tolerance")
+
+    def distinct (coords):
+        # the union can leave two vertices that differ only by rounding (5.835000000000001 and 5.835): OCC can't
+        # make a line between them. The OCC fuse merged such points within the geometry tolerance; so do we.
+        kept = []
+        for x, y in coords[:-1]:
+            if not kept or math.hypot(x - kept[-1][0], y - kept[-1][1]) > tolerance:
+                kept.append((x, y))
+        while len(kept) > 1 and math.hypot(kept[0][0] - kept[-1][0], kept[0][1] - kept[-1][1]) <= tolerance:
+            kept.pop()
+        return kept
+
+    def loop (points_xy):
+        points = [gmsh.model.occ.addPoint(x, y, zposition, meshseed, -1) for x, y in points_xy]
+        lines = [gmsh.model.occ.addLine(points[k], points[(k + 1) % len(points)], -1) for k in range(len(points))]
+        return gmsh.model.occ.addCurveLoop(lines, tag=-1)
+
+    exterior = distinct(list(polygon.exterior.coords))
+    if len(exterior) < 3:
+        return None
+    loops = [loop(exterior)]
+    for ring in polygon.interiors:
+        hole = distinct(list(ring.coords)[::-1])
+        if len(hole) >= 3:
+            loops.append(loop(hole))
+    return gmsh.model.occ.addPlaneSurface(loops, tag=-1)
     
 
 
@@ -830,7 +865,7 @@ def add_conductor_skin_cores (allpolygons, metals_list, depths_by_layer, notes_b
     they end up in the same physical group and material.
 
     Core k is the layer's polygon outline offset inward by depth k (sharp corners kept), extruded from zmin + depth k
-    to zmax - depth k. Call after add_metal_volumes(), not before: that function fuses all volumes of a layer.
+    to zmax - depth k. Call after add_metal_volumes(), not before: that function merges all shapes of a layer.
 
     Args:
         allpolygons: from gds reader
@@ -1520,19 +1555,31 @@ def _boundary_target_layer (boundary, metals_list):
     return target_metal
 
 
-def add_thermal_sources (allpolygons, metals_list, thermal_objects):
+def add_thermal_sources (allpolygons, metals_list, thermal_objects, footprints=None):
     """Add thermal_objects from special port layers to gmsh
 
     Args:
         allpolygons (all_polygons_list): from gds reader
         metals_list (metal_layers_list): from XML stackup reader
         thermal_objects 
+        footprints (dict, optional): coarse heat sources, {source layer: ((x1, y1, x2, y2), target layer name)}:
+            one box of that footprint on that layer replaces the layer's shapes (util_thermal_devices.plan_sources)
 
     Returns:
        dict of thermal source volume tags, key = source name, value = list of tags (one box per polygon)
     """
 
     tags_created_3D = {}
+    footprints = footprints or {}
+
+    # coarse heat sources: the footprint's box on the footprint's layer, instead of the shapes
+    for layernum, (rect, target_layername) in footprints.items():
+        target_metal = metals_list.getbylayername(target_layername)
+        xmin, ymin, xmax, ymax = rect
+        box_tag = gmsh.model.occ.addBox(xmin, ymin, target_metal.zmin, xmax-xmin, ymax-ymin,
+                                        target_metal.zmax-target_metal.zmin)
+        gmsh.model.setEntityName(dim=3, tag=box_tag, name=f'source_{layernum}')
+        tags_created_3D.setdefault(f'source_{layernum}', []).append(box_tag)
 
     # add geometries on metal and via layers
     for poly in allpolygons.polygons:
@@ -1541,7 +1588,7 @@ def add_thermal_sources (allpolygons, metals_list, thermal_objects):
         metal = metals_list.getbylayernumber (poly.layernum)
         if metal is None: # this layer does not exist in XML stackup
             # found a layer that is not defined in stackup from XML, check if used for ports
-            if poly.layernum in thermal_objects.layers:
+            if poly.layernum in thermal_objects.layers and poly.layernum not in footprints:
 
                 # find source definition for this GDSII source layer number
                 object = thermal_objects.get_object_by_layernumber(poly.layernum)
@@ -1576,6 +1623,51 @@ def add_thermal_sources (allpolygons, metals_list, thermal_objects):
 
     return tags_created_3D
 
+
+
+def _cut_volumes_from_coarse_sources (coarse_dimtags, dielectric_dimtags, via_fill_factor_by_tag):
+    """Cut every volume that overlaps a coarse heat source box away from it, before fragment(): otherwise fragment()
+    splits the box along the other volume's outline into pieces that all become the source again, with faces
+    between them that only make the mesh finer (the device's Activ shape lies inside its footprint, at the same
+    height). The overlap belonged to the heat source anyway, so the geometry stays the same. The pieces of a cut
+    volume keep its name and fill factor. Dielectrics are already cut by all metals and sources."""
+    if not coarse_dimtags:
+        return
+    eps = 1e-6
+    boxes = [gmsh.model.occ.getBoundingBox(*dimtag) for dimtag in coarse_dimtags]
+
+    def overlaps(b):
+        return any(b[0] < s[3] - eps and s[0] < b[3] - eps and b[1] < s[4] - eps and s[1] < b[4] - eps
+                   and b[2] < s[5] - eps and s[2] < b[5] - eps for s in boxes)
+
+    skip = set(coarse_dimtags) | set(dielectric_dimtags)
+    candidates = [dimtag for dimtag in gmsh.model.occ.getEntities(3)
+                  if dimtag not in skip and overlaps(gmsh.model.occ.getBoundingBox(*dimtag))]
+    if not candidates:
+        return
+    names = {dimtag: gmsh.model.getEntityName(*dimtag) for dimtag in candidates}
+    _, out_map = gmsh.model.occ.cut(candidates, coarse_dimtags, -1, removeObject=True, removeTool=False)
+    gmsh.model.occ.synchronize()
+    for n, dimtag in enumerate(candidates):
+        # out_map lists the objects first, in input order; a volume inside a source box has no pieces left
+        for _, piece_tag in out_map[n]:
+            gmsh.model.setEntityName(dim=3, tag=piece_tag, name=names[dimtag])
+            if dimtag[1] in via_fill_factor_by_tag:
+                via_fill_factor_by_tag[piece_tag] = via_fill_factor_by_tag[dimtag[1]]
+
+
+def _thermal_objects_with_footprints (thermal_objects, footprints):
+    """A copy of thermal_objects in which each coarse heat source (footprints, from util_thermal_devices.plan_sources)
+    takes its footprint's target layer. The user's objects stay unchanged, for other models of the same script."""
+    if not footprints:
+        return thermal_objects
+    model_objects = all_thermal_objects()
+    for obj in thermal_objects.objects:
+        if obj.type == 'source' and obj.source_layernum in footprints:
+            obj = heatsource(obj.power, obj.source_layernum, footprints[obj.source_layernum][1])
+        model_objects.objects.append(obj)
+        model_objects.layers.append(obj.source_layernum)
+    return model_objects
 
 
 def add_thermal_boundaries (allpolygons, metals_list, thermal_objects):
@@ -1659,8 +1751,9 @@ def _elmer_thermal_config (physical_groups_3D, physical_groups_2D, metals_list, 
         layername = item["layername"]
         groupname = item["groupname"]
         metal = metals_list.getbylayername(layername)
-        # fill factor of merged via arrays, 1.0 unless fill_factor_correction split this via layer
-        via_fill_factor = item.get("fill_factor", 1.0) if (metal is not None and metal.is_via) else 1.0
+        # fill factor of merged via arrays (fill_factor_correction, via rectangles) and of the conductor blocks
+        # of coarse devices, else 1.0
+        via_fill_factor = item.get("fill_factor", 1.0) if metal is not None else 1.0
 
         if metal is not None and _is_pec_material(metal.material):
             # PEC volume, or heat source with a PEC target layer
@@ -2121,10 +2214,43 @@ def create_model (excite_ports, settings):
     elmer_thermal_iterative = get_optional_setting (settings, "iterative", True)
     # Elmer thermal: also write heat flux and temperature gradient (per body) to the result file
     heat_flux_output = get_optional_setting (settings, "heat_flux_output", False)
+    # scale via conductivity (thermal: heat conductivity) by the fill factor of merged via arrays
+    fill_factor_correction = get_optional_setting(settings, 'fill_factor_correction', False)
+    fill_factors_computed = False
     if elmer_thermal:
         elmer = True
         filled_metals = True # solid metal volumes for thermal
         thermal_objects = settings['thermal_objects']
+        # settings['device_heat_sources'] = 'coarse': devices from the thermal map get their footprint as heat source
+        # (see util_thermal_devices). The record of every source goes into thermal_sources.json with the model.
+        try:
+            thermal_plan = util_thermal_devices.plan_sources(
+                settings, allpolygons, thermal_objects, metals_list,
+                mesh_size=lambda layer: refined_cellsize_override_dict.get(f'source_{layer}', refined_cellsize),
+                unit=unit)
+            # via rectangles: on by default in coarse models (the device data are fitted with them), see via_rectangles()
+            via_rectangles = get_optional_setting(settings, 'via_rectangles', thermal_plan['mode'] == 'coarse')
+            unmerged_layers = []
+            if (fill_factor_correction or via_rectangles or thermal_plan['footprints']) and allpolygons.via_originals:
+                # blocks and rectangles take their fill factor from the merged vias they replace
+                unmerged_layers = allpolygons.compute_via_fill_factors(note=False)
+                fill_factors_computed = True
+            # coarse devices: their shapes as one block per layer group, per the device data
+            allpolygons, block_messages = util_thermal_devices.device_blocks(thermal_plan, allpolygons, metals_list)
+            # no note on layers whose vias all went into device blocks (e.g. npn13G2's single emitter windows)
+            util_gds_reader.print_unmerged_vias_note(allpolygons.drop_layers_in_device_blocks(unmerged_layers))
+            thermal_plan['messages'].extend(block_messages)
+            thermal_plan['messages'].extend(util_thermal_devices.fitted_with_notes(thermal_plan, via_rectangles))
+        except util_thermal_devices.ThermalDeviceError as e:
+            raise _thermal_setup_error(str(e))
+        if via_rectangles:
+            allpolygons, rectangle_layers, rectangle_messages = util_gds_reader.via_rectangles(allpolygons, metals_list)
+            thermal_plan['fill_factor_layers'] = sorted(set(thermal_plan.get('fill_factor_layers', ())) | set(rectangle_layers))
+            thermal_plan['messages'].extend(rectangle_messages)
+        thermal_plan['via_rectangles'] = bool(via_rectangles)
+        for line in thermal_plan['messages']:
+            print(line)
+        thermal_objects = _thermal_objects_with_footprints(thermal_objects, thermal_plan['footprints'])
     elif elmer and order == 3:
         # util_elmer has solver recipes for order 1 and 2 only: use the closest one
         print("WARNING: Elmer EM models support FEM order 1 and 2 only. Order 3 was requested, order 2 is used.")
@@ -2143,9 +2269,7 @@ def create_model (excite_ports, settings):
     # thin layers along all faces of filled conductors (skin effect), see add_conductor_skin_cores(); not for thermal
     skin_layers = skin_layers and filled_metals_em
 
-    # scale via conductivity (thermal: heat conductivity) by the fill factor of merged via arrays
-    fill_factor_correction = get_optional_setting(settings, 'fill_factor_correction', False)
-    if fill_factor_correction:
+    if fill_factor_correction and not fill_factors_computed:
         if allpolygons.via_originals:
             allpolygons.compute_via_fill_factors()
         else:
@@ -2348,7 +2472,8 @@ def create_model (excite_ports, settings):
     if elmer_thermal:
         # thermal simulation: add thermal source volumes
         print('Adding thermal sources ...')
-        thermalsource_dimtags_created_3D = add_thermal_sources (allpolygons, metals_list, thermal_objects)
+        thermalsource_dimtags_created_3D = add_thermal_sources (allpolygons, metals_list, thermal_objects,
+                                                                thermal_plan['footprints'])
         print('Adding thermal boundaries ...')
         thermalboundary_dimtags_created_2D = add_thermal_boundaries (allpolygons, metals_list, thermal_objects)
 
@@ -2415,7 +2540,15 @@ def create_model (excite_ports, settings):
             gmsh.model.setEntityName(dim=3, tag=piece_tag, name=dielectric_names[original_tag])
         dielectric_pieces.extend(pieces)
     dielectric_volume_dimtags = dielectric_pieces
-    
+
+    if elmer_thermal and thermal_plan['footprints']:
+        # a coarse heat source must stay one simple box: cut the volumes it overlaps (the device's own Activ
+        # shape, at the same height) away from it, so that fragment() below doesn't split it along their outlines
+        coarse_names = {f'source_{layer}' for layer in thermal_plan['footprints']}
+        coarse_dimtags = [(3, tag) for name, tags in thermalsource_dimtags_created_3D.items() if name in coarse_names
+                          for tag in tags]
+        _cut_volumes_from_coarse_sources(coarse_dimtags, dielectric_volume_dimtags, via_fill_factor_by_tag)
+
     # Now embed/fragment metal and dielectric volumes, return value geom_map keeps mapping between original tags and new tags after fragmenting
 
     geom_dimtags = [x for x in gmsh.model.occ.getEntities(dim=3)]
@@ -2710,11 +2843,13 @@ def create_model (excite_ports, settings):
         volume_list = metal_volume_dict[key]
         if len(volume_list)>0:
             via_metal = metals_list.getbylayername(key)
-            if fill_factor_correction and via_metal is not None and via_metal.is_via:
+            # the blocks of coarse devices and the via rectangles always take their fill factor (thermal only)
+            thermal_fill = elmer_thermal and key in thermal_plan.get('fill_factor_layers', ())
+            if via_metal is not None and ((fill_factor_correction and via_metal.is_via) or thermal_fill):
                 # one physical group (and later one material) per range of similar fill factor
                 buckets = _bucket_by_fill_factor([(tag, final_fillfactor_by_tag.get(tag, 1.0)) for tag in volume_list])
                 via_material = materials_list.get_by_name(via_metal.material)
-                print(f'Fill factor correction for via layer {key}: {len(buckets)} group(s)')
+                print(f'Fill factor correction for {"via " if via_metal.is_via else ""}layer {key}: {len(buckets)} group(s)')
                 used_groupnames = set()
                 for i, bucket in enumerate(buckets):
                     groupname = f'{key}_x{bucket["mean_fill_factor"]:.2f}'
@@ -3505,6 +3640,9 @@ def create_model (excite_ports, settings):
             _write_elmer_thermal_model(sim_path, unit, physical_groups_3D, physical_groups_2D, metals_list,
                                        materials_list, dielectrics_list, thermal_objects, elmer_thermal_iterative,
                                        heat_flux_output)
+            util_thermal_devices.write_sources_record(
+                sim_path, thermal_plan, thermal_objects, stackup=getattr(metals_list, 'xml_filename', None),
+                gds=(getattr(allpolygons, 'gds_source', None) or {}).get('filename'), materials_list=materials_list)
 
     
     if save_gmsh_geometry:
@@ -3833,6 +3971,10 @@ def create_model (excite_ports, settings):
 
 
     gmsh.option.setNumber("Mesh.Algorithm", 5)
+    # 3D: Delaunay (1), the default of gmsh 4. gmsh 5 has another default (11), which gives coarser meshes for the
+    # same settings (4 to 12 % fewer nodes on the EM examples, S-parameters differ by up to 0.02); with 1 set here,
+    # gmsh 5 gives the meshes of gmsh 4, so results, test references and the coarse thermal device data stay valid.
+    gmsh.option.setNumber("Mesh.Algorithm3D", 1)
     gmsh.option.setNumber("Mesh.Optimize", 1)
     gmsh.option.setNumber("Mesh.Smoothing", 10)
     
@@ -3849,71 +3991,88 @@ def create_model (excite_ports, settings):
         # default General.AbortOnError = 2 throws on that error and leaves gmsh's mesh lock set,
         # so a retry would be skipped silently ("I'm busy!"). With 0, the failed volumes are
         # left without elements instead, which is checked here.
-        def volumes_without_mesh ():
+        def empty_volumes ():
             return [tag for _, tag in gmsh.model.getEntities(3)
                     if sum(len(e) for e in gmsh.model.mesh.getElements(3, tag)[1]) == 0]
 
-        def degenerate_elements ():
-            """[(volume name, element center)] of the 3D elements with (almost) zero or negative volume."""
-            found = []
-            for _, tag in gmsh.model.getEntities(3):
-                for element_type, element_tags, _ in zip(*gmsh.model.mesh.getElements(3, tag)):
-                    qualities = gmsh.model.mesh.getElementQualities(element_tags, "minSICN")
-                    bad = [n for n, q in enumerate(qualities) if q < 1e-10]
-                    if bad:
-                        centers = gmsh.model.mesh.getBarycenters(element_type, tag, False, True).reshape(-1, 3)
-                        found += [(gmsh.model.getEntityName(3, tag), centers[n]) for n in bad]
-            return found
+        def volumes_without_mesh ():
+            # Also elements on nodes that belong to no entity (util_mesh_repair.py): the .msh file then refers to
+            # node 0 there, and ElmerGrid crashes (segmentation fault). mesh_3d() repairs the known case; with what
+            # is left, these volumes count as failed.
+            return empty_volumes() or util_mesh_repair.volumes_with_lost_nodes()
+
+        def mesh_3d (seed, random_factor):
+            """One 3D meshing attempt on the 1D and 2D mesh, with the repairs of util_mesh_repair.
+            Returns (volumes left without a usable mesh, zero-volume elements of the mesh or None)"""
+            gmsh.option.setNumber("Mesh.RandomSeed", seed)
+            if random_factor == 0:
+                util_mesh_repair.generate_3d_without_random_factor()
+            else:
+                gmsh.option.setNumber("Mesh.RandomFactor3D", random_factor)
+                gmsh.model.mesh.generate(3)
+            registered, left = util_mesh_repair.register_lost_nodes()
+            unmeshed = volumes_without_mesh() if left else empty_volumes()
+            if unmeshed:
+                return unmeshed, None
+            moved = util_mesh_repair.move_nodes_off_triangle_edges()
+            if registered or moved:
+                print(f'3D mesh repaired at {max(registered, moved)} node(s) that gmsh added on a metal or '
+                      'dielectric surface.')
+            return [], util_mesh_repair.zero_volume_elements()
 
         abort_on_error = gmsh.option.getNumber("General.AbortOnError")
         random_seed = gmsh.option.getNumber("Mesh.RandomSeed")
+        random_factor = gmsh.option.getNumber("Mesh.RandomFactor3D")
         first_seed = int(mesh_random_seed if mesh_random_seed is not None else random_seed)
-        gmsh.option.setNumber("Mesh.RandomSeed", first_seed)
         if mesh_random_seed is not None:
             print(f"3D mesh with Mesh.RandomSeed {first_seed} (settings['mesh_random_seed'])")
         gmsh.option.setNumber("General.AbortOnError", 0)
-        degenerate = None   # degenerate_elements() of the current mesh, None: not checked yet
+        degenerate = None   # zero-volume elements of the current mesh, None: not checked yet
         seeds_tried = []
         try:
-            gmsh.model.mesh.generate(3)
-            # Delaunay's boundary recovery ("Could not recover boundary mesh") can fail for one order of the
-            # entities and work for another: a whole-chip thermal model failed for one of five polygon orders of
-            # its GDSII file, deterministically. Another seed of gmsh's random choices meshed it, with
-            # Mesh.RandomSeed 2 and 3 alike (also with a larger Mesh.RandomFactor3D). The HXT fallback below
-            # crashed the whole process inside gmsh in that case (munmap_chunk(): invalid pointer), so try this first.
-            # Zero-volume elements in a finished mesh (see below) are the same kind of chance effect (issue 134): a
-            # 300 um chip cut-out without stacked_edge_refinement had 13 of them with the default seed 1 and none
-            # with seed 2, 3, 4 or 5. So another seed is tried for them too.
+            # 1D and 2D mesh first, and a copy of it: a failed 3D attempt can leave it changed (nodes moved by
+            # gmsh's random factor, triangles replaced around a Steiner point), and gmsh then crashed in the next
+            # attempt. Every further attempt starts from the copy, which takes seconds where 2D meshing of a whole
+            # chip takes minutes.
+            gmsh.model.mesh.generate(2)
+            surface_mesh = util_mesh_repair.save_surface_mesh()
+            # First attempt without gmsh's random move of the surface nodes (Mesh.RandomFactor3D = 0): that move
+            # is what made whole-chip thermal models mesh or fail by chance (issue 136, util_mesh_repair.py): with
+            # it, zero-volume elements at metal edges that several layers share, or "Could not recover boundary
+            # mesh", for one seed, polygon order or operating system and not for another. Without it, gmsh more
+            # often leaves an extra node on a surface, which mesh_3d() repairs.
+            unmeshed, degenerate = mesh_3d(first_seed, 0.0)
+            # What still fails is tried again as gmsh does it by default, with the next seeds: Delaunay's boundary
+            # recovery can fail for one seed and work for another (also for an LBE cavity or a backside sheet, see
+            # above).
             for seed in range(first_seed + 1, first_seed + 1 + DELAUNAY_RETRIES):
-                if volumes_without_mesh():
+                if unmeshed:
                     print(f'3D meshing with Delaunay failed, retrying with another random seed ({seed}).')
-                else:
-                    degenerate = degenerate_elements()
-                    if not degenerate:
-                        break
+                elif degenerate:
                     print(f'{len(degenerate)} mesh element(s) with zero volume, meshing 3D again with another '
                           f'random seed ({seed}).')
-                gmsh.model.mesh.clear()
-                gmsh.option.setNumber("Mesh.RandomSeed", seed)
+                else:
+                    break
+                util_mesh_repair.restore_surface_mesh(surface_mesh)
                 seeds_tried.append(seed)
-                degenerate = None
-                gmsh.model.mesh.generate(3)
-            if volumes_without_mesh():
+                unmeshed, degenerate = mesh_3d(seed, random_factor)
+            if unmeshed:
                 # HXT's optimization ("Improving ... tet." lines) removes the zero-volume elements between thin
                 # layers of large area. It can run for minutes with an almost constant element count, which
                 # looks like a hang; limiting it left zero-volume elements in a test (heat spreader with
                 # stacked 720 um metal plates: 255 s with gmsh's default, 2 bad elements with a threshold of 0.02).
                 print('3D meshing with Delaunay failed, retrying with HXT algorithm.\n'
                       'With thin layers of large area in the model, its optimization step can take several minutes.')
-                gmsh.model.mesh.clear()
+                util_mesh_repair.restore_surface_mesh(surface_mesh)
                 gmsh.option.setNumber("Mesh.Algorithm3D", 10)
-                degenerate = None
-                gmsh.model.mesh.generate(3)
+                unmeshed, degenerate = mesh_3d(first_seed, random_factor)
+            del surface_mesh
         except OSError as error:
             # gmsh can crash in the 3D boundary recovery (an access violation, 4 of 40 polygon orders of a chip
-            # cut-out without stacked_edge_refinement, issue 134). On Windows, ctypes turns it into this OSError (on
-            # Linux the process ends with a segmentation fault). gmsh then keeps its mesh lock ("I'm busy!"), so no
-            # retry is possible in this process; with another seed from the start, all four meshed.
+            # cut-out without stacked_edge_refinement, issue 134, with gmsh's random factor). On Windows, ctypes
+            # turns it into this OSError (on Linux the process ends with a segmentation fault). gmsh then keeps its
+            # mesh lock ("I'm busy!"), so no retry is possible in this process; with another seed from the start,
+            # all four meshed.
             tried = seeds_tried[-1] if seeds_tried else first_seed
             print(f'ERROR: gmsh crashed during 3D meshing with Mesh.RandomSeed {tried} ({error}).\n'
                   f"   This can depend on chance: run the model again with settings['mesh_random_seed'] = {tried + 1}.")
@@ -3923,11 +4082,12 @@ def create_model (excite_ports, settings):
         finally:
             gmsh.option.setNumber("General.AbortOnError", abort_on_error)
             gmsh.option.setNumber("Mesh.RandomSeed", random_seed)
+            gmsh.option.setNumber("Mesh.RandomFactor3D", random_factor)
 
         # never write an incomplete mesh, e.g. a surface-only mesh that Palace would read as 2D
         unmeshed = volumes_without_mesh()
         if unmeshed:
-            print(f'ERROR: 3D meshing failed, {len(unmeshed)} volume(s) without mesh elements.')
+            print(f'ERROR: 3D meshing failed, {len(unmeshed)} volume(s) without mesh elements or with elements on nodes outside the mesh.')
             exit(1)
 
         # A coarse mesh around small conductors (e.g. 0.7 um metal fingers with a cell size of several um) can leave
@@ -3936,7 +4096,7 @@ def create_model (excite_ports, settings):
         # (0.20) or "requires a finite, nonzero real operator diagonal" (0.19): neither message points to the mesh.
         # So stop here and say where, before the mesh is written.
         if degenerate is None:
-            degenerate = degenerate_elements()
+            degenerate = util_mesh_repair.zero_volume_elements()
         if degenerate:
             seeds = ' and '.join(str(seed) for seed in seeds_tried)
             also = f' (also with Mesh.RandomSeed {seeds})' if seeds_tried else ''

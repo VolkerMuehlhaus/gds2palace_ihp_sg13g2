@@ -3,7 +3,7 @@
   <!-- Created/modified using the XML Stackup Editor in Stackup Editor -->
   <!-- ============================================================ -->
   <!-- SG13G2 parameterized stackup for gds2palace, EM+thermal, includes resistors, conformal SiO2/Passivation arround TopMetal2. Parameters: air_thickness and total_thickness. -->
-  <!-- Last changed: 2026-12-01 -->
+  <!-- Last changed: 2026-12-10 -->
   <!-- ============================================================ -->
   <!-- Requires gds2palace 0.5.0 or newer. -->
   <!-- Stackup format 3.2 features used (allowed values of Variables) require gds2palace util_stackup_reader.py version 1.11.0 or newer -->
@@ -74,12 +74,10 @@
       <Layer Name="RSIL" Type="sheet" Reference="Activ" ReferenceEdge="Top" Material="RSIL" Layer="314" Zmin="0" Zmax="0" />
       <Layer Name="REF_FOR_TRANSISTOR" Type="sheet" Reference="SiO2" ReferenceEdge="Bottom" Material="PEC" Layer="300" Zmin="0.4" Zmax="0.4" />
       <!-- Thermal-only layers: the heat source targets (z range and material of a heat source)
-           and the emitter's direct connection to Metal1 (EMITTER_CONTACT, drawn over each npn emitter window by
-           the KLayout plug-in's thermal export). Nothing is drawn on these GDS layers in EM models, so they
+           of the KLayout plug-in's thermal export. Nothing is drawn on these GDS layers in EM models, so they
            add no geometry there. -->
       <Layer Name="HEAT_RESISTOR" Type="conductor" Reference="Activ" ReferenceEdge="Top" Material="PolyRes" Layer="321" Zmin="0" Zmax="0.16" />
       <Layer Name="HEAT_TRANSISTOR" Type="conductor" Reference="Activ" ReferenceEdge="Top" Material="Activ" Layer="320" Zmin="-0.04" Zmax="0" />
-      <Layer Name="EMITTER_CONTACT" Type="via" Reference="Activ" ReferenceEdge="Top" Material="Cont" Layer="322" Zmin="0" Zmax="0.64" />
       <Layer Name="Activ" Type="conductor" Reference="SiO2" ReferenceEdge="Bottom" Material="Activ" Layer="1" Zmin="0" Zmax="0.4" />
       <Layer Name="SUBGND" Type="sheet" Reference="EPI" ReferenceEdge="Top" Material="PEC" Layer="250" Zmin="0" Zmax="0" />
       <Layer Name="LBE" Type="dielectric" Reference="Substrate" ReferenceEdge="Bottom" Material="AIR" Layer="157" Zmin="0" Zmax="=bulk_thickness + 3.7500" />

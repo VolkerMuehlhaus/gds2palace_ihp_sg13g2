@@ -18,15 +18,16 @@
 
 # Extract objects from layers in GDSII file
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 
+import copy
 import gdstk
 import numpy as np
 import os
 from shapely import STRtree, unary_union
 
 from .util_stackup_reader import layer_text, split_layer_id
-from shapely.geometry import LineString
+from shapely.geometry import LineString, box
 from shapely.geometry import Polygon as ShapelyPolygon
 from shapely.ops import split
 from shapely.validation import explain_validity, make_valid
@@ -303,6 +304,16 @@ class gds_polygon:
     return mystr
 
 
+def print_unmerged_vias_note (unmerged_layers):
+  """The note for via layers where via array merging merged nothing (see all_polygons_list.compute_via_fill_factors)."""
+  if unmerged_layers:
+    print(f'Note: via array merging did not merge any vias on layer(s) {", ".join(str(n) for n in unmerged_layers)}, '
+          'all fill factors are 1.0 there. If the vias in this GDSII file are already merged (e.g. by '
+          'an older gds_prepare_for_EM or setupEM Tools > Simplify GDS), fill factor correction is not possible: '
+          'the original vias are not in the file, and the merged vias are treated as solid metal. '
+          'gds_prepare_for_EM 1.10.0 and newer stores the fill factor on each merged via.')
+
+
 class all_polygons_list:
   """
   Class instance holds all polygon data (all polygons with their layer data etc)
@@ -320,10 +331,14 @@ class all_polygons_list:
     self.via_original_weights = {}
     # layer numbers of the stackup's derived layers (computed, not drawn): see get_drawn_bounding_box
     self.derived_layernums = set()
+    # read_gds' merge_polygon_size: via shapes this close belong together (via_rectangles)
+    self.merge_polygon_size = 0
 
-  def compute_via_fill_factors (self):
+  def compute_via_fill_factors (self, note=True):
     """Set fill_factor on every polygon of a via layer that went through via array merging,
     from its overlap with the unmerged vias. Polygons on other layers keep fill_factor 1.0.
+    Returns the via layers where nothing was merged. With note=False the caller prints the note
+    for them (print_unmerged_vias_note), e.g. after coarse device blocks took some layers' vias.
     """
     unmerged_layers = []
     for layernum, original_vias in self.via_originals.items():
@@ -343,12 +358,15 @@ class all_polygons_list:
       # nothing merged, every fill factor 1.0: often the vias in the file are already merged
       if not stored and len(layer_polys) == len(original_vias) and all(abs(f - 1.0) < 1e-6 for f in fill_factors):
         unmerged_layers.append(layernum)
-    if unmerged_layers:
-      print(f'Note: via array merging did not merge any vias on layer(s) {", ".join(str(n) for n in unmerged_layers)}, '
-            'all fill factors are 1.0 there. If the vias in this GDSII file are already merged (e.g. by '
-            'an older gds_prepare_for_EM or setupEM Tools > Simplify GDS), fill factor correction is not possible: '
-            'the original vias are not in the file, and the merged vias are treated as solid metal. '
-            'gds_prepare_for_EM 1.10.0 and newer stores the fill factor on each merged via.')
+    if note:
+      print_unmerged_vias_note(unmerged_layers)
+    return unmerged_layers
+
+  def drop_layers_in_device_blocks (self, layernums):
+    """The layers of layernums that still have shapes outside coarse device blocks: a layer whose vias all went
+    into device blocks (util_thermal_devices.device_blocks) needs no note about its unmerged vias."""
+    return [layernum for layernum in layernums
+            if any(poly.layernum == layernum and not getattr(poly, 'device_block', False) for poly in self.polygons)]
 
   def print_layers (self, metals_list=None):
     """Print what was read into which layer, for checking a model: per layer the stackup layer name(s), the
@@ -515,6 +533,8 @@ class all_polygons_list:
     Args:
         another_polygons_list (all_polygons_list): another polygon list, maybe from another GDSII import
     """
+    self.merge_polygon_size = max(getattr(self, 'merge_polygon_size', 0) or 0,
+                                  getattr(another_polygons_list, 'merge_polygon_size', 0) or 0)
     
     for polygon in another_polygons_list.polygons:
       self.polygons.append(polygon)
@@ -738,7 +758,9 @@ def split_bridging_via_merges (merged, original_vias, above_islands, below_islan
   Every connected region of the merged vias that overlaps more than one metal island above or
   below is built again: its vias are grouped by the (island above, island below) pair they land
   on, each group is merged on its own (same maxspacing), and the result is clipped to the overlap
-  of that island pair. Vias with no metal on a side that has metal elsewhere are kept unmerged.
+  of that island pair. Vias with metal on one side only (e.g. contacts on a layer that the stackup
+  doesn't have) are grouped by the island on that side, so they merge as they do next to no other
+  array. Vias with no metal on either side are kept unmerged.
   All other regions keep their merged polygons unchanged.
 
   Args:
@@ -751,7 +773,7 @@ def split_bridging_via_merges (merged, original_vias, above_islands, below_islan
   Returns:
       list of point arrays: merged vias
       int: number of merged via regions that were split
-      int: number of vias kept unmerged (no metal above or below)
+      int: number of vias kept unmerged (no metal above and none below)
   """
   if not merged or (not above_islands and not below_islands):
     return merged, 0, 0
@@ -788,11 +810,12 @@ def split_bridging_via_merges (merged, original_vias, above_islands, below_islan
       continue  # merged into a region that is kept as it is
     above = _best_island(via, above_islands, above_tree) if above_tree is not None else -1
     below = _best_island(via, below_islands, below_tree) if below_tree is not None else -1
-    if above is None or below is None:
+    if above is None and below is None:
       result.append(via_pts)  # floating via: keep unmerged
       unmatched += 1
     else:
-      groups.setdefault((above, below), []).append(via_pts)
+      # metal on one side only: grouped by that side's island (-1 on the other, as for a side not known)
+      groups.setdefault((-1 if above is None else above, -1 if below is None else below), []).append(via_pts)
 
   for (above, below), vias in groups.items():
     clip = above_islands[above] if above >= 0 else below_islands[below]
@@ -849,6 +872,126 @@ def via_fill_factors (pieces, original_vias, weights=None):
                  for weight in np.unique(weights))
   return fill_factors, (covered_total / via_area if via_area > 0 else 1.0)
 
+
+
+def polygon_shape (poly):
+  """shapely Polygon of a gds_polygon (made valid: keyhole rings can be invalid)"""
+  return make_valid(ShapelyPolygon(np.column_stack((poly.pts_x, poly.pts_y))))
+
+
+def polygons_from_shape (shape, layernum, fill_factor=1.0):
+  """gds_polygons of a shapely geometry on layer layernum, holes cut in as keyholes, at most 199 vertices each"""
+  result = []
+  for polygon in _shapely_polygons(shape):
+    for pts in _to_points(polygon):
+      poly = gds_polygon(layernum)
+      for x, y in pts:
+        poly.add_vertex(x, y)
+      poly.process_pts()
+      poly.fill_factor = fill_factor
+      result.append(poly)
+  return result
+
+
+def _rectangle_clusters (shapes, gap=0.0):
+  """Groups of shapes whose bounding boxes, grown by gap/2, overlap or touch, joined until no two groups' boxes do:
+  [(bounding box of the group, [indices])]"""
+  groups = [[i] for i in range(len(shapes))]
+  bounds = [shape.bounds for shape in shapes]
+  while True:
+    boxes = [box(min(bounds[i][0] for i in g), min(bounds[i][1] for i in g),
+                 max(bounds[i][2] for i in g), max(bounds[i][3] for i in g)) for g in groups]
+    grown = [b.buffer(gap / 2, join_style=2) if gap > 0 else b for b in boxes]
+    parent = list(range(len(groups)))
+
+    def find (i):
+      while parent[i] != i:
+        parent[i] = parent[parent[i]]
+        i = parent[i]
+      return i
+
+    tree = STRtree(grown)
+    for i, grown_box in enumerate(grown):
+      for j in tree.query(grown_box, predicate='intersects'):
+        parent[find(int(j))] = find(i)
+    joined = {}
+    for i, g in enumerate(groups):
+      joined.setdefault(find(i), []).extend(g)
+    if len(joined) == len(groups):
+      return list(zip(boxes, groups))
+    groups = list(joined.values())
+
+
+def via_rectangles (allpolygons, metals_list):
+  """Thermal models: every via shape becomes a rectangle, its bounding box clipped to where the metal shapes it
+  connects overlap. Via shapes on the same pair of metal shapes whose boxes overlap or touch become one rectangle.
+  The fill factor is the via area replaced (times its own fill factor) over the rectangle's area, so the vertical
+  heat conductance stays the same; it always applies. Merged via arrays have notched, irregular outlines that the
+  3D mesher can't always resolve between thin metal layers; rectangles mesh more robustly. Only the stackup is
+  used (which layers are vias, which metals lie above and below them), so this works for any technology.
+
+  Via shapes closer than merge_polygon_size (from read_gds) join one rectangle, as in via array merging. A via
+  with no metal on one side (e.g. a contact on a layer the stackup doesn't have below it) is grouped and clipped
+  by its other side only. Left as they are: the device blocks of coarse devices, ports, and every group where the
+  rectangle has no fewer vertices than the shapes it replaces or doesn't contain them.
+
+  Returns (allpolygons, layer names changed, messages): a copy of allpolygons (the original stays unchanged)."""
+  polygons = list(allpolygons.polygons)
+  gap = getattr(allpolygons, 'merge_polygon_size', 0) or 0
+  changed, messages = [], []
+  for via in metals_list.metals:
+    if not via.is_via or via.is_sheet:
+      continue
+    on_layer = [p for p in polygons if metals_list.getbylayernumber(p.layernum) is via
+                and not p.is_port and not getattr(p, 'device_block', False)]
+    if not on_layer:
+      continue
+
+    def islands (neighbors):
+      ids = {id(n) for n in neighbors if n.is_metal}
+      shapes = [np.column_stack((p.pts_x, p.pts_y)) for p in polygons
+                if id(metals_list.getbylayernumber(p.layernum)) in ids]
+      found = metal_islands(shapes)
+      return found, (STRtree(found) if found else None)
+
+    above, above_tree = islands(via.above)
+    below, below_tree = islands(via.below)
+    groups = {}
+    for p in on_layer:
+      shape = polygon_shape(p)
+      # island index, None: no metal on this side here, -1: no metal on this side in the whole layout
+      a = _best_island(shape, above, above_tree) if above_tree is not None else -1
+      b = _best_island(shape, below, below_tree) if below_tree is not None else -1
+      groups.setdefault((a, b), []).append((p, shape))
+
+    drop, new = set(), []
+    for (a, b), items in groups.items():
+      shapes = [shape for _, shape in items]
+      for rect, members in _rectangle_clusters(shapes, gap):
+        clip = rect
+        if a is not None and a >= 0:
+          clip = clip.intersection(above[a])
+        if b is not None and b >= 0:
+          clip = clip.intersection(below[b])
+        member_union = unary_union([shapes[i] for i in members])
+        pieces = polygons_from_shape(clip, items[members[0]][0].layernum)
+        if (not pieces or clip.area <= 0 or member_union.difference(clip).area > 1e-6 * max(member_union.area, 1e-12)
+            or sum(len(q.pts_x) for q in pieces) >= sum(len(items[i][0].pts_x) for i in members)):
+          continue
+        fill_factor = min(1.0, sum(shapes[i].area * items[i][0].fill_factor for i in members) / clip.area)
+        for q in pieces:
+          q.fill_factor = fill_factor
+        drop.update(id(items[i][0]) for i in members)
+        new.extend(pieces)
+    if drop:
+      polygons = [p for p in polygons if id(p) not in drop] + new
+      changed.append(via.name)
+      messages.append(f'  {via.name}: {len(drop)} via shape(s) -> {len(new)} rectangle(s)')
+  if not changed:
+    return allpolygons, [], []
+  result = copy.copy(allpolygons)
+  result.polygons = polygons
+  return result, changed, ["Via shapes as rectangles (settings['via_rectangles']):"] + messages
 
 
 def _is_benign_single_keyhole (shapely_poly):
@@ -1066,6 +1209,13 @@ def read_gds(filename, layerlist, purposelist=None, metals_list=None, preprocess
     cell = select_design_cell(input_library, cellname)
     
     all_polygons = all_polygons_list()
+    all_polygons.merge_polygon_size = merge_polygon_size
+
+    # the file, cell and transform the polygons come from: a thermal model finds the thermal map next to the GDS
+    # file, and its coordinates hold only without mirror, offset or layer number offset
+    all_polygons.gds_source = {'filename': filename, 'cellname': cell.name, 'mirror': mirror,
+                               'offset_x': offset_x, 'offset_y': offset_y,
+                               'layernumber_offset': layernumber_offset}
 
     # cache of raw polygon arrays per layer number (offset applied), used to compute derived layers
     layer_polygons_gds = {}
@@ -1160,7 +1310,7 @@ def read_gds(filename, layerlist, purposelist=None, metals_list=None, preprocess
                   print(f'Via array merging on {metal.name}: {num_split} merged via region(s) connected '
                         'different metal shapes above or below, split by metal connectivity')
                 if num_floating > 0:
-                  print(f'Via array merging on {metal.name}: {num_floating} via(s) without metal above or '
+                  print(f'Via array merging on {metal.name}: {num_floating} via(s) without metal above and '
                         'below kept unmerged')
 
             # cache raw polygons for this layer, so derived layers can use it as an operand

@@ -164,10 +164,12 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
     models; in a thermal model a resistor's unheated poly heads may be drawn
     on `HEAT_RESISTOR`, without the contact footprints (see "Thermal-only
     layers" in [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md)).
-  - `EMITTER_CONTACT` (GDS 322, SG13G2 only): in thermal models, an npn13G2's
-    emitter windows (EmWind) as a tungsten via from Activ to Metal1, the
-    emitter's direct connection to Metal1 (no Cont there). Nothing is drawn
-    on it in EM models (see "Transistors" in the same README).
+  - In thermal models, an npn13G2's emitter windows (EmWind) are drawn on
+    `Cont`: the emitter's direct connection to Metal1, which the layout has
+    no contact for (see "Transistors" in the same README). The stackups of
+    gds2palace 0.13.2 and 0.13.3 had a copy of `Cont` for them,
+    `EMITTER_CONTACT` (GDS 322); layouts and stackups from then still work
+    together.
 
   These layers only appear in the model if the layout has shapes on them (or,
   for derived layers, on their source layers).
@@ -291,7 +293,7 @@ is the complete list, search for `get_optional_setting`):
 | `meshsize_max` | `70` | Upper limit of the mesh size, in `unit` |
 | `refined_cellsize_override` | `[]` | Per-layer mesh size, e.g. `[['Metal3', 10], ['Metal2', 2]]` |
 | `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (0.13.3 and newer). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in the thermal guide |
-| `mesh_random_seed` | `None` (gmsh's 1) | gmsh's `Mesh.RandomSeed` for the 3D mesh (newer than 0.13.3); the retries after a failed 3D mesh or zero-volume elements use the next two seeds. Set another value only when gds2palace says so, after gmsh crashed in 3D meshing |
+| `mesh_random_seed` | `None` (gmsh's 1) | gmsh's `Mesh.RandomSeed` for the 3D mesh (0.14.0 and newer); the retries after a failed 3D mesh or zero-volume elements use the next two seeds. Set another value only when gds2palace says so, after gmsh crashed in 3D meshing |
 | `substrate_refinement` | `False` | Extra refinement into the substrate, rarely needed |
 | `order` | `2` | FEM basis order: 1 = quick check only, 2 = normal, 3 = most accurate (Palace only) |
 | `adaptive_mesh_iterations` | `0` | Palace adaptive mesh refinement (AMR) passes |
@@ -315,6 +317,8 @@ is the complete list, search for `get_optional_setting`):
 | `iterative` | `False` for Elmer EM, `True` for Elmer thermal | Elmer linear solver: iterative or direct (EM: MUMPS, thermal: UMFPACK) |
 | `ELMER_MPI_THREADS` | `1` | Elmer: number of MPI processes; the mesh is partitioned for them and `run_elmer` starts `mpirun`/`mpiexec` |
 | `heat_flux_output` | `False` | Elmer thermal: also write heat flux (W/m²) and temperature gradient (K/m), per body, to the result file |
+| `device_heat_sources` | `'detailed'` | Elmer thermal (0.14.0 and newer): `'coarse'` replaces each transistor's heat shapes by its footprint from the thermal map of the KLayout thermal export, for a coarse mesh; the results command adds the device temperature. See "Coarse device models" below |
+| `thermal_map` | `<gds stem>_thermalmap.json` next to the GDS | Elmer thermal: the thermal map of the KLayout thermal export, for `device_heat_sources` and the device names in the results |
 
 **Unknown keys are silently ignored.** A typo such as `settings['nogui']`
 leaves the default in place: with `no_gui` at `False`, gmsh opens a window and
@@ -471,7 +475,7 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     latest IHP stackups use `HEAT_TRANSISTOR` for transistors and
     `HEAT_RESISTOR` for resistors, not `Activ`: see "Thermal-only layers" in
     [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md).
-    For an npn13G2, also draw its emitter windows on `EMITTER_CONTACT`, the
+    For an npn13G2, also draw its emitter windows on `Cont`, the
     emitter's path into Metal1 ("Transistors" in the same README).
   - A constant-temperature boundary uses only the z position of its target
     layer, so a PEC sheet such as `BACKSIDEGND` works.
@@ -489,25 +493,53 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     and `temperature grad`, per body). `python -m gds2palace.scripts.thermal_summary <path>`
     prints them. The heat flow always adds up to the input power, so it is
     no mesh check: for that, compare with a run with a finer mesh.
+  - Coarse device models (0.14.0 and newer): with
+    `settings['device_heat_sources'] = 'coarse'`, every device of the thermal
+    map with a footprint gets that rectangle as its heat source (on `Activ`
+    for SG13G2), so the mesh at the devices can be coarse (`refined_cellsize`
+    up to 2 µm). The footprint is one volume. Where the device data name
+    `blocks` (npn13G2: its contacts with the emitter windows, and its
+    Metal1), the device's shapes on those layers become one block each,
+    with a fill factor that keeps their material's share, also without
+    `fill_factor_correction`; other devices keep their shapes. The vias
+    between the same two metal shapes, closer than `merge_polygon_size`,
+    become one rectangle each, also with a fill factor. Every
+    thermal run writes `thermal_sources.json` (the model's heat sources)
+    and Elmer `thermal_sources.dat` (mean and hottest temperature per heat
+    source, also with MPI).
+    `python -m gds2palace.util_thermal_devices <run folder>` writes
+    `<model>_temperatures.csv`: per heat source its temperature, and for a
+    coarse device the device temperature (footprint plus a correction from
+    the device data in `gds2palace/thermal_data/`). The read_gds call must
+    not mirror or offset the layout. The device data hold for the mesh
+    around heat sources at the time of their fit: after a change there
+    (`THERMAL_MESH_GROWTH`, the source refinement), run
+    `python -m pytest tests -m elmer`; if `test_coarse_thermal` fails, the
+    data need a refit (`build_models.py --part calibration`, `run_models.py`,
+    `make_figures.py` in the study repo thermal_simulation_IHP,
+    `npn13G2_coarse_model`).
   - A thermal model of a whole chip with its metal planes (layers well under a
-    micron thick, hundreds of microns wide) often fails to mesh: `Could not
-    recover boundary mesh`, volumes without mesh. A finer mesh doesn't reliably
-    help; model a smaller region. gds2palace 0.13.3 and newer retries 3D
-    Delaunay with other random seeds first, which meshed a 700 x 750 µm chip
-    that had failed this way.
+    micron thick, hundreds of microns wide) is hard for gmsh's 3D mesher. Up
+    to 0.13.3 it meshed or failed by chance (`Could not recover boundary mesh`,
+    volumes without mesh, zero-volume elements), depending on gmsh's random
+    seed, the polygon order and the operating system, so one passing run
+    proved nothing. The cause was gmsh's random move of the surface nodes
+    before the 3D step. gds2palace 0.14.0 and newer makes the first 3D mesh
+    without it and repairs the nodes that gmsh then adds on a surface ("3D
+    mesh repaired at ... node(s)" is normal, not a warning). Only when that
+    mesh fails, it meshes again with gmsh's random move and the next two
+    seeds, then with the HXT algorithm.
   - Zero-volume elements in a thermal model at metal edges that several layers
     share on one line (pads, octagons, seal rings drawn identically on several
     metals): gds2palace 0.13.3 and newer refines these edges
-    (`stacked_edge_refinement`). Whether such a model meshes can depend on the
-    polygon order alone, so one passing run proves nothing. Newer than 0.13.3,
-    gds2palace also meshes again with other random seeds when a finished mesh
-    has zero-volume elements; when they remain, the message says how many lie at
-    stacked edges, and then a smaller `stacked_edge_refinement` is the cure, not
-    `refined_cellsize` or `meshsize_max`. The retry helps only where the failure
-    is chance: a mesh much coarser than the conductors (5 µm at 2 µm traces)
-    failed with every seed. When gmsh crashes in 3D meshing (an access
-    violation), gds2palace names `settings['mesh_random_seed']` to run again
-    with; on Linux the process ends with a segmentation fault instead.
+    (`stacked_edge_refinement`). When zero-volume elements remain after all
+    attempts, the message says how many lie at stacked edges, and then a
+    smaller `stacked_edge_refinement` is the cure, not `refined_cellsize` or
+    `meshsize_max`. No retry helps where the mesh is much coarser than the
+    conductors (5 µm at 2 µm traces): use a finer mesh there. When gmsh
+    crashes in 3D meshing (an access violation), gds2palace names
+    `settings['mesh_random_seed']` to run again with; on Linux the process
+    ends with a segmentation fault instead.
 
   Before the first Elmer model on a machine, check the Elmer installation:
   `python -m gds2palace.scripts.check_elmer` (gds2palace 0.13.2 and newer) solves a small

@@ -62,7 +62,7 @@ py-modules = ["gds2palace.scripts.combine_extend_snp", "gds2palace.scripts.palac
 
 [tool.setuptools.package-data]
 "gds2palace" = ["testdata/palace_smoke/*", "testdata/elmer_smoke/*", "testdata/elmer_smoke/em/*",
-                 "testdata/elmer_smoke/thermal/*"]
+                 "testdata/elmer_smoke/thermal/*", "thermal_data/*.json"]
 "gds2palace.stackups" = ["*.xml", "README.md"]
 "gds2palace.guide" = ["AGENTS.md"]
 

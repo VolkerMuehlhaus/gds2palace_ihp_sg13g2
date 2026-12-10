@@ -39,6 +39,7 @@ Palace nor Elmer is part of this package** — see §5.
 | `util_stackup_reader.py` | Parses the XML technology stackup file (`read_substrate()`); has its own reader `__version__` |
 | `util_gds_reader.py` | Reads the GDSII layout with gdstk into polygon objects (`read_gds()`): design-cell selection, flattening, via merging, derived layers, polygon repair |
 | `util_simulation_setup.py` | The largest module, the core engine: ports, gmsh geometry/mesh construction, Palace `config.json` writer, Elmer `.sif` data (`create_model()`) |
+| `util_mesh_repair.py` | The 3D meshing step without gmsh's random node move, and the repairs of the mesh that go with it (nodes that gmsh's boundary recovery leaves on a surface), the copy of the 1D and 2D mesh for further attempts, the zero-volume check. Internal, used by `util_simulation_setup.py` |
 | `util_elmer.py` | Elmer-specific file writers (EM case/solver files, thermal `case.sif`) and the `ElmerGrid` mesh conversion — internal, never imported directly by model scripts |
 | `util_utilities.py` | Path/filename helpers, the `run_sim`/`run_elmer` wrapper-script generators, the stackups and result scripts that ship with the package |
 | `util_calibration.py` | Port walls (box sides set to `'PORTWALL'`): finds the wall ports, cuts their gaps, the cross-section at the wall, D and the standards' length, writes the calibration standards through `create_model()`, the `run_sim` lines for them. Exported as `calibration` |
@@ -492,7 +493,9 @@ utilities.create_run_script(sim_path)
   3. `gmsh.initialize()`, creates a fresh gmsh model.
   4. `add_metal_volumes(...)` — turns each drawn polygon into a gmsh 3D volume or 2D
      surface depending on the corresponding XML `<Layer>` type (via / dielectric-brick / sheet /
-     planar metal). With `conductor_model = 'solve_inside_skin'`, `add_conductor_skin_cores()` then
+     planar metal). The shapes of a conductor layer are joined in 2D first (shapely union),
+     one volume per connected shape; shapes with a fill factor (device blocks) stay volumes of
+     their own. A gmsh 3D fuse does the same but costs more the larger the whole model is. With `conductor_model = 'solve_inside_skin'`, `add_conductor_skin_cores()` then
      splits each conductor into skin layers and a core (depths from `skin_layer_depths()`). Thermal
      models: `add_thermal_sources()` / `add_thermal_boundaries()` build the heat-source volumes
      and the constant-temperature surfaces from the marker polygons.
@@ -531,10 +534,16 @@ utilities.create_run_script(sim_path)
       (`find_stacked_edges()`, `stacked_edge_refinement`, `STACKED_EDGE_CELLSIZE`), optional gmsh GUI preview (`gmsh.fltk.run()`, unless
       `no_gui`/`no_preview`). With `preview_only` it stops here, without a mesh and without
       calibration standards.
-  13. Meshing: `gmsh.model.mesh.generate(3)` with `General.AbortOnError = 0`; if 3D Delaunay leaves
-      volumes without elements, or a finished mesh has zero-volume elements (`degenerate_elements()`),
-      it meshes again with the next values of `Mesh.RandomSeed` (`DELAUNAY_RETRIES`, starting from
-      `mesh_random_seed`); for volumes without elements then with the HXT algorithm. A crash inside
+  13. Meshing, with `General.AbortOnError = 0`: the 1D and 2D mesh first (`generate(2)`), of which
+      `util_mesh_repair.save_surface_mesh()` keeps a copy, then the 3D mesh (`mesh_3d()`). The first
+      3D attempt runs without gmsh's random move of the surface nodes (`Mesh.RandomFactor3D = 0`),
+      which made large thermal models mesh or fail by chance; `util_mesh_repair` then repairs the
+      nodes that gmsh's boundary recovery leaves on a surface (`register_lost_nodes()`,
+      `move_nodes_off_triangle_edges()`; the reasons are at the top of that file). If volumes are
+      left without elements, or the mesh has zero-volume elements (`zero_volume_elements()`), it
+      meshes again from the restored 1D and 2D mesh with gmsh's default random move and the next
+      values of `Mesh.RandomSeed` (`DELAUNAY_RETRIES`, starting from `mesh_random_seed`); for volumes
+      without elements then with the HXT algorithm. A crash inside
       gmsh (`OSError` on Windows) stops with the next seed to set: gmsh keeps its mesh lock then. Zero-volume elements that remain stop the model
       with an `ERROR` (Elmer and Palace) that lists where they are and, for Elmer thermal, how many lie
       at stacked conductor edges (`distance_to_segments_xy()`). Then `gmsh.write(msh_name)` —

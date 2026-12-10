@@ -19,7 +19,7 @@
 
 import importlib
 
-__version__ = "0.13.3"   # version of gds2palace
+__version__ = "0.14.0"   # version of gds2palace
 
 # The modules are loaded on first use (PEP 562 module __getattr__), not when the package is imported. Only
 # util_simulation_setup needs gmsh, and gmsh's library needs X11 and OpenGL libraries from the host even without a

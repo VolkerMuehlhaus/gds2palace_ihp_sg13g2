@@ -1,0 +1,52 @@
+{
+  "note": "layer = marker layer of the heat source in the exported GDS and the .tsimcfg; device = the layout device (pcell name@x,y in dbu of its cell); instance = its name in the schematic (from LVS), if known, lvs_name = the same as in the LVS database (no element letters, upper case). area_um2 = heat area; heat_area_from: shapes (the PDK's heat shapes), rule (none drawn, e.g. an older PDK: the same rectangles from the device's layers) or bbox (the device's bounding box: a larger area, a lower peak temperature); from_pdk = not bbox. outline_layer: the region outline, for boundaries chosen in setupThermal. unheated_poly_um2 = a resistor's polysilicon outside its heated body (the heads, without the contacts), drawn unheated on its target layer; 0 when not drawn (other devices, or a stackup without that layer). emitter_contact_um2 = an npn's emitter windows, drawn on the stackup's contact layer (the emitter's direct connection to Metal1), emitter_contact_layer = that layer; 0 and null when not drawn (other devices, or a stackup without a contact layer). footprint (only devices with one) = the rectangle that replaces the heat shapes in a coarse thermal model: rect_um in the exported GDS's coordinates, target_layer, from: shape (a shape the PDK draws, for IHP TRANS) or bbox (the heat shapes' bounding box grown to a minimum size); cut_by_region only when the region cut it (no coarse model for that device).",
+  "format": 1,
+  "technology": "ihp_sg13",
+  "gds": "thermal_npn13G2_Nx4.gds",
+  "cellname": "npn13G2_Nx4",
+  "target_layer": "Activ",
+  "outline_layer": 201,
+  "lvsdb": null,
+  "user_markers": [],
+  "sources": [
+    {
+      "layer": 202,
+      "device": "npn13G2@0,0",
+      "pcell": "npn13G2",
+      "params": {
+        "model": "npn13G2",
+        "Nx": "4",
+        "Ny": "1",
+        "le": "0.9u",
+        "we": "0.07u"
+      },
+      "bbox_um": [
+        -3.35,
+        -3.33,
+        8.9,
+        3.78
+      ],
+      "area_um2": 0.68,
+      "polygons": 4,
+      "heat_area_from": "shapes",
+      "target_layer": "HEAT_TRANSISTOR",
+      "unheated_poly_um2": 0.0,
+      "emitter_contact_um2": 0.252,
+      "emitter_contact_layer": "Cont",
+      "from_pdk": true,
+      "cut_by_region": false,
+      "instance": null,
+      "lvs_name": null,
+      "footprint": {
+        "rect_um": [
+          -2.45,
+          -2.43,
+          8.0,
+          2.88
+        ],
+        "target_layer": "Activ",
+        "from": "shape"
+      }
+    }
+  ]
+}

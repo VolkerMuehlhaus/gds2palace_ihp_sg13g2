@@ -125,20 +125,19 @@ Every material has a thermal conductivity; the legacy files had none.
 
 ### Thermal-only layers
 
-These layers are drawn only in thermal models, so EM models are unchanged. The KLayout EM Export plug-in's thermal export draws them. Don't draw anything else on GDS layers 320 to 322.
+These layers are drawn only in thermal models, so EM models are unchanged. The KLayout EM Export plug-in's thermal export draws them. Don't draw anything else on GDS layers 320 and 321.
 
 | Layer | GDS | z range | Material | Holds |
 |---|---|---|---|---|
 | `HEAT_TRANSISTOR` | 320 | top 40 nm of Activ | silicon | heat sources of transistors |
 | `HEAT_RESISTOR` | 321 | 0.16 µm above the Activ level | polysilicon, 20 W/m·K | heat sources of resistors (the body); the unheated poly heads |
-| `EMITTER_CONTACT` | 322 | Activ top to Metal1, as `Cont` | tungsten, as `Cont` | the emitter windows of each npn13G2 |
 
 A heat source takes the z range and the material of its target layer, not its shapes.
 
 ### Transistors
 
 - **Heat source:** a transistor dissipates its heat in a thin layer at the top of the silicon. With `Activ` as the target, the heat source is ten times thicker and the device comes out about a quarter too cool.
-- **Emitter contact:** an npn13G2's emitter is connected to Metal1 directly over its emitter window, without `Cont` (IHP's LVS deck connects EmWind to Metal1). Without `EMITTER_CONTACT`, the heat reaches the emitter's Metal1 only through 0.64 µm of oxide. npn13G2L and npn13G2V connect their emitters through `Cont`, which their layouts draw.
+- **Emitter contact:** an npn13G2's emitter is connected to Metal1 directly over its emitter window, without `Cont` (IHP's LVS deck connects EmWind to Metal1). The thermal export therefore draws the emitter windows on `Cont` (KLayout EM Export 0.7.0 and newer). Without them, the heat reaches the emitter's Metal1 only through 0.64 µm of oxide. npn13G2L and npn13G2V connect their emitters through `Cont`, which their layouts draw.
 
 Thermal resistance of an npn13G2 with 8 emitters (750 µm substrate, vias merged at 2 µm with `fill_factor_correction`), against the 1747 K/W of the PDK's transistor model:
 
@@ -146,9 +145,11 @@ Thermal resistance of an npn13G2 with 8 emitters (750 µm substrate, vias merged
 |---|---:|---:|
 | none | 1901 K/W | +9 % |
 | polysilicon, 20 W/m·K | 1872 K/W | +7 % |
-| tungsten, as `EMITTER_CONTACT` | 1748 K/W | ±0 % |
+| tungsten, as `Cont` | 1748 K/W | ±0 % |
 
 The material of the real connection is not public; the stackups use tungsten.
+
+The stackups of gds2palace 0.13.2 and 0.13.3 had a separate layer for the emitter windows, `EMITTER_CONTACT` (GDS 322), a copy of `Cont`. A thermal export from then has its emitter windows on GDS 322: use it with the stackup of that time, or export again.
 
 **Mesh size at the heat source.** The heat bars are only 0.17 µm wide. A coarser mesh spreads their heat, and the transistor comes out too cool: about a third at 2 µm, 20 to 25 % at 0.5 µm, 6 to 8 % at 0.125 µm, 3 % at 0.0625 µm. Use 0.125 µm or finer to compare with the PDK. In a thermal model, `refined_cellsize` is the mesh size at the heat sources; `refined_cellsize_override` sets it for one heat source, e.g. `[['source_205', 0.0625]]`.
 

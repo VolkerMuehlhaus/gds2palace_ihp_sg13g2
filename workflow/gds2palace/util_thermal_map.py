@@ -52,7 +52,7 @@ _VALUE = re.compile(r"^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(meg|[tgkmunpf])?
 def read_thermal_map(path):
     """The thermal map written by the thermal export. Raises ValueError if it is not one."""
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError) as e:
         raise ValueError(f"{path} is not a readable thermal map: {e}")
@@ -61,6 +61,14 @@ def read_thermal_map(path):
     if data.get("format", MAP_FORMAT) > MAP_FORMAT:
         raise ValueError(f"{path} has format {data.get('format')}; this gds2palace reads up to {MAP_FORMAT}")
     return data
+
+
+def parse_number(text):
+    """A number with an optional SI suffix, as in pcell parameters: '0.9u', '4', '1.5e-6', or None."""
+    m = _VALUE.match(text.strip().lower())
+    if m is None or text.strip().lower().endswith("w"):
+        return None
+    return float(m.group(1)) * SUFFIXES.get(m.group(2), 1.0)
 
 
 def parse_power(text):

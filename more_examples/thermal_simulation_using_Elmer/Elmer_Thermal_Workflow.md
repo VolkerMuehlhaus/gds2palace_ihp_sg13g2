@@ -164,15 +164,11 @@ settings['stacked_edge_refinement'] = False   # off
 
 With 10 µm, 5 of 40 orders still failed.
 
-When a finished mesh still has zero-volume elements, gds2palace (newer than 0.13.3) meshes again with another random seed of gmsh (`Mesh.RandomSeed` 2, then 3), as it does when 3D meshing fails. In the cut-out without `stacked_edge_refinement`, the default seed left 13 such elements, and seeds 2 to 5 each meshed. A whole-chip model (700 x 750 µm) with 5 such elements at the default 5 µm meshed with seed 2; the retry took about 2 minutes of its 8. When the elements remain, the error message says how many of them lie at stacked edges; then lower `stacked_edge_refinement` (e.g. to 2), not `refined_cellsize` or `meshsize_max`.
+### 3D meshing without gmsh's random node move
 
-How far the retry goes, from tests with gds2palace newer than 0.13.3: 40 random polygon orders of the cut-out (stacked-edge refinement off) and 18 transistor models at a 5 µm mesh had 10 models with zero-volume elements at the first seed, and the retry meshed all of them (9 with the next seed). It doesn't help where the mesh is simply too coarse: an EM transformer at a 5 µm mesh over 2 µm traces failed in 11 of 12 polygon orders, with every seed; there the cure is a finer mesh. In 4 of the 40 cut-out orders, gmsh crashed in its 3D step (an access violation). Then no retry is possible in the same run, and gds2palace stops with the seed to try next:
+gds2palace (0.14.0 and newer) makes the first 3D mesh without gmsh's random move of the surface nodes, which made large models mesh or fail by chance. A line "3D mesh repaired at ... node(s)" is normal. If the mesh fails, gds2palace meshes again by itself with other random seeds.
 
-```python
-settings['mesh_random_seed'] = 2   # gmsh's random seed for the 3D mesh (default 1); the retries use the next two
-```
-
-With that, all four meshed (three of them after the retry with seed 3). On Linux such a crash ends the process with a segmentation fault and no message from gds2palace; set the seed the same way.
+When zero-volume elements remain, lower `stacked_edge_refinement` (e.g. to 2), or use a finer mesh where it is much coarser than the conductors. When gmsh crashes in 3D meshing, run the model again with the `settings['mesh_random_seed']` that the message names.
 
 ### Optional: heat flux and temperature gradient
 

@@ -6,6 +6,7 @@ This is an (incomplete) list of changes and new features.
 
 The main new features of the last months, with the version that brought them:
 
+- **Coarse device models in thermal simulations**: a whole chip meshed coarsely, with the temperature of each transistor (0.14.0)
 - **Fill factor correction for vias merged by gds_prepare_for_EM**, which now stores each merged via's fill factor (0.13.3)
 - **Linux installation without sudo**: Palace as a pip package when the container can't be installed, with a check of the installation (0.13.2)
 - **Ready-made Palace 0.20.0 container image**, the default of the install scripts (26 November)
@@ -20,17 +21,37 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## From 8 December 2026
+## From 8 December 2026 (0.14.0, released on 10 December)
 
 ### New
 
-**`settings['mesh_random_seed']`**  
-The random seed of gmsh's 3D meshing (`Mesh.RandomSeed`, a whole number, default 1). When gmsh crashes in its 3D step, which can depend on chance like a failed mesh, no retry is possible in the same run: gmsh keeps its mesh locked. gds2palace now stops there with "gmsh crashed during 3D meshing" and the seed to try next, e.g. `settings['mesh_random_seed'] = 2` (on Windows; on Linux the process ends with a segmentation fault). The retries after a failed 3D mesh or zero-volume elements use the next two seeds after this one. In a chip cut-out, gmsh crashed for 4 of 40 polygon orders; started with seed 2, all four meshed (three of them after the retry with seed 3).
+**Coarse device models in thermal simulations**  
+`settings['device_heat_sources'] = 'coarse'` replaces each transistor's heat shapes by its footprint from the thermal map of the KLayout thermal export, so that a whole chip can be meshed coarsely. `python -m gds2palace.util_thermal_devices <run folder>` then gives the device temperatures, with a correction from device data that ship with gds2palace (npn13G2, npn13G2L, npn13G2V). Resistors stay detailed. To keep the mesh small, an npn13G2's contacts and its Metal1 become one block each, and the vias between the same two metal shapes become one rectangle, with fill factors that keep their heat conductance. Every thermal run now also writes the temperature of each heat source (`thermal_sources.dat`) and a record of its heat sources (`thermal_sources.json`), see [thermal_model_files.md](../more_examples/thermal_simulation_using_Elmer/thermal_model_files.md).
+
+### Changed
+
+**SG13G2 stackups: `EMITTER_CONTACT` removed, the emitter windows are on `Cont`**  
+The thermal-only layer `EMITTER_CONTACT` (GDS 322) was a copy of `Cont`. It is gone from `SG13G2_FEM_200um.xml` and `SG13G2_FEM_200um_passi3D.xml`; the KLayout plug-in's thermal export (0.7.0 and newer) draws an npn13G2's emitter windows on `Cont` instead. The thermal model is the same. Update the plug-in before you use the new stackups: with 0.6.0 or 0.6.1, the emitter windows are left out and an npn13G2 comes out about 8 % too warm. For a thermal export made before, gds2palace warns: export it again, or keep using the stackup it was made with.
+
+**3D meshing of large thermal models no longer depends on chance**  
+A whole-chip thermal model could mesh or fail depending on gmsh's random seed, the order of the polygons in the GDSII file, or the operating system (issue 136). The cause was gmsh's small random move of the surface nodes before the 3D step. gds2palace now makes the first 3D mesh without it; the line "3D mesh repaired at ... node(s)" that can follow is normal. Only when this mesh fails, it meshes again as before, with other random seeds. This holds for EM models too; their meshes can differ slightly from before. See [3D meshing without gmsh's random node move](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md#3d-meshing-without-gmshs-random-node-move).
+
+**Faster model building for large layouts**  
+The shapes of each metal layer are now joined in 2D before they become 3D bodies. In a whole-chip thermal model, this step took 16 minutes before and takes about 4 now. The bodies are the same; the mesh can differ slightly.
+
+**Via merging: vias with metal on one side only**  
+Where a merged via array would connect different metal shapes, it is split per metal shape. Vias there that have a metal shape only above or only below (e.g. contacts without a stackup layer below them) stayed single; they are now merged too, per metal shape on that side.
 
 ### Fixes
 
 **Zero-volume elements: another random seed before giving up**  
-When a finished mesh had zero-volume elements, gds2palace stopped at once, although they often depend only on chance: the order of the polygons, or gmsh's random choices (issue 134). It now meshes again with another random seed (`Mesh.RandomSeed` 2, then 3), as it already did when 3D Delaunay left volumes without mesh, and stops only when the elements remain. A whole-chip thermal model (700 x 750 µm) that stopped with 5 zero-volume elements at the default `stacked_edge_refinement` now meshes with seed 2; the retry took about 2 of its 8 minutes. In a 300 µm cut-out without `stacked_edge_refinement`, the default seed left 13 such elements, and seeds 2 to 5 each meshed. When the elements remain in a thermal model, the message says how many of them lie at metal edges that several layers share on one line, and suggests a smaller `stacked_edge_refinement`; `refined_cellsize` and `meshsize_max` don't help there. With `stacked_edge_refinement` off, it says so. In tests (40 polygon orders of the cut-out, 18 transistor models at a 5 µm mesh), the retry meshed all 10 models with zero-volume elements, 9 of them with seed 2. It doesn't help where the mesh is too coarse for the conductors: an EM transformer at a 5 µm mesh over 2 µm traces failed in 11 of 12 polygon orders, with every seed.
+When a finished mesh had zero-volume elements, gds2palace stopped at once, although they often depend on chance (issue 134). It now meshes again with two more random seeds and stops only when the elements remain. In a thermal model, the message then says how many of them lie at metal edges that several layers share, and suggests a smaller `stacked_edge_refinement`. No retry helps where the mesh is much coarser than the conductors: use a finer mesh there.
+
+**gmsh crash during 3D meshing**  
+gmsh can crash in its 3D step, by chance like a failed mesh. On Windows, gds2palace now stops with a message that names the setting to run the model again with (`settings['mesh_random_seed']`); on Linux the process ends with a segmentation fault.
+
+**ElmerGrid crash after a mesh with elements on a missing node**  
+gmsh could write mesh elements on a node that the mesh doesn't have, and ElmerGrid then crashed without a message. gds2palace now repairs such a mesh.
 
 ## From 5 December 2026 (0.13.3, released on 7 December)
 
