@@ -36,6 +36,9 @@ The [thermal guide](../more_examples/thermal_simulation_using_Elmer/Elmer_Therma
 **Drawn outlines of dielectrics are exact**  
 A dielectric whose outline is drawn in the layout (`Boundary` in the stackup file, for example a die on an interposer) now has exactly the size of that outline. Before, `settings['margin']` was added on every side, so each die came out larger than drawn, and neighbouring dies could overlap. Dielectrics without an outline get the margin as before. If a model relied on the margin, draw the outline larger.
 
+**Chips that are not in the layout are left out**  
+The stackup of an assembly of several dies now also works for a layout that shows only some of them. The message `Not in this layout, left out of the model` names the dielectrics that are left out. Before, the model stopped with `Dielectrics ... overlap`, because the missing chip's dielectrics got the size of the whole model. An outline that is missing for a chip that is in the layout now gives a warning with the layer number.
+
 ## From 8 December 2026 (0.14.0, released on 10 December)
 
 ### New

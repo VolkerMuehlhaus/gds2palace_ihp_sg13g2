@@ -128,7 +128,7 @@ a `<Dielectric>`, in the order they take priority:
 | `Zmin`/`Zmax`   | no       | —       | Absolute z-position instead of `Thickness` (both required together); or, with `Reference` set, offsets from the reference edge (both optional there — see below). |
 | `Reference`     | no       | —       | Name of another `<Dielectric>` to position this one relative to. |
 | `ReferenceEdge` | no       | `Top`   | `Top` or `Bottom` (case-insensitive). Only meaningful with `Reference` set. |
-| `Boundary`      | no       | —       | GDSII layer number that defines this dielectric's finite (x,y) extent in the model: the bounding box of the shapes on that layer, without `settings['margin']`. Optional — omit for a dielectric that simply fills the whole simulation domain. |
+| `Boundary`      | no       | —       | GDSII layer number that defines this dielectric's finite (x,y) extent in the model: the bounding box of the shapes on that layer, without `settings['margin']`. A chip of an assembly (a dielectric and what stands on it by `Reference`) that is not in the layout at all is left out of the model, if another chip is in its place. Optional — omit for a dielectric that simply fills the whole simulation domain. |
 | `BoundaryDatatype` | no    | —       | GDS datatype of the `Boundary` layer. See [Datatype](#datatype-which-gds-datatype-a-layer-is-read-from). |
 | `Priority`      | no       | `0`     | Where dielectrics overlap, the higher Priority keeps the overlap. See [Priority: overlapping volumes](#priority-overlapping-volumes). |
 
