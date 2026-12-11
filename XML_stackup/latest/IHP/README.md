@@ -1,16 +1,27 @@
 # IHP stackup files (latest)
 
-These are the current gds2palace stackup files for IHP SG13G2 and SG13CMOS5L. They replace the files in [../../legacy](../../legacy), which are kept only for compatibility with older models. For the XML format itself, see the [XML stackup format description](../../../doc/XML_stackup_format/XML_stackup_format.md).
+These are the current gds2palace stackup files for IHP SG13G2 and SG13CMOS5L, and for the interposer technology IntM4TM2. They replace the files in [../../legacy](../../legacy), which are kept only for compatibility with older models. For the XML format itself, see the [XML stackup format description](../../../doc/XML_stackup_format/XML_stackup_format.md).
 
-The files need gds2palace 0.5.0 or newer (September 2026), the first release with both `<Variables>` and the reserved `PEC` material.
+The files need gds2palace 0.5.0 or newer (September 2026), the first release with both `<Variables>` and the reserved `PEC` material. `IntM4TM2_FEM_250um.xml` needs 0.13.0 or newer.
 
 | File | Technology | Passivation over top metal | Default total height |
 |---|---|---|---:|
 | `SG13G2_FEM_200um.xml` | SG13G2 (7 metals) | planar SiO2 + Passivation block over TopMetal2 | 200 µm |
 | `SG13G2_FEM_200um_passi3D.xml` | SG13G2 (7 metals) | conformal SiO2 around TopMetal2 (derived layers) | 200 µm |
 | `SG13CMOS5L_200um.xml` | SG13CMOS5L (5 metals) | planar SiO2 + Passivation block over TopMetal1 | 200 µm |
+| `IntM4TM2_FEM_250um.xml` | IntM4TM2 interposer (4 metals: Metal4 to TopMetal2) | planar SiO2 + Passivation block over TopMetal2 | 250 µm |
 
 "200um" is the total chip height. For SG13G2 this is 180.12 µm substrate below 19.88 µm of EPI + BEOL. The legacy `SG13G2_200um.xml` used a 180 µm substrate, so its total height was 199.88 µm.
+
+## IntM4TM2 interposer
+
+`IntM4TM2_FEM_250um.xml` is for IHP's interposer technology [IntM4TM2](https://github.com/IHP-GmbH/OpenIntM4TM2): the metals Metal4 to TopMetal2 and the MIM capacitor, without transistors.
+
+- **Height:** 250 µm in total, 237.29 µm of it substrate. Change it with `total_thickness`. The BEOL above the substrate is 12.71 µm.
+- **Substrate:** high-resistivity silicon, 0.025 S/m.
+- **Thin film resistor (`TFR`, GDS 146):** 80 nm thick, 0.1 µm above Metal4, 5e5 S/m (IHP internal data). It is a volume, not a sheet like the resistors of SG13G2. The stackup splits the drawn Via4 (GDS 66) by derived layers: `VTFR` from the resistor to Metal5 where Via4 is over the resistor, and `Via4` down to Metal4 everywhere else.
+- **Derived layers:** GDS 900 and 901 are taken by these two. Don't draw on them.
+- **SiO2 thermal conductivity:** variable `k_SiO2`, default 1.1 W/m·K.
 
 ## Changes from the legacy stackups
 
@@ -108,10 +119,12 @@ Every material has a thermal conductivity; the legacy files had none.
 |---|---:|
 | Metals (Metal1–5, TopMetal1/2, MIM) | 237 |
 | Vias and contacts (Cont, Via1–4, TopVia1/2, Vmim) | 174 |
-| SiO2 | 1 |
+| SiO2 | 1 (IntM4TM2: 1.1) |
 | Passive | 0.5 |
 | AIR | 0.026 |
 | Silicon: Substrate, EPI, Activ | temperature table `Si_vs_T_IHP` |
+| IntM4TM2: silicon substrate | temperature table `SiliconThermalCond` (148 at 300 K) |
+| IntM4TM2: `TFR` | 100 |
 
 - **Silicon:** IHP fitted the table to measured thermal resistances of SiGe HBTs: 83 W/m·K at 300 K, lower than undoped silicon (130 to 156 W/m·K) because of the doping. The devices were SG13S HBTs with one emitter heated at a time (drawn emitter 0.12 × 0.48 µm and 0.12 × 0.84 µm, five emitters in a row, measured Rth 9000 to 12000 K/W). The table over temperature is from Datsuk, Kaynak, Krupkina, "Automation of electro-thermal simulations based on thermal conductivity optimization", EuroSimE 2018, DOI 10.1109/EuroSimE.2018.8369872. The same measurements and the 83 W/m·K at 300 K are also in Korndörfer, Datsuk, Kaynak, "Layout based electro-thermal simulation setup", IEEE SiRF 2018, pp. 68–70.
 - **npn cells:** the silicon around each emitter is drawn on Activ.mask (1/20), not Activ. A thermal model of these cells reads datatype 20 too (setupThermal's default).

@@ -128,7 +128,8 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 
 - **For new models, use the files in [`XML_stackup/latest/IHP/`](XML_stackup/latest/IHP/)**
   (`SG13G2_FEM_200um.xml`, `SG13G2_FEM_200um_passi3D.xml`,
-  `SG13CMOS5L_200um.xml`). They need gds2palace 0.5.0 or newer. Most bundled
+  `SG13CMOS5L_200um.xml`, and `IntM4TM2_FEM_250um.xml` for IHP's interposer,
+  which needs 0.13.0 or newer). They need gds2palace 0.5.0 or newer. Most bundled
   examples still use [`XML_stackup/legacy/`](XML_stackup/legacy/); that is fine
   for those examples. The table "Legacy files and their replacement" in
   [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md)

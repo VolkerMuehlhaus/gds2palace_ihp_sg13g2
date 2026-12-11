@@ -2,7 +2,7 @@
 
 Volker Mühlhaus,volker@muehlhaus.com
 ---
-Document version: 2026-12-05
+Document version: 2026-12-11
 
 ## Contents
 [What's New](#whats-new)  
