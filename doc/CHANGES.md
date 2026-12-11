@@ -31,6 +31,11 @@ Each dated section below lists the new features first, then changed behaviour, t
 **Thermal guide: Coarse device models**  
 The [thermal guide](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md#coarse-device-models) has a section on coarse device models: what they do, what they need, the device temperature and the limits.
 
+### Changed
+
+**Drawn outlines of dielectrics are exact**  
+A dielectric whose outline is drawn in the layout (`Boundary` in the stackup file, for example a die on an interposer) now has exactly the size of that outline. Before, `settings['margin']` was added on every side, so each die came out larger than drawn, and neighbouring dies could overlap. Dielectrics without an outline get the margin as before. If a model relied on the margin, draw the outline larger.
+
 ## From 8 December 2026 (0.14.0, released on 10 December)
 
 ### New

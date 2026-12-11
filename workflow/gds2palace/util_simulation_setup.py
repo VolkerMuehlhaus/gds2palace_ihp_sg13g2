@@ -18,7 +18,7 @@
 
 # -*- coding: utf-8 -*-
 
-__version__ = "1.26.1"
+__version__ = "1.27.0"
 
 # solvers where settings['fill_factor_correction'] is applied (checked by setupEM)
 FILL_FACTOR_CORRECTION_SOLVERS = ("palace", "elmer", "elmer_thermal")
@@ -1055,6 +1055,28 @@ def margin_per_side (margin):
     return values
 
 
+def dielectric_box_xy (dielectric, allpolygons, margin):
+    """
+    Size of a dielectric in the xy plane. A dielectric with an outline (Boundary in the stackup) that is drawn in the
+    layout has exactly the size of that outline. All others get the size of the layout plus the dielectric oversize.
+
+    :param dielectric: dielectric layer from stackup reader
+    :param allpolygons: from gds reader
+    :param margin: (margin_xmin, margin_xmax, margin_ymin, margin_ymax)
+    :return: x1, y1, x2, y2
+    """
+    if outline_is_drawn(dielectric, allpolygons):
+        xmin, xmax, ymin, ymax = allpolygons.bounding_box.get_layer_bounding_box(int(dielectric.gdsboundary))
+        return xmin, ymin, xmax, ymax
+    xmin, xmax, ymin, ymax = allpolygons.get_bounding_box()
+    return xmin - margin[0], ymin - margin[2], xmax + margin[1], ymax + margin[3]
+
+
+def outline_is_drawn (dielectric, allpolygons):
+    """True if the dielectric has an outline (Boundary in the stackup) and the layout has shapes on that layer."""
+    return dielectric.gdsboundary is not None and int(dielectric.gdsboundary) in allpolygons.bounding_box.bounding_boxes
+
+
 def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolygons, margin, air_around, refined_cellsize, add_airbox=True):
     """
     Add dielectric layers (these extend through simulation area and have no polygons in GDSII)
@@ -1064,7 +1086,8 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
     :param gds_layers_list: from gds reader
     :param allpolygons: from gds reader
     :param margin: spacing to add from metal bounding box to dielectric boundary, per side:
-        (margin_xmin, margin_xmax, margin_ymin, margin_ymax) from margin_per_side()
+        (margin_xmin, margin_xmax, margin_ymin, margin_ymax) from margin_per_side(). Not added to an outline drawn
+        in the layout, see dielectric_box_xy()
     :param air_around: air margin between dielectric and simulation boundary. Can be float or a list of 6 float values
         [air_xmin, air_xmax, air_ymin, air_ymax, air_zmin, air_zmax]. A value of 0 on a given side is allowed and
         places the simulation boundary flush with the dielectric/metal stack on that side.
@@ -1083,8 +1106,6 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
     overall_ymin = math.inf
     overall_xmax = -math.inf
     overall_ymax = -math.inf
-
-    margin_xmin, margin_xmax, margin_ymin, margin_ymax = margin
 
     # air_around can be specified as single value or array, check what we have here
     if isinstance(air_around, list):
@@ -1127,18 +1148,7 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
 
 
         # xy dimensions of dielectric boxes from stackup
-        if dielectric.gdsboundary is None:
-            # dielectric with bounding box from all polygons
-            bbox_xmin, bbox_xmax, bbox_ymin, bbox_ymax = allpolygons.get_bounding_box()
-        else:
-            bound_layernum = int(dielectric.gdsboundary)
-            bbox_xmin, bbox_xmax, bbox_ymin, bbox_ymax = allpolygons.bounding_box.get_layer_bounding_box(bound_layernum)
-
-            
-        x1 = bbox_xmin - margin_xmin
-        y1 = bbox_ymin - margin_ymin
-        x2 = bbox_xmax + margin_xmax
-        y2 = bbox_ymax + margin_ymax
+        x1, y1, x2, y2 = dielectric_box_xy(dielectric, allpolygons, margin)
 
         overall_xmin = min(overall_xmin, x1)
         overall_ymin = min(overall_ymin, y1)
@@ -2062,7 +2072,6 @@ def create_model (excite_ports, settings):
     # get settings from simulation model
     unit = get_optional_setting (settings,'unit', 1e-6) # unit defaults to micron
     margin = margin_per_side (settings['margin'])   # oversize of dielectric layers relative to drawing, per side
-    margin_xmin, margin_xmax, margin_ymin, margin_ymax = margin
     # airbox size to simulation boundary: same as margin by default, z sides use the largest margin
     air_around = get_optional_setting (settings, "air_around", [*margin, max(margin), max(margin)])
 
@@ -2349,6 +2358,9 @@ def create_model (excite_ports, settings):
     print(f"  max_cellsize_air: {max_cellsize_air:.1f} units")
     print("---------------------------------------------------")
 
+    if all(outline_is_drawn(dielectric, allpolygons) for dielectric in dielectrics_list.dielectrics):
+        margin = (0, 0, 0, 0)       # no dielectric gets an oversize (dielectric_box_xy()): a wall without air is at the outline
+
     # Port walls: box sides set to 'PORTWALL'. The ports on them are calibrated with standards (util_calibration.py):
     # the gaps are cut out of the lines here, before meshing, and the standards are written after the device's mesh.
     # Nothing happens without a port wall. The standards themselves come back here with _calibration_standard set.
@@ -2370,7 +2382,6 @@ def create_model (excite_ports, settings):
                     raise util_calibration.PortWallError("port walls are for the Palace flow, Elmer doesn't support them yet")
                 original_boundary = list(boundary_condition)
                 margin, air_around, boundary_condition, log = util_calibration.port_wall_box(wall_sides, margin, air_around, boundary_condition)
-                margin_xmin, margin_xmax, margin_ymin, margin_ymax = margin
                 for line in log:
                     print(line)
                 port_walls = util_calibration.analyze_port_walls(
@@ -3904,21 +3915,7 @@ def create_model (excite_ports, settings):
             max_cellsize_local = min(max_cellsize_air/math.sqrt(permittivity), meshsize_max)
             print('Dielectric ',materialname, ' with max_cellsize_local = ', max_cellsize_local, 'units' )
 
-            if dielectric.gdsboundary is None:
-                # size of dielectric is global size, no boundary defined for this layer
-                x1 = allpolygons.get_xmin() - margin_xmin
-                y1 = allpolygons.get_ymin() - margin_ymin
-                x2 = allpolygons.get_xmax() + margin_xmax
-                y2 = allpolygons.get_ymax() + margin_ymax
-            else:
-                # size of dielectric is defined for this layer by polygon from gds
-                bound_layernum = int(dielectric.gdsboundary) 
-                bbox_xmin, bbox_xmax, bbox_ymin, bbox_ymax = allpolygons.bounding_box.get_layer_bounding_box(bound_layernum)
-        
-                x1 = bbox_xmin - margin_xmin
-                y1 = bbox_ymin - margin_ymin
-                x2 = bbox_xmax + margin_xmax
-                y2 = bbox_ymax + margin_ymax
+            x1, y1, x2, y2 = dielectric_box_xy(dielectric, allpolygons, margin)
 
             # add local mesh size according to permittivity
             gmsh.model.mesh.field.add("Box", i)

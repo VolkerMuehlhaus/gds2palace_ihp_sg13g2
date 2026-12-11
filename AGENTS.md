@@ -227,7 +227,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 # ---------- settings ----------
 settings = {}
 settings['unit'] = 1e-6              # GDSII coordinates are in microns
-settings['margin'] = 50              # um, dielectric oversize around the layout
+settings['margin'] = 50              # um, dielectric oversize around the layout (not for dielectrics with a drawn Boundary outline)
 settings['fstart'] = 0               # Hz, 0 is replaced by a small value (no DC in FEM)    # ASK
 settings['fstop'] = 50e9             # Hz    # ASK
 settings['fstep'] = 1e9              # Hz, output step (adaptive sweep interpolates)

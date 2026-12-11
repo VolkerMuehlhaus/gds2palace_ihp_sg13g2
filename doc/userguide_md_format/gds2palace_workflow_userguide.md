@@ -529,7 +529,7 @@ settings for meshing and simulation control are implemented as a Python dictiona
 
 These settings are always required:  
 
-**settings['margin']:** Oversize of dielectrics from bounding box of drawing in xy plane. Can be a single value (all sides) or a list of 4 values [margin_xmin, margin_xmax, margin_ymin, margin_ymax]. All values must be 0 or more.  
+**settings['margin']:** Oversize of dielectrics from bounding box of drawing in xy plane. Can be a single value (all sides) or a list of 4 values [margin_xmin, margin_xmax, margin_ymin, margin_ymax]. All values must be 0 or more. It is not added to a dielectric whose outline is drawn in the layout (`Boundary` in the stackup file).  
 **settings['refined_cellsize']:** Target mesh size at polygon edges  
 **settings['fstart']** and **settings['fstop']:** Start and stop frequency in Hz. They can be left out if the model has only discrete frequencies (fpoint or fdump, see below).  
 
@@ -1560,7 +1560,7 @@ Dielectrics are defined in the <Dielectrics> section of the XML file, and usuall
 ```
 
 
-As an option, the size of these dielectric layers can be defined by an optional parameter **Boundary** which sets the size of the dielectric from the bounding box of that layer in the GDSII file.  
+As an option, the size of these dielectric layers can be defined by an optional parameter **Boundary** which sets the size of the dielectric from the bounding box of that layer in the GDSII file. The dielectric is then exactly as large as this outline: `settings['margin']` is not added.  
 
 
 ```xml
