@@ -6,6 +6,7 @@ This is an (incomplete) list of changes and new features.
 
 The main new features of the last months, with the version that brought them:
 
+- **Assemblies of chips**: each chip exactly as large as drawn, chips that are not in the layout left out, and a stackup of IHP's IntM4TM2 interposer (0.15.0)
 - **Coarse device models in thermal simulations**: a whole chip meshed coarsely, with the temperature of each transistor (0.14.0)
 - **Fill factor correction for vias merged by gds_prepare_for_EM**, which now stores each merged via's fill factor (0.13.3)
 - **Linux installation without sudo**: Palace as a pip package when the container can't be installed, with a check of the installation (0.13.2)
@@ -21,15 +22,26 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## After 10 December 2026 (not released yet)
+## From 11 December 2026 (0.15.0, released on 11 December)
 
 ### New
+
+**Stackup of the IntM4TM2 interposer**  
+[IntM4TM2_FEM_250um.xml](../XML_stackup/latest/IHP/IntM4TM2_FEM_250um.xml), for EM and thermal simulation of IHP's interposer, see [its description](../XML_stackup/latest/IHP/README.md#intm4tm2-interposer). It ships with the package like the other stackups.
 
 **The shared file formats are documented**  
 [doc/file_formats](file_formats/README.md) describes the files that the tools exchange, for everyone who reads or writes them: the settings files (`.simcfg`, `.tsimcfg`), the port shapes and their properties in the layout, the port map, and the files of a thermal model (moved there from the thermal example folder).
 
 **Thermal guide: Coarse device models**  
 The [thermal guide](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md#coarse-device-models) has a section on coarse device models: what they do, what they need, the device temperature and the limits.
+
+### Changed
+
+**Drawn outlines of dielectrics are exact**  
+A dielectric whose outline is drawn in the layout (`Boundary` in the stackup file, for example a die on an interposer) now has exactly the size of that outline. Before, `settings['margin']` was added on every side, so each die came out larger than drawn, and neighbouring dies could overlap. Dielectrics without an outline get the margin as before. If a model relied on the margin, draw the outline larger.
+
+**Chips that are not in the layout are left out**  
+The stackup of an assembly of several dies now also works for a layout that shows only some of them. The message `Not in this layout, left out of the model` names the dielectrics that are left out. Before, the model stopped with `Dielectrics ... overlap`, because the missing chip's dielectrics got the size of the whole model. An outline that is missing for a chip that is in the layout now gives a warning with the layer number.
 
 ## From 8 December 2026 (0.14.0, released on 10 December)
 

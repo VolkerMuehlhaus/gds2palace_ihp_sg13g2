@@ -39,7 +39,8 @@ IDENTICAL = [
       for name in ("combine_extend_snp.py", "combine_snp", "run_palace", "run_palace_remote")],
     # the IHP stackups that setupEM bundles
     *[(f"{G2P}/XML_stackup/latest/IHP/{name}", f"{SETUPEM}/src/setupEM/data/{name}")
-      for name in ("SG13G2_FEM_200um.xml", "SG13G2_FEM_200um_passi3D.xml", "SG13CMOS5L_200um.xml")],
+      for name in ("SG13G2_FEM_200um.xml", "SG13G2_FEM_200um_passi3D.xml", "SG13CMOS5L_200um.xml",
+                   "IntM4TM2_FEM_250um.xml")],
     # the PDF build of the user's guides
     *[(f"{G2P}/doc/pdf_build/{name}", f"{OPENEMS}/doc/pdf_build/{name}")
       for name in ("build_userguide_pdf.py", "userguide_template.typ", "README.md", "requirements.txt")],

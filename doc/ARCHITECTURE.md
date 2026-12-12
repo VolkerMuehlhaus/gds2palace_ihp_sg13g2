@@ -746,7 +746,7 @@ AGENTS.md has the same table for model-script writers.
 
 | Key | Meaning |
 |---|---|
-| `margin` | Oversize of dielectrics from the drawing's bounding box, in the xy plane. Single value, or a list of 4 `[xmin,xmax,ymin,ymax]` values, all 0 or more |
+| `margin` | Oversize of dielectrics from the drawing's bounding box, in the xy plane, not applied to a dielectric whose `Boundary` outline is drawn in the layout. Single value, or a list of 4 `[xmin,xmax,ymin,ymax]` values, all 0 or more |
 | `fstart`, `fstop` | Frequency sweep, in Hz. Not every step is necessarily EM-simulated, due to the adaptive frequency sweep. Both may be left out when `fpoint` or `fdump` gives the frequencies. `fstart` below 0.1 MHz: see §4 step 1 |
 | `refined_cellsize` | Target mesh size at polygon edges, in `unit` |
 

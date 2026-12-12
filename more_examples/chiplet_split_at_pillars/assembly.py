@@ -26,7 +26,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 # ---------- settings ----------
 settings = {}
 settings['unit'] = 1e-6
-settings['margin'] = 20
+settings['margin'] = 0         # no effect here: all dielectrics have an outline in the layout (GDS 39)
 settings['air_around'] = 50
 settings['fstart'] = 0
 settings['fstop'] = 100e9

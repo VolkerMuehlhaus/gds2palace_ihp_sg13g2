@@ -17,6 +17,7 @@
 #   - curves (round pads, merged via blocks) approximated with fewer vertices, within 0.5 um: the round shapes of
 #     the public layouts have up to 500 vertices, which makes the gmsh geometry step take many minutes
 #   - only the layers of the stackup kept, plus the chip outline (39/4) for the dielectric boundary
+#   - the chip outline made 20 um larger on each side, so that the model ends 20 um outside the chips
 #   - interposer: a small TopMetal2 rectangle at each probe port, so that the round signal pad has a straight
 #     edge for the port ("port landing")
 
@@ -42,6 +43,7 @@ TOPVIA2, TOPMETAL2 = 133, 134
 
 L_CUT, L_GND_PILLARS = 220, 221       # split_shapes.gds
 L_TUBE = (205, 206)                   # tube ports, left and right signal pillar
+OUTLINE_OVERSIZE = 20.0               # um, the dielectrics end this far outside the chips
 TUBE = 29.0                           # side of the tube port square: fits on the pillar's octagonal end face
 
 
@@ -67,6 +69,13 @@ def outline(src):
     polys = [p for p in gdstk.read_gds(src).top_level()[0].get_polygons() if (p.layer, p.datatype) == OUTLINE]
     assert len(polys) == 1, "expected one chip outline on 39/4"
     return polys[0]
+
+
+def dielectric_outline(src):
+    """the chip outline, larger: gds2palace makes the dielectrics exactly as large as the outline in the layout"""
+    (x0, y0), (x1, y1) = outline(src).bounding_box()
+    d = OUTLINE_OVERSIZE
+    return gdstk.rectangle((x0 - d, y0 - d), (x1 + d, y1 + d), layer=OUTLINE[0], datatype=OUTLINE[1])
 
 
 def keep(polys, extra=()):
@@ -127,12 +136,12 @@ def center(p):
 
 # ---------------- die ----------------
 die_src = download(DIE_SRC)
-die = fewer_vertices(keep(prepare(die_src), extra=[PILLAR])) + [outline(die_src)]
+die = fewer_vertices(keep(prepare(die_src), extra=[PILLAR])) + [dielectric_outline(die_src)]
 write("die_forEM.gds", "die_forEM", die)
 
 # ---------------- interposer ----------------
 ipo_src = download(INTERPOSER_SRC)
-ipo = fewer_vertices(join_pieces(keep(prepare(ipo_src)), TOPVIA2)) + [outline(ipo_src)]
+ipo = fewer_vertices(join_pieces(keep(prepare(ipo_src)), TOPVIA2)) + [dielectric_outline(ipo_src)]
 
 # Probe ports at both ends of the interposer: the signal pad is round (radius R, center (cx, 110)), the ground
 # pads above and below are octagons with a flat edge facing it. Port = gap between them, 20 um wide.
