@@ -17,8 +17,8 @@ so, with an ending such as `_um`, `_um2`, `_K`, `_W` or `_K_per_W`.
 
 | File | Where | Written by | Read by |
 | --- | --- | --- | --- |
-| `<name>.tsimcfg` | next to the GDS file | klayout_em_export, setupThermal, gds2palace (when it fills in powers) | setupThermal, klayout_em_export, gds2palace |
-| `<gds name>_thermalmap.json` | next to the GDS file | klayout_em_export | gds2palace, setupThermal, klayout_em_export |
+| `<name>.tsimcfg` | next to the GDS file | klayout_em_export, setupThermal, gds2palace (when it fills in powers), chiplet_xml_composer (for an assembly) | setupThermal, klayout_em_export, gds2palace, chiplet_xml_composer |
+| `<gds name>_thermalmap.json` | next to the GDS file | klayout_em_export; chiplet_xml_composer for an assembly, through gds2palace | gds2palace, setupThermal, klayout_em_export, chiplet_xml_composer |
 | `thermal_sources.json` | run folder | gds2palace, when it builds the model | gds2palace, when it computes the device temperatures |
 | `thermal_sources.dat` | run folder | Elmer | gds2palace, when it computes the device temperatures |
 | `thermal_data/<technology>.json` | inside the gds2palace package | the gds2palace developers | gds2palace, setupThermal |
@@ -68,6 +68,10 @@ a gds2palace model script, and each becomes one line of the script. The input fi
 In a coarse model, gds2palace replaces a device's heat source shapes by a single rectangle, and also changes the
 layer it is placed in (see section 2). The entries in `thermal` stay the same in both kinds of model.
 
+For an assembly of dies, chiplet_xml_composer writes this file (section 2, "An assembly of dies"). Its heat sources
+come from the dies' own `.tsimcfg` files, moved into the assembly. Their boundaries are not carried over: the
+assembly has a heat sink of its own. When the composer saves again, the file keeps its settings and its boundaries.
+
 ## 2. The thermal map: `<gds stem>_thermalmap.json`
 
 A heat source in the GDS file is just a shape on a marker layer. The thermal map says which device each marker
@@ -107,11 +111,14 @@ The top-level keys:
 
 | Key | Content |
 | --- | --- |
-| `format` | The format number, 1. |
+| `format` | The format number: 1 for the export of one layout, 2 for an assembly of dies (see "An assembly of dies" below). A program refuses a format newer than it knows. |
 | `technology` | The plug-in's technology module for the layout. `ihp_sg13` covers SG13G2 and SG13CMOS5L. It decides which device data file is used (section 5). The programs do not check it against the stackup of the model. |
 | `gds`, `cellname` | The exported GDS file and its cell. |
 | `outline_layer` | The marker layer of the region outline. |
 | `lvsdb`, `user_markers`, `note` | Used by the plug-in when the region is exported again. Other programs ignore them. |
+| `resistors` | Whether the export has heat sources for resistors. |
+| `target_layer` | The stackup layer of the heat sources, when all have the same one. |
+| `source` | The layout the export was made from, so that a later step can tell whether the export is still current (klayout_em_export 0.9.0 and newer): `layout` (the file's path), `cell`, `size_bytes`, `modified` and `sha256` (the file's size, time of change as seconds since 1970 in UTC, and SHA-256 hash, when exported; the hash still matches after a copy or a git checkout, which give the file a new time), `region_um` (the exported region `[x1, y1, x2, y2]` in the coordinates of the layout, or `null` for the whole cell) and `plugin_version`. |
 
 Each heat source is one entry in `sources`:
 
@@ -138,6 +145,114 @@ The keys of `footprint`:
 All coordinates in the map belong to the GDS file as it was exported. If a model script reads the GDS file shifted
 or mirrored (the `offset_x`, `offset_y` and `mirror` arguments of `read_gds`), the map would have to be shifted or
 mirrored too. This is not implemented, so gds2palace refuses to build a coarse model in that case.
+
+### An assembly of dies (format 2)
+
+In an assembly, several dies sit on an interposer or on each other. chiplet_xml_composer saves the assembly as one
+layout with a combined stackup. In that layout, KLayout can no longer recognise the devices: the cells are flat and
+renamed, and the layers have other numbers. So the devices are found on each die's own layout, by its own thermal
+export, and the composer merges these exports. The translation is done by gds2palace (`util_thermal_map`):
+`place_export` moves one die's export into the assembly, `merge_exports` joins them into one map and the heat
+sources of one `.tsimcfg`. The composer only says where each die sits and what its layers are called.
+
+The example is the die of the format 1 example above, turned by 90° and moved to (500, 300). A merged map has
+format 2, so a program that knows only format 1 refuses it. Its marker layers, names and
+coordinates are those of the assembly, not of a die:
+
+- **Marker layers**: each die gets its own block of numbers, `marker_offset` plus the number in its export (layer
+  202 of a die with offset 10000 becomes 10202). The blocks do not overlap, and they stay below 32767, the largest
+  layer number GDS can store.
+- **Layer names**: the die's names in the combined stackup. The second die of a technology has `Metal1_2`,
+  `HEAT_TRANSISTOR_2` and so on.
+- **Coordinates**: placed like the die's layout in the assembly: mirrored at the x axis if the die is flipped, then
+  turned, then moved. A footprint stays only if the die is turned by a multiple of 90°. Otherwise the device has no
+  footprint and stays detailed in a coarse model.
+- **Device names**: the part's id in front, such as `U2.npn13G2@0,0` or `U2.Q1`.
+
+```json
+{
+    "format": 2,
+    "gds": "assembly.gds",
+    "cellname": "ASSEMBLY",
+    "technology": "ihp_sg13",
+    "user_markers": [],
+    "parts": {
+        "U2": {
+            "technology": "ihp_sg13",
+            "marker_offset": 10000,
+            "layer_names": {"Activ": "Activ_2", "Cont": "Cont_2", "Metal1": "Metal1_2", "...": "..."},
+            "table_names": {"Si_vs_T_IHP": "Si_vs_T_IHP_2"},
+            "export_gds": "thermal_npn13G2_Nx4.gds",
+            "export_cellname": "npn13G2_Nx4",
+            "lvsdb": null,
+            "source": {"layout": "...", "cell": "npn13G2_Nx4", "...": "..."}
+        }
+    },
+    "sources": [
+        {
+            "layer": 10202,
+            "part": "U2",
+            "device": "U2.npn13G2@0,0",
+            "power_from_export_W": 4e-05,
+            "target_layer": "HEAT_TRANSISTOR_2",
+            "bbox_um": [496.22, 296.65, 503.33, 308.9],
+            "footprint": {"rect_um": [497.12, 297.55, 502.43, 308.0], "target_layer": "Activ_2", "from": "shape"},
+            "...": "..."
+        }
+    ]
+}
+```
+
+`technology` is the technology of all dies, or `null` if they differ. Each die is one entry in `parts`, under the
+part's id in the `.chiplet` file:
+
+| Key | Content |
+| --- | --- |
+| `technology` | The technology of the die's export. It decides the device data of the die's devices. |
+| `marker_offset` | The start of the die's block of marker layers. |
+| `layer_names` | The die's layer names in the combined stackup, by the name in its own stackup. |
+| `table_names` | The same for the stackup's tables, if the composer renamed them. |
+| `export_gds`, `export_cellname` | The die's exported GDS file and its cell. |
+| `lvsdb`, `resistors`, `source` | Copied from the die's export. |
+| `markers` | The user's own heat sources of the die's `.tsimcfg` (marker layers that are not in the export's map): `export_layer`, `layer` in the assembly and `power_from_export_W`. |
+
+Each source has two more keys: `part`, and `power_from_export_W`, the power that the die's `.tsimcfg` had when the
+assembly was saved. The composer needs it for the next save:
+
+- a device new in the assembly gets the power of the die's export;
+- a device whose power in the die's export is unchanged keeps its power in the assembly's `.tsimcfg`, which may have
+  been set there since;
+- a device whose power in the die's export changed gets the new one, and the composer says so.
+
+So powers set for the assembly survive a new save, and two instances of one die can have different powers. A
+powers file from a circuit simulation of one die names its devices without the part: give the part on the command
+line, `python -m gds2palace.util_thermal_map assembly_thermalmap.json powers.csv assembly.tsimcfg --part U2`.
+
+Coarse device models work as in a single layout. The device data of each die's technology name their block layers
+(`Cont`, `Metal1`) and their substrate table in the die's own stackup. gds2palace looks them up by the die's names
+in the combined stackup (`Cont_2`, `Metal1_2`). A die without one of these layers never takes another die's layer
+of that name. The way a die is mounted does not change the correction of the device data: thinned silicon, a die
+attach and a pillar that is not wired to the transistor change it by less than 1 %. One case does: metal wired onto
+a transistor's emitters, such as a via stack up to a pad, with or without a pillar on it. Heat then leaves through
+the emitter contacts into that metal, and the device temperature comes out 3 % to 7 % too hot, on the safe side.
+
+**Every key has a kind.** A move does something different to each key: a marker layer gets a new number, a layer
+name the die's name, coordinates the placement, a device name the part's id. `util_thermal_map.KEY_KINDS` lists
+every key of the map, of a source, of a footprint and of a `.tsimcfg` row with its kind. `place_export` refuses
+a key that is not listed, rather than copy a value that belongs to the die into the assembly. A new key in the
+plug-in's export therefore needs its line in `KEY_KINDS` and in the table below first; klayout_em_export's tests
+check this against gds2palace's table.
+
+| Kind | Keys | Moved into the assembly |
+| --- | --- | --- |
+| marker layer | `layer`, `source_layernum`, `user_markers` | new number in the die's block |
+| layer name | `target_layer`, `emitter_contact_layer`, `footprint.target_layer`, `target_layername` | the die's name in the combined stackup |
+| coordinates | `bbox_um`, `footprint.rect_um` | placed like the die |
+| device name | `device`, `instance`, `lvs_name` | the part's id in front |
+| plain | `pcell`, `params`, `area_um2`, `polygons`, `heat_area_from`, `unheated_poly_um2`, `emitter_contact_um2`, `from_pdk`, `cut_by_region`, `footprint.from`, `footprint.cut_by_region`, `type`, `power`, `temp` | copied |
+| of the die | `technology`, `lvsdb`, `resistors`, `source` | kept in the die's entry in `parts` |
+| of the file | `format`, `gds`, `cellname` | set for the assembly |
+| dropped | `outline_layer`, `note` | not carried: the die's region outline means nothing in the assembly |
 
 ## 3. The model's record: `thermal_sources.json`
 
@@ -190,6 +305,7 @@ The top-level keys:
 | `reference_temperature_K` | The lowest fixed temperature in the model. All temperature rises are measured from it. |
 | `via_rectangles` | Whether the vias of the model were drawn as rectangles, as in every coarse model. |
 | `substrate_table` | The table of the substrate's thermal conductivity over temperature that the device data were fitted with (section 5), as the model's stackup gives it. `points` is `null` if the stackup has no such table. The whole key is `null` in a model without coarse devices. The temperature calculation takes the table from here, so it does not need the stackup file. |
+| `substrate_tables` | Only for an assembly of dies (a map of format 2): the substrate tables of the dies, by their name in the combined stackup, each with its `points`. Each coarse source names its table. |
 
 Each heat source is one entry in `sources`:
 
@@ -201,6 +317,7 @@ Each heat source is one entry in `sources`:
 | `mesh_size_um` | The mesh size at the heat source: `refined_cellsize`, or the value that `refined_cellsize_override` sets for this source. |
 | `blocks` | Only for coarse devices whose device data name `blocks` (section 5): the shapes of the device that became one block each. Each block is named by its first layer and lists its layers, the number of shapes, its rectangle (`rect_um`) and its fill factor: the area of the shapes inside the footprint over the area of the block. |
 | `device`, `instance`, `pcell`, `params` | Copied from the thermal map. `null` without a map. |
+| `part`, `technology`, `substrate_table` | Only for an assembly of dies: the die the source belongs to, its technology, and for a coarse device the name of its substrate table in `substrate_tables`. |
 | `note` | Present only when a heat source of a coarse model stays detailed. It says why, for example `not in the thermal map`, `no footprint` or `footprint cut by the region`. |
 
 The sources are listed by device, and the layer is just one key of each entry. The format therefore does not

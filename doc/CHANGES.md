@@ -22,6 +22,13 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 12 December 2026 (0.16.0, not released yet)
+
+### New
+
+**Heat sources of the dies in an assembly**  
+chiplet_xml_composer can now save an assembly for thermal simulation with the heat sources of its dies: each die is exported for thermal in KLayout on its own layout, and gds2palace moves these exports into the assembly and merges them into one thermal map. Coarse device models work there too, on each die's layers in the combined stackup. Powers set for the assembly are kept when it is saved again; a powers file of one die is loaded with `--part`. See [An assembly of dies](file_formats/thermal_model_files.md#an-assembly-of-dies-format-2).
+
 ## From 11 December 2026 (0.15.0, released on 11 December)
 
 ### New

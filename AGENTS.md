@@ -520,6 +520,17 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     data need a refit (`build_models.py --part calibration`, `run_models.py`,
     `make_figures.py` in the study repo thermal_simulation_IHP,
     `npn13G2_coarse_model`).
+  - Assemblies of dies (chiplet_xml_composer, gds2palace 0.16.0 and newer):
+    the devices of a die are not found in the assembly layout. Each die is
+    exported for thermal on its own layout; the composer merges the exports
+    into one thermal map of format 2 with `util_thermal_map.place_export` and
+    `merge_exports` (die's layer names in the combined stackup, marker layers
+    per die, device names `U2.Q1`). Coarse models work there, on the die's
+    renamed layers. Metal wired onto a transistor's emitters (a via stack to
+    a pad, a pillar on it) makes its device temperature 3 % to 7 % too hot.
+    A powers file of one die needs `--part U2`. Never edit a merged map by
+    hand: save the assembly again. See "An assembly of dies" in
+    [`doc/file_formats/thermal_model_files.md`](doc/file_formats/thermal_model_files.md).
   - A thermal model of a whole chip with its metal planes (layers well under a
     micron thick, hundreds of microns wide) is hard for gmsh's 3D mesher. Up
     to 0.13.3 it meshed or failed by chance (`Could not recover boundary mesh`,
