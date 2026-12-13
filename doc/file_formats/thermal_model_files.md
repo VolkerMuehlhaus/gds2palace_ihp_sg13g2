@@ -392,7 +392,7 @@ or device without data has no coarse model. The programs say so, and never use t
 ```
 
 `fitted_with` records the conditions of the fit. The data hold for the substrate, EPI layer and footprint layer of
-this stackup. If a user changes these layers, the data may no longer fit; the thermal guide points this out.
+this stackup. If a user changes these layers, the data may no longer fit; [Thermal models of whole chips](../thermal_whole_chip_models.md#messages) points this out.
 `substrate_table` names the table of the substrate's thermal conductivity over temperature that was used. The
 values of the table are read from the model's stackup. `via_rectangles` says whether the fit was made with the
 vias drawn as rectangles; gds2palace warns when a coarse model differs from that.
@@ -432,7 +432,7 @@ in `refined_cellsize_override`.
 ## 6. Device temperatures: `<model>_temperatures.csv`
 
 This file has one row per heat source. Lines that start with `#` are comments. They explain the columns and list
-the messages of the run (see the section "Messages" of the thermal guide). Programs that read the file skip them.
+the messages of the run (see "Messages" in [Thermal models of whole chips](../thermal_whole_chip_models.md#messages)). Programs that read the file skip them.
 
 gds2palace writes the file with `python -m gds2palace.util_thermal_devices <run folder> [--csv <path>]`.
 setupThermal uses the same function when it shows the results.

@@ -16,29 +16,29 @@
 #
 ########################################################################
 
-# MODEL FOR GMSH WITH PALACE
+# THERMAL MODEL FOR GMSH WITH ELMER
+
+# The simplest Elmer thermal model: one heat source and one heat sink on an IHP IntM4TM2 interposer.
+# See Elmer_Thermal_Workflow.md in this folder for the step-by-step description.
+#
+# What the GDSII file has (cell '0_INT_T595_HeatSpreader', all on purpose 0):
+#   - metal planes and lines on Metal4, Metal5, TopMetal1 and TopMetal2, about 2.1 mm x 2.1 mm in total
+#   - marker layer 201: the heat source, a 100 um x 224 um rectangle
+#   - marker layer 202: the heat sink, a rectangle over the whole layout
+#
+# The marker layers give only the footprint (x, y). The height comes from the stackup layer named in the script:
+# the heat source is placed at the height of the thin film resistor (TFR), the heat sink at the backside of the
+# substrate (BACKSIDEGND).
 
 import os
-import sys
-import subprocess
-
-# we expect gds2palace in the same directory as this model file
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), 'gds2palace')))
 from gds2palace import *
-utilities.check_module_version("gds2palace", "0.1.0")
-
-# Model comments
-# First test model as basis for experiments with Elmer thermal
 
 
 # ===================== input files and path settings =======================
 
-gds_filename = "simplest_with_source.gds"   # geometries
-XML_filename = "SG13_interposer_thermal_typicalvalues.xml"          # stackup
-cellname = "HeatSpreader01B_M"
-
-# preprocess GDSII for safe handling of cutouts/holes?
-preprocess_gds = True
+gds_filename = "simplest_with_source.gds"                            # layout with the two marker layers
+XML_filename = "IntM4TM2_FEM_250um.xml"                              # copy of XML_stackup/latest/IHP/IntM4TM2_FEM_250um.xml
+cellname = "0_INT_T595_HeatSpreader"
 
 # merge via polygons with distance less than .. microns, set to 0 to disable via merging.
 merge_polygon_size = 0.5
@@ -50,7 +50,7 @@ script_path = utilities.get_script_path(__file__)
 model_basename = utilities.get_basename(__file__)
 
 # set and create directory for simulation output
-sim_path = utilities.create_sim_path (script_path,model_basename, dirname='elmer_model')
+sim_path = utilities.create_sim_path(script_path, model_basename, dirname='elmer_model')
 print('Simulation data directory: ', sim_path)
 
 # change path to models script path
@@ -61,35 +61,32 @@ os.chdir(modelDir)
 
 settings = {}
 
-settings['unit']   = 1e-6  # geometry is in microns
-settings['margin'] = 100    # distance in microns from GDSII geometry boundary to simulation boundary 
+settings['unit'] = 1e-6              # geometry is in microns
+settings['margin'] = 100             # microns of dielectric around the layout
+settings['refined_cellsize'] = 5     # microns, mesh size at the heat source (thermal models refine only there)
+settings['meshsize_max'] = 100       # microns, coarsest mesh size
+settings['elmer_thermal'] = True     # thermal model for Elmer, instead of an EM model
 
-settings['refined_cellsize'] = 5  # only refines near sources for elmer_thermal
+# settings['no_gui'] = True             # no gmsh window: for unattended runs
+# settings['heat_flux_output'] = True   # also write heat flux and temperature gradient to the result file
 
-settings['meshsize_max'] = 100  # microns, override cells_per_wavelength 
-
-settings['elmer_thermal'] = True # create all metals as volumes, enable Elmer output (not ready for thermal, manual edits required)
-
-# settings['heat_flux_output'] = True  # also write heat flux and temperature gradient to the result file
-
-# settings['no_preview']=True  # swkip preview of outlines, show meshed metals only
-
-# Thermal source and constant temperature boundary from GDSII Data, polygon geometry from specified special layer
+# heat source and heat sink: footprint from a marker layer in the GDSII file, height from a stackup layer
 thermal_objects = simulation_setup.all_thermal_objects()
-thermal_objects.add_heatsource(simulation_setup.heatsource(power=0.65,source_layernum=201, target_layername='TFR'))
-thermal_objects.add_consttemp(simulation_setup.constanttemp(temp=298,source_layernum=202, target_layername='BACKSIDEGND'))
+thermal_objects.add_heatsource(simulation_setup.heatsource(power=0.65, source_layernum=201, target_layername='TFR'))
+thermal_objects.add_consttemp(simulation_setup.constanttemp(temp=298, source_layernum=202, target_layername='BACKSIDEGND'))
 
 
 # ======================== simulation ================================
 
 # get technology stackup data
-materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate (XML_filename)
-# get list of layers from technology
+materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate(XML_filename)
+# get list of layers from technology, plus the marker layers
 layernumbers = metals_list.getlayernumbers()
 layernumbers.extend(thermal_objects.layers)
 
 # read geometries from GDSII, only purpose 0
-allpolygons = gds_reader.read_gds(gds_filename, layernumbers, purposelist=[0], metals_list=metals_list, preprocess=preprocess_gds, merge_polygon_size=merge_polygon_size, cellname=cellname)
+allpolygons = gds_reader.read_gds(gds_filename, layernumbers, purposelist=[0], metals_list=metals_list,
+                                  merge_polygon_size=merge_polygon_size, cellname=cellname)
 
 
 ########### create model ###########
@@ -103,6 +100,4 @@ settings['allpolygons'] = allpolygons
 settings['sim_path'] = sim_path
 settings['model_basename'] = model_basename
 
-
-config_name, data_dir = simulation_setup.create_elmer_thermal (settings)
-
+config_name, data_dir = simulation_setup.create_elmer_thermal(settings)

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="300" viewBox="0 0 1000 300" font-family="Arial, Helvetica, sans-serif" font-size="14">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#555"/>
+    </marker>
+    <radialGradient id="hot" cx="50%" cy="0%" r="95%">
+      <stop offset="0%" stop-color="#fff6b0"/>
+      <stop offset="18%" stop-color="#ffd23f"/>
+      <stop offset="40%" stop-color="#f07818"/>
+      <stop offset="70%" stop-color="#b8200c"/>
+      <stop offset="100%" stop-color="#4a0a04"/>
+    </radialGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.15"/>
+    </filter>
+  </defs>
+  <rect x="0" y="0" width="1000" height="300" fill="#ffffff"/>
+
+  <!-- column headers -->
+  <text x="20" y="45" font-size="16" font-weight="bold" fill="#333">You provide</text>
+  <text x="402" y="45" font-size="16" font-weight="bold" fill="#333">gds2palace builds the model</text>
+  <text x="772" y="45" font-size="16" font-weight="bold" fill="#333">Elmer solves it</text>
+
+  <!-- input cards -->
+  <g filter="url(#shadow)">
+    <rect x="20" y="70" width="230" height="58" rx="8" fill="#ffffff" stroke="#c8c8c8"/>
+    <rect x="20" y="141" width="230" height="58" rx="8" fill="#ffffff" stroke="#c8c8c8"/>
+    <rect x="20" y="212" width="230" height="58" rx="8" fill="#ffffff" stroke="#c8c8c8"/>
+  </g>
+  <rect x="30" y="80" width="46" height="38" rx="5" fill="#f0c890" stroke="#c08040"/>
+  <text x="53" y="104" text-anchor="middle" font-size="13" font-weight="bold" fill="#7a4a10">.gds</text>
+  <text x="88" y="95" font-weight="bold" fill="#333">Layout</text>
+  <text x="88" y="113" font-size="12" fill="#666">with the marker layers</text>
+
+  <rect x="30" y="151" width="46" height="38" rx="5" fill="#c6dcf2" stroke="#5b8fc7"/>
+  <text x="53" y="175" text-anchor="middle" font-size="13" font-weight="bold" fill="#234f80">.xml</text>
+  <text x="88" y="166" font-weight="bold" fill="#333">Stackup</text>
+  <text x="88" y="184" font-size="12" fill="#666">layers, thermal conductivity</text>
+
+  <rect x="30" y="222" width="46" height="38" rx="5" fill="#cfe8c4" stroke="#5f9e4a"/>
+  <text x="53" y="246" text-anchor="middle" font-size="13" font-weight="bold" fill="#2f6020">.py</text>
+  <text x="88" y="237" font-weight="bold" fill="#333">Model script</text>
+  <text x="88" y="255" font-size="12" fill="#666">heat sources, sinks, mesh</text>
+
+  <!-- inputs merge into step 1 -->
+  <path d="M 250 99 C 262 99 262 170 274 170" fill="none" stroke="#555" stroke-width="2"/>
+  <path d="M 250 241 C 262 241 262 170 274 170" fill="none" stroke="#555" stroke-width="2"/>
+  <line x1="250" y1="170" x2="390" y2="170" stroke="#555" stroke-width="2" marker-end="url(#arrow)"/>
+  <circle cx="332" cy="143" r="14" fill="#e03020"/>
+  <text x="332" y="148" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">1</text>
+  <text x="332" y="194" text-anchor="middle" font-family="Consolas, Menlo, monospace" font-size="13" fill="#333">python model.py</text>
+
+  <!-- model card -->
+  <rect x="402" y="70" width="220" height="200" rx="8" fill="#ffffff" stroke="#c8c8c8" filter="url(#shadow)"/>
+  <!-- folder icon -->
+  <path d="M 414 84 h 16 l 5 5 h 23 v 20 h -44 z" fill="#f6d77a" stroke="#c9a23a"/>
+  <text x="466" y="102" font-family="Consolas, Menlo, monospace" font-size="12" fill="#333">elmer_model/</text>
+  <text x="480" y="119" font-family="Consolas, Menlo, monospace" font-size="12" fill="#333">&lt;model&gt;_data/</text>
+  <!-- mesh sketch -->
+  <g stroke="#7a8aa0" stroke-width="1" fill="#eef2f8">
+    <rect x="414" y="138" width="196" height="64"/>
+  </g>
+  <g stroke="#7a8aa0" stroke-width="1" fill="none">
+    <path d="M 414 170 L 610 170"/>
+    <path d="M 414 138 L 446 170 L 414 202"/>
+    <path d="M 446 170 L 478 138 L 510 170 L 542 138 L 574 170 L 610 138"/>
+    <path d="M 446 170 L 478 202 L 510 170 L 542 202 L 574 170 L 610 202"/>
+    <path d="M 478 138 L 478 202 M 542 138 L 542 202"/>
+    <path d="M 500 138 L 510 150 L 520 138 M 505 170 L 510 150 L 515 170"/>
+  </g>
+  <rect x="501" y="142" width="18" height="8" fill="#e03020" fill-opacity="0.5" stroke="#e03020"/>
+  <text x="414" y="225" font-family="Consolas, Menlo, monospace" font-size="12" fill="#333">mesh/</text>
+  <text x="470" y="225" font-size="12" fill="#666">the 3D mesh</text>
+  <text x="414" y="249" font-family="Consolas, Menlo, monospace" font-size="12" fill="#333">case.sif</text>
+  <text x="481" y="249" font-size="12" fill="#666">the Elmer input file</text>
+
+  <!-- step 2 -->
+  <line x1="622" y1="170" x2="760" y2="170" stroke="#555" stroke-width="2" marker-end="url(#arrow)"/>
+  <circle cx="691" cy="143" r="14" fill="#e03020"/>
+  <text x="691" y="148" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">2</text>
+  <text x="691" y="194" text-anchor="middle" font-family="Consolas, Menlo, monospace" font-size="13" fill="#333">ElmerSolver</text>
+  <text x="691" y="212" text-anchor="middle" font-size="12" fill="#666">run by you</text>
+
+  <!-- results card -->
+  <rect x="772" y="70" width="208" height="200" rx="8" fill="#ffffff" stroke="#c8c8c8" filter="url(#shadow)"/>
+  <rect x="784" y="82" width="184" height="58" rx="3" fill="url(#hot)"/>
+  <text x="876" y="134" text-anchor="middle" font-size="12" fill="#ffffff">temperature</text>
+  <text x="784" y="164" font-family="Consolas, Menlo, monospace" font-size="12" fill="#333">thermal_results_t0001.vtu</text>
+  <text x="784" y="180" font-size="12" fill="#666">temperature everywhere, in 3D</text>
+  <text x="784" y="204" font-family="Consolas, Menlo, monospace" font-size="12" fill="#333">thermal_results.dat</text>
+  <text x="784" y="220" font-size="12" fill="#666">lowest and highest temperature</text>
+  <text x="784" y="244" font-family="Consolas, Menlo, monospace" font-size="12" fill="#333">thermal_heatflow.dat</text>
+  <text x="784" y="260" font-size="12" fill="#666">heat flow through each heat sink</text>
+</svg>

@@ -1380,7 +1380,7 @@ In addition to EM simulation, gds2palace can generate input for Elmer's steady-s
 
 Elmer FEM must be installed as described above (`ElmerGrid` and `ElmerSolver` on `PATH`, or `ELMER_HOME` set on Windows).
 
-A complete, extensively documented worked example (model script, stackup XML, and GDSII layout) is available at [`more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md`](../../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md) — this chapter summarizes the key points.
+A complete, extensively documented worked example (model script, stackup XML, and GDSII layout) is available at [`more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md`](../../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md) — this chapter summarizes the key points. Whole chips (meshing, coarse device models, dies in an assembly) are described in [`doc/thermal_whole_chip_models.md`](../thermal_whole_chip_models.md).
 
 ### Stackup XML: thermal material properties
 
