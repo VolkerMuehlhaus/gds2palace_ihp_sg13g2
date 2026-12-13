@@ -23,6 +23,13 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 13 December 2026 (not released yet)
+
+### Changed
+
+**Thermal example on the latest IntM4TM2 stackup, its guide rewritten**  
+The simplest Elmer thermal example now uses a copy of the latest IHP stackup `IntM4TM2_FEM_250um.xml` instead of an older stackup of its own, and reads the cell its layout really has. Its hottest point is 343.85 K instead of 345.97 K, mostly because the oxide conducts heat with 1.1 W/(m·K) there instead of 1.0. [The guide](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md) is rewritten: the basics step by step along the example, with pictures, then a short outlook. Whole chips (meshing, coarse device models, dies in an assembly) have their own guide now: [Thermal models of whole chips](thermal_whole_chip_models.md).
+
 ## From 12 December 2026 (0.16.0, released on 13 December)
 
 ### New
@@ -41,7 +48,7 @@ chiplet_xml_composer can now save an assembly for thermal simulation with the he
 [doc/file_formats](file_formats/README.md) describes the files that the tools exchange, for everyone who reads or writes them: the settings files (`.simcfg`, `.tsimcfg`), the port shapes and their properties in the layout, the port map, and the files of a thermal model (moved there from the thermal example folder).
 
 **Thermal guide: Coarse device models**  
-The [thermal guide](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md#coarse-device-models) has a section on coarse device models: what they do, what they need, the device temperature and the limits.
+The guide [Thermal models of whole chips](thermal_whole_chip_models.md#coarse-device-models) has a section on coarse device models: what they do, what they need, the device temperature and the limits.
 
 ### Changed
 
@@ -64,7 +71,7 @@ The stackup of an assembly of several dies now also works for a layout that show
 The thermal-only layer `EMITTER_CONTACT` (GDS 322) was a copy of `Cont`. It is gone from `SG13G2_FEM_200um.xml` and `SG13G2_FEM_200um_passi3D.xml`; the KLayout plug-in's thermal export (0.7.0 and newer) draws an npn13G2's emitter windows on `Cont` instead. The thermal model is the same. Update the plug-in before you use the new stackups: with 0.6.0 or 0.6.1, the emitter windows are left out and an npn13G2 comes out about 8 % too warm. For a thermal export made before, gds2palace warns: export it again, or keep using the stackup it was made with.
 
 **3D meshing of large thermal models no longer depends on chance**  
-A whole-chip thermal model could mesh or fail depending on gmsh's random seed, the order of the polygons in the GDSII file, or the operating system (issue 136). The cause was gmsh's small random move of the surface nodes before the 3D step. gds2palace now makes the first 3D mesh without it; the line "3D mesh repaired at ... node(s)" that can follow is normal. Only when this mesh fails, it meshes again as before, with other random seeds. This holds for EM models too; their meshes can differ slightly from before. See [3D meshing without gmsh's random node move](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md#3d-meshing-without-gmshs-random-node-move).
+A whole-chip thermal model could mesh or fail depending on gmsh's random seed, the order of the polygons in the GDSII file, or the operating system (issue 136). The cause was gmsh's small random move of the surface nodes before the 3D step. gds2palace now makes the first 3D mesh without it; the line "3D mesh repaired at ... node(s)" that can follow is normal. Only when this mesh fails, it meshes again as before, with other random seeds. This holds for EM models too; their meshes can differ slightly from before. See [3D meshing without gmsh's random node move](thermal_whole_chip_models.md#3d-meshing-without-gmshs-random-node-move).
 
 **Faster model building for large layouts**  
 The shapes of each metal layer are now joined in 2D before they become 3D bodies. In a whole-chip thermal model, this step took 16 minutes before and takes about 4 now. The bodies are the same; the mesh can differ slightly.

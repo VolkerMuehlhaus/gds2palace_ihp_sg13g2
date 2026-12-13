@@ -1,74 +1,151 @@
-# Elmer Thermal Simulation Workflow
+# Thermal simulation with Elmer
 
-This describes how to go from a GDSII layout + stackup XML to a steady-state
-thermal (heat conduction) simulation solved by [Elmer FEM](https://www.elmerfem.org/blog/), using
-gds2palace. It's a two-step process:
+This guide shows how gds2palace turns a GDSII layout and a stackup XML file into a steady-state thermal
+simulation, solved by [Elmer FEM](https://www.elmerfem.org/blog/): where the heat goes, and how hot each part of
+the layout gets.
 
-1. **Build the model** — run a Python script that reads your layout and
-   stackup, meshes the 3D geometry, and writes Elmer's input files.
-2. **Solve it** — run `ElmerSolver` on the generated files.
+It works in two steps:
 
-The rest of this guide walks through that flow using a hand-written model
-script, which is the most direct way to see what's actually happening. If you
-prefer a GUI instead of writing Python model code, see
-[Alternative: using setupThermal](#alternative-using-setupthermal) below —
-it drives the same gds2palace functions and produces the same output files.
+![The flow: layout, stackup and model script; gds2palace builds the model; ElmerSolver computes the temperatures](images/thermal_flow.svg)
 
-Worked example files (in this repo):
+**Part 1** builds and solves the simplest model, step by step: one heat source, one heat sink. **Part 2** adds
+settings and results beyond the basics: the linear solver, the heat flow per heat sink, heat flux, and a pointer to
+whole chips. If you prefer a window to Python code, setupThermal does the same:
+[The same in setupThermal](#the-same-in-setupthermal).
 
-| File | Role |
+## Contents
+
+**Part 1: The basics, with the simplest example**
+
+1. [The idea: where, and at which height](#the-idea-where-and-at-which-height)
+2. [What you need](#what-you-need)
+3. [The example](#the-example)
+4. [Step 1: the stackup](#step-1-the-stackup)
+5. [Step 2: heat sources and heat sinks](#step-2-heat-sources-and-heat-sinks)
+6. [Step 3: the model script](#step-3-the-model-script)
+7. [Step 4: build the model](#step-4-build-the-model)
+8. [Step 5: solve it with Elmer](#step-5-solve-it-with-elmer)
+9. [Step 6: the results](#step-6-the-results)
+10. [The same in setupThermal](#the-same-in-setupthermal)
+
+**Part 2: Going further**
+
+11. [The linear solver](#the-linear-solver)
+12. [Heat flow through the heat sinks](#heat-flow-through-the-heat-sinks)
+13. [Heat flux and temperature gradient](#heat-flux-and-temperature-gradient)
+14. [Whole chips](#whole-chips)
+
+# Part 1: The basics, with the simplest example
+
+## The idea: where, and at which height
+
+A thermal model needs two things besides the layout and the stackup: where the heat is made (**heat sources**),
+and where it leaves the model at a fixed temperature (**heat sinks**, or constant-temperature boundaries).
+
+You give each of them in two parts:
+
+- **Where (x, y):** a shape that you draw in the layout, on a marker layer of its own, e.g. layer 201.
+- **At which height (z):** the name of a stackup layer, given in the model script. The heat source or sink takes
+  that layer's height range, not its shapes.
+
+![A marker shape in the layout gives the footprint, a stackup layer gives the height](images/marker_and_target_layer.svg)
+
+The heat then flows from the sources through the metal, oxide and silicon to the sinks. Elmer computes the
+temperature everywhere on the way.
+
+## What you need
+
+- **Python with gds2palace** (`pip install gds2palace`, which brings gdstk, gmsh, numpy and shapely).
+- **Elmer FEM**, with `ElmerGrid` and `ElmerSolver`:
+    - Windows: set the environment variable `ELMER_HOME` to the Elmer folder (gds2palace looks for
+      `%ELMER_HOME%\bin\ElmerGrid.exe`). Thermal models run on Windows.
+    - Linux and macOS: `ElmerGrid` and `ElmerSolver` on the `PATH`.
+
+`python -m gds2palace.scripts.check_elmer --thermal-only` (gds2palace 0.13.2 and newer) checks the Elmer
+installation with a small thermal model that ships with gds2palace.
+
+## The example
+
+The files in this folder:
+
+| File | What it is |
 |---|---|
-| `elmer_thermal_simplest_typicalvalues.py` | Model-building script |
-| `SG13_interposer_thermal_typicalvalues.xml` | Stackup with thermal material properties |
-| `simplest_with_source.gds` | Layout, including the heat-source/boundary marker layers |
+| `elmer_thermal_simplest_typicalvalues.py` | the model script |
+| `simplest_with_source.gds` | the layout, with the two marker layers |
+| `IntM4TM2_FEM_250um.xml` | the stackup: IHP's interposer technology IntM4TM2 |
 
-## Prerequisites
+The stackup is a copy of the latest IHP stackup in [`XML_stackup/latest/IHP/`](../../XML_stackup/latest/IHP/), which
+also ships with gds2palace (0.15.0 and newer): `utilities.get_stackup_path('IntM4TM2_FEM_250um.xml')` gives its path.
 
-- Python with gds2palace and its dependencies (`gdstk`, `gmsh`, `numpy`,
-  `shapely`) installed (`pip install gds2palace`), or the `gds2palace`
-  package folder placed next to your model script.
-- **Elmer FEM** installed, with `ElmerGrid` and `ElmerSolver` available:
-  - Windows: set the `ELMER_HOME` environment variable to your Elmer install
-    directory (gds2palace looks for `%ELMER_HOME%\bin\ElmerGrid.exe`).
-  - Linux/macOS: have `ElmerGrid` and `ElmerSolver` on your `PATH`.
+The layout (cell `0_INT_T595_HeatSpreader`, about 2.1 mm × 2.1 mm) has metal planes and lines on Metal4, Metal5,
+TopMetal1 and TopMetal2, and two marker shapes:
 
-## 1. Stackup XML: thermal material properties
+- **layer 201, the heat source:** a 100 µm × 224 µm rectangle in the middle. It gets 0.65 W, at the height of the
+  thin film resistor (TFR).
+- **layer 202, the heat sink:** a rectangle over the whole layout, at the backside of the substrate, at 298 K
+  (25 °C): the chip sits on an ideal heat sink.
 
-Every `<Material>` used in a thermal run needs **thermal conductivity** data, this is the only parameter evaluated for steady-state thermal simulation so far. Electrical parameters (as used for S-Parameter simulation) are not evaluated:
+![The example layout: TopMetal2 planes (orange), Metal4 frame (green) and the two marker shapes](images/layout.png)
+
+## Step 1: the stackup
+
+**In this step:** the thermal data that the stackup must have.
+
+**Why it matters:** the temperatures follow directly from the thermal conductivities. A wrong value gives a wrong
+temperature, however fine the mesh.
+
+Every material of a thermal model needs a **thermal conductivity**, in W/(m·K). It is the only material property
+that a steady-state thermal model uses; the electrical values of the stackup are ignored. The latest IHP stackups
+have it:
 
 ```xml
-<Material Name="TopMetal2" Type="Conductor" Conductivity="30300000.0"
-          Density="2700" ThermalConductivity="237" Color="ff8000"/>
+<Material Name="TopMetal2" Type="Conductor" Conductivity="30300000.0" ThermalConductivity="237"
+          Density="2700" Color="ff8000" />
 ```
 
-- `Density` — kg/m³, optional, passed to Elmer but not used in steady state thermal simulation.
-- `ThermalConductivity` — a single value in W/(m·K), for materials whose
-  conductivity doesn't change meaningfully with temperature.
-- `ThermalConductivityTable` — instead of a single value, point to a
-  `<Table>` (defined in a `<Tables>` block) for temperature-dependent
-  conductivity, e.g. silicon substrate:
+There are two ways to give it:
+
+- **`ThermalConductivity`:** one value, for a material whose conductivity hardly changes with temperature.
+- **`ThermalConductivityTable`:** the name of a table over temperature, for silicon, whose conductivity falls as
+  it gets hotter:
 
 ```xml
-<Material Name="HighResSubstrate" Type="Semiconductor" Conductivity="0.025"
-          ThermalConductivityTable="SiliconThermalCond" Density="2329"/>
+<Material Name="HighResSubstrate" Type="Semiconductor" Permittivity="11.9" Conductivity="0.025"
+          ThermalConductivityTable="SiliconThermalCond" Density="2329" />
 ...
 <Tables>
   <Table Name="SiliconThermalCond">
-    <Point Temperature="280" Value="163.00"/>
-    <Point Temperature="290" Value="155.20"/>
+    <Point Temperature="280" Value="163.00" />
+    <Point Temperature="290" Value="155.20" />
     ...
   </Table>
 </Tables>
 ```
 
-gds2palace writes this straight through as an Elmer temperature-dependent
-material table — no manual `.sif` editing needed for this part. With a table,
-Elmer solves the model nonlinearly: it starts at the lowest constant temperature
-of the model and iterates until the temperatures and the conductivities agree.
+With a table, Elmer solves the model nonlinearly. It starts at the lowest fixed temperature of the model and
+repeats the solution until the temperatures and the conductivities agree. `Density` is passed to Elmer but not
+used in a steady-state model.
 
-## 2. Layout: heat sources and constant-temperature boundaries
+**The oxide is the least certain input.** Most of the temperature rise of a heat source on top of the silicon is
+across the thin oxide below it. In `IntM4TM2_FEM_250um.xml`, its conductivity is a variable, `k_SiO2` (default
+1.1 W/(m·K)), so you can change it from the script without editing the XML:
 
-In the model script, declare where heat enters and leaves the model:
+```python
+materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate(
+    XML_filename, variable_overrides={'k_SiO2': 1.0})
+```
+
+In this example, 1.0 instead of 1.1 raises the hottest point by about 3 K. The latest IHP stackups list their
+thermal values and sources in [`XML_stackup/latest/IHP/README.md`](../../XML_stackup/latest/IHP/README.md),
+section "Thermal properties (for Elmer thermal simulation)".
+
+## Step 2: heat sources and heat sinks
+
+**In this step:** telling gds2palace which marker layer is a heat source, which is a heat sink, and at which
+height.
+
+**Why it matters:** the marker shapes alone are only drawings. The model script turns them into heat sources and
+sinks.
 
 ```python
 thermal_objects = simulation_setup.all_thermal_objects()
@@ -78,327 +155,218 @@ thermal_objects.add_consttemp(simulation_setup.constanttemp(
     temp=298, source_layernum=202, target_layername='BACKSIDEGND'))
 ```
 
-- `source_layernum` — a **GDSII layer number you draw in the layout**,
-  purely as a footprint marker (ordinary polygons, datatype 0). It defines
-  the *xy* shape of the source/boundary, not its z-position.
-- `target_layername` — the name of an existing `<Layer>` from the stackup
-  XML. Its z-range becomes the 3D volume the source/boundary is applied to.
-  The marker polygon just needs to overlap that layer's footprint in xy.
-- `heatsource(power, ...)` — dissipates `power` Watts, distributed as a
-  volumetric heat source over that volume. In the example, 0.65 W is applied
-  to the `TFR` resistor layer via marker layer 201. If the marker layer has
-  several polygons, `power` is the total for all of them together, not the
-  power per polygon. Overlapping or touching polygons are merged into one
-  volume.
-- `constanttemp(temp, ...)` — fixes that volume's temperature (Kelvin),
-  acting as a heat sink/reference boundary. In the example, layer 202 pins
-  the `BACKSIDEGND` layer to 298 K (25 °C) — a typical backside heatsink
-  boundary.
+- **`source_layernum`:** the marker layer in the layout (datatype 0). Its shapes give the footprint in x and y.
+  They must be drawn in the cell that the script reads.
+- **`target_layername`:** a layer of the stackup. Its height range gives the z position. The marker shape only
+  needs to lie where you want the heat; it doesn't have to match shapes on the target layer.
+- **`heatsource(power, ...)`:** dissipates `power` in watts, spread over the volume. With several shapes on the
+  marker layer, `power` is the total of all of them, not the power per shape. Overlapping or touching shapes become
+  one volume.
+- **`constanttemp(temp, ...)`:** holds its place at a fixed temperature in kelvin: a heat sink, or a reference.
 
-Both marker layers (201 and 202 here) must actually be drawn as polygons
-in the GDSII file, in the cell you're reading (`cellname` in the script) —
-gds2palace only picks up what's physically there.
+**The target layer of a heat source** must have a thickness (Zmax above Zmin): the heat is made in a volume.
 
-Any layer number that the stackup does not use works as a marker layer. If the same layout also has
-EM ports (layers 201–299), put the thermal markers elsewhere, e.g. on 401–499, which none of the
-stackups in this repository use; then the EM and the thermal model read their own layers only.
+**The target layer of a heat sink** is usually a sheet, a layer without thickness (Zmax = Zmin), such as
+`BACKSIDEGND`, a `PEC` sheet at the bottom of the substrate. In a thermal model, PEC sheets are not meshed, so the
+sheet only gives the height of the sink. A target layer with a thickness gives **two** heat sinks, one at its
+bottom and one at its top.
 
-Target layer for **heat sources** must be **volumes** with non-zero thickness, i.e. Zmax 
-value larger than Zmin.
+**Marker layers:** any layer number that the stackup doesn't use. If the layout also has EM ports (layers 201 to
+299), put the thermal markers elsewhere, e.g. on 401 to 499, which none of the stackups in this repository use.
+Then the EM model and the thermal model read only their own layers.
 
-Target layer for **constant temperature boundaries** is usually a **sheet** layer with zero thickness, i.e. Zmax=Zmin. This is the layer type also defined for sheet resistors in S-Parameter simulation. A sheet layer needs a resistor material or `PEC`; the example's `BACKSIDEGND` is a `PEC` sheet at the bottom of the substrate. In thermal models, PEC sheets are not meshed, so the layer only gives the z position of the boundary. If the target layer has finite thickness with Zmax different from Zmin, **two** constant temperature boundaries will be created, one at Zmax and the other at Zmin of that target layer.
+## Step 3: the model script
 
+**In this step:** the settings of a thermal model.
 
-## 3. Model script settings
+**Why it matters:** one setting, `elmer_thermal`, makes the model thermal; the mesh size at the heat sources sets
+how accurate the peak temperature is.
 
-Key `settings` for a thermal run (see `elmer_thermal_simplest_typicalvalues.py`):
+The script `elmer_thermal_simplest_typicalvalues.py` follows the usual gds2palace pattern: read the stackup, read
+the layout, create the model. The thermal settings:
 
 ```python
-settings['unit']              = 1e-6   # geometry is in microns
-settings['margin']            = 100    # air margin around the layout, in microns
-settings['refined_cellsize']  = 5      # extra-fine mesh near heat sources
-settings['meshsize_max']      = 100    # coarsest mesh size, in microns
-settings['elmer_thermal']     = True   # this is what selects the thermal flow
+settings['unit']             = 1e-6   # the layout is in microns
+settings['margin']           = 100    # microns of dielectric around the layout
+settings['refined_cellsize'] = 5      # microns: mesh size at the heat sources
+settings['meshsize_max']     = 100    # microns: the coarsest mesh
+settings['elmer_thermal']    = True   # a thermal model for Elmer
 ```
 
-Also set as usual: `gds_filename`, `XML_filename`, `cellname`,
-`merge_polygon_size`, and `thermal_objects` (from step 2). The example script
-still passes `preprocess_gds` to `read_gds()`; that argument is obsolete and
-only prints a note.
+**The mesh:** a thermal model refines the mesh only at the heat sources, not at the metal edges. The finer the
+mesh there, the more accurate the peak temperature. To find out whether it is fine enough, run the model again
+with a smaller `refined_cellsize` and compare the temperatures.
 
-Output goes to `elmer_model/<model>_data/`, created next to the script.
+**The gmsh window:** by default gmsh shows the geometry before meshing; close the window to go on. For unattended
+runs, set `settings['no_gui'] = True`.
 
-### Optional: skip the interactive mesh preview
+The script reads the layout and the stackup from its own folder and writes the model to
+`elmer_model/<model>_data/`, next to the script.
 
-By default, gmsh opens an interactive 3D viewer after meshing so you can
-inspect the geometry before continuing — closing that window lets the script
-proceed. For unattended/batch runs, set:
+## Step 4: build the model
 
-```python
-settings['no_gui'] = True
+```text
+python elmer_thermal_simplest_typicalvalues.py
 ```
 
-### Optional: linear solver
+This reads the layout and the stackup, builds and meshes the 3D geometry, and converts the mesh to Elmer's format
+with `ElmerGrid`. The example takes a few seconds: about 22,000 mesh nodes.
+
+The files in `elmer_model/<model>_data/`:
+
+| File | What it is |
+|---|---|
+| `<model>.msh` | the gmsh mesh |
+| `mesh/` | the same mesh in Elmer's format, written by `ElmerGrid` |
+| `case.sif` | the Elmer input file: the heat equation, the materials, the bodies, the heat source, the heat sink and the result output |
+| `ELMERSOLVER_STARTINFO` | tells `ElmerSolver` to use `case.sif` |
+
+`case.sif` is plain text. With a new stackup, a look at it before solving is worthwhile: materials, heat sources
+(`Body Force`) and heat sinks (`Boundary Condition`).
+
+## Step 5: solve it with Elmer
+
+gds2palace doesn't start the solver. Run it in the model folder:
+
+```text
+cd elmer_model/elmer_thermal_simplest_typicalvalues_data
+ElmerSolver
+```
+
+`ElmerSolver` finds `case.sif` through `ELMERSOLVER_STARTINFO`. The example solves in a few seconds.
+
+**Several processes:** with `settings['ELMER_MPI_THREADS']` above 1 in the script, gds2palace also partitions the
+mesh (`ElmerGrid ... -metiskway`). Then run `ElmerSolver_mpi` with your MPI launcher instead of `ElmerSolver`.
+
+## Step 6: the results
+
+When `ElmerSolver` has finished, the model folder has:
+
+- **`thermal_results_t0001.vtu`:** the temperature everywhere in 3D, for ParaView or setupEM's field viewer
+  (`fieldViewer <file> --source elmer_thermal`). With MPI, one file per process and `thermal_results_t0001.pvtu`,
+  which ties them together: open that one.
+- **`thermal_results.dat`:** the lowest and highest temperature, as plain text.
+- **`thermal_heatflow.dat`:** the heat flow through each heat sink, in W (gds2palace 0.13.0 and newer); the column
+  names are in `thermal_heatflow.dat.names`. See [Heat flow through the heat sinks](#heat-flow-through-the-heat-sinks).
+
+With MPI, the `.dat` files hold the total over all processes (gds2palace 0.13.0 and newer).
+
+**A summary** of these results:
+
+```text
+python -m gds2palace.scripts.thermal_summary elmer_model/elmer_thermal_simplest_typicalvalues_data
+```
+
+In a clone of the repository, `python scripts/thermal_summary.py <path>` does the same. Given a folder, it searches
+it for Elmer thermal models. For the example:
+
+```text
+Elmer thermal results: ...\elmer_thermal_simplest_typicalvalues_data
+  Min temperature : 298.00 K
+  Max temperature : 343.85 K
+  Input power     : 0.65 W
+
+  Heat flow through the constant-temperature boundaries (negative: heat flows into the model)
+  Boundary           T (K)  Heat out (W)    Share
+  constanttemp_202  298.00          0.65  100.0 %
+  Total                             0.65  100.0 %
+  The total equals the input power on any mesh (energy balance of the FEM solution), so it
+  shows where the heat goes, not how accurate the mesh is.
+```
+
+The heat source gets about 46 K hotter than the heat sink. All 0.65 W leave through the backside.
+
+**Where the heat goes:** a vertical cut through the heat source shows it.
+
+![Temperature in a vertical cut through the heat source](images/temperature_cut.png)
+
+- **The silicon** stays close to the heat sink temperature: it conducts heat well and carries it down to the
+  backside.
+- **The oxide** under the heat source is thin, but it conducts heat more than a hundred times worse than silicon.
+  Most of the temperature rise is there.
+- **The air** above the heat source warms up, but carries no heat away: no heat leaves
+  through the top of the model, or through its sides. The air layer comes from the stackup (`air_thickness`).
+
+## The same in setupThermal
+
+[setupThermal](https://github.com/VolkerMuehlhaus/setupEM), part of setupEM, builds and runs the same models in a
+window, without writing a script:
+
+- **Input Files tab:** the layout and the stackup, as `gds_filename` and `XML_filename` in the script.
+- **Thermal Sources + Boundaries tab:** one row per heat source or heat sink: marker layer, target layer, and power
+  (W) or temperature (K). The same as the `add_heatsource()` and `add_consttemp()` calls of Step 2.
+- **Create Model tab:** **Create mesh and simulation settings file** writes the Python model script from your
+  settings and runs it: the same mesh and `case.sif`. **Start Simulation** runs `ElmerSolver` and shows its output
+  in the log.
+- **Model tab:** the generated script, to read it or to take over by hand.
+
+Everything in Part 1 applies the same way: setupThermal calls the same gds2palace functions.
+
+# Part 2: Going further
+
+## The linear solver
 
 ```python
 settings['iterative'] = True    # default for thermal models: iterative solver
 settings['iterative'] = False   # direct solver (UMFPACK)
 ```
 
-Thermal models use Elmer's iterative solver by default: BiCGStabl with an ILU3 preconditioner. It needs much less memory than a direct solver and was faster on the test models. The direct solver (UMFPACK) is the fallback if the iterative solver doesn't converge: Elmer then stops with `Too many iterations were needed`. Both give the same temperatures.
+Thermal models use Elmer's iterative solver by default: BiCGStabl with an ILU3 preconditioner. It needs much less
+memory than a direct solver and was faster on the test models. The direct solver (UMFPACK) is the fallback when
+the iterative solver doesn't converge: Elmer then stops with `Too many iterations were needed`. Both give the same
+temperatures.
 
-The matrix of a thermal model is hard to solve: the thermal conductivity of metal is several hundred times that of the oxide and passivation, and the mesh has thin, flat elements between thin layers. Before gds2palace 0.12.1, the default used an ILU1 preconditioner, which failed to converge on three of four test models.
+Why it can fail: the thermal conductivity of metal is several hundred times that of the oxide and the passivation,
+and the mesh has thin, flat elements between thin layers. That makes the equations hard to solve. Before
+gds2palace 0.12.1, the default used an ILU1 preconditioner, which failed to converge on three of four test models.
 
-The same setting has the opposite default for Elmer **EM** models: there, `iterative` is `False` by default, and the direct solver is MUMPS.
+The same setting has the opposite default for Elmer **EM** models: there, `iterative` is `False`, and the direct
+solver is MUMPS.
 
-### Mesh at stacked metal edges
+## Heat flow through the heat sinks
 
-Thermal models don't refine the mesh at metal edges, only at the heat sources. Where several layers have their edges on the same line (e.g. a pad or an octagon drawn identically on Metal3, TopMetal1 and TopMetal2, or a seal ring), all mesh points on these edges lie in one vertical plane, and a coarse mesh can leave flat tetrahedra of zero volume in the oxide between them. gds2palace stops on such elements. Whether it happens depended only on the order of the polygons in the GDSII file: in a 300 µm cut-out of a chip, 16 of 40 orders failed.
+Each heat sink removes heat from the model, or adds heat if it is hotter than its surroundings.
+`thermal_heatflow.dat` gives this heat flow for each one. With a single heat sink, as in the example, it takes all
+the input power. With several, the table shows where the heat goes, e.g. how much leaves through the backside and
+how much through a heat sink on top.
 
-So gds2palace (0.13.3 and newer) refines the mesh at such stacked edges, at any angle, to 5 µm, and prints how many edges it found. In the cut-out, none of 40 polygon orders failed then; the mesh had about 7 times as many nodes. To change it:
+The sign tells the direction. In `thermal_heatflow.dat`, Elmer writes heat that leaves the model as a negative
+number; `thermal_summary` and setupThermal show "heat out" with the sign reversed. In a test with two heat sinks, a
+backside sink at 298 K took 1.08 W out of the model and a top sink at 310 K put 0.43 W in, for a 0.65 W heat
+source.
 
-```python
-settings['stacked_edge_refinement'] = 3       # mesh size at stacked edges, in drawing units (default: 5 um)
-settings['stacked_edge_refinement'] = False   # off
-```
+**This is not a check of the mesh.** The heat flow is computed from the residual of the FEM equations at the
+boundary nodes. These residuals add up to the input power on any mesh, however coarse, so the total always matches.
+To find out whether the mesh is fine enough, run the model again with a smaller `refined_cellsize` and compare the
+temperatures.
 
-With 10 µm, 5 of 40 orders still failed.
-
-### 3D meshing without gmsh's random node move
-
-gds2palace (0.14.0 and newer) makes the first 3D mesh without gmsh's random move of the surface nodes, which made large models mesh or fail by chance. A line "3D mesh repaired at ... node(s)" is normal. If the mesh fails, gds2palace meshes again by itself with other random seeds.
-
-When zero-volume elements remain, lower `stacked_edge_refinement` (e.g. to 2), or use a finer mesh where it is much coarser than the conductors. When gmsh crashes in 3D meshing, run the model again with the `settings['mesh_random_seed']` that the message names.
-
-### Optional: heat flux and temperature gradient
+## Heat flux and temperature gradient
 
 ```python
 settings['heat_flux_output'] = True   # default False: temperature only
 ```
 
-The result file then also holds the heat flux (W/m²) and the temperature gradient (K/m), both as vectors. See [Heat flux and temperature gradient](#heat-flux-and-temperature-gradient) below. It costs a few seconds of run time and makes the result file about 50 % larger.
+The result file then also has the arrays `temperature flux` (heat flux density, W/m²) and `temperature grad`
+(temperature gradient, K/m). Both are 3D vectors: ParaView or setupEM's field viewer show their magnitude and can
+draw arrows. It costs a few seconds of run time and makes the result file about 50 % larger.
 
-## 4. Run the script
+**At an interface between two materials**, the two behave differently:
 
-```
-python elmer_thermal_simplest_typicalvalues.py
-```
+- The heat flux across the interface is the same on both sides: all heat that leaves one material enters the
+  other. Along the interface, the flux jumps.
+- The temperature gradient across the interface jumps by the ratio of the two thermal conductivities: under a heat
+  source on oxide over silicon, the gradient in the oxide is about 150 times the gradient in the silicon. Along the
+  interface, the gradient is continuous.
 
-This reads the layout and stackup, builds and meshes the 3D geometry, shows
-the gmsh preview (unless `no_gui` is set — close the window to continue), and
-then automatically converts the mesh to Elmer's native format via
-`ElmerGrid`.
-
-### Output files (in `elmer_model/<model>_data/`)
-
-| File | What it is |
-|---|---|
-| `<basename>.msh` | Intermediate gmsh mesh |
-| `mesh/` | Elmer-native mesh (produced by `ElmerGrid`) |
-| `case.sif` | Elmer Solver Input File: steady-state Heat Equation, materials, body (volume) definitions, the heat source as a volumetric Body Force, the constant-temperature Boundary Condition, and the result output (temperature, min/max, heat flow per boundary; optionally heat flux and temperature gradient) |
-| `ELMERSOLVER_STARTINFO` | Tells `ElmerSolver` to use `case.sif` |
-
-It's worth a quick look at the generated `case.sif` before solving,
-especially the first time you use a new stackup — it's plain text and easy
-to sanity-check (materials, body forces, boundary conditions).
-
-## 5. Run ElmerSolver
-
-gds2palace does **not** launch the solver — run it yourself from the output
-directory:
-
-```
-cd elmer_model/elmer_thermal_simplest_typicalvalues_data
-ElmerSolver
-```
-
-`ElmerSolver` finds `case.sif` automatically via `ELMERSOLVER_STARTINFO`.
-
-If you set `settings['ELMER_MPI_THREADS']` to more than 1 in the model
-script, gds2palace also partitions the mesh for you (`ElmerGrid ... -metiskway`);
-in that case run `ElmerSolver_mpi` instead (with your MPI launcher of choice)
-rather than the single-threaded `ElmerSolver`.
-
-### Results
-
-- `thermal_results_t0001.vtu` — full 3D temperature field, open in ParaView.
-  With MPI, one file per process and `thermal_results_t0001.pvtu`, which
-  ties them together: open that one.
-- `thermal_results.dat` — quick min/max temperature summary (plain text).
-- `thermal_heatflow.dat` — the heat flow through each constant-temperature
-  boundary, in W (gds2palace 0.13.0 and newer). The column names are in
-  `thermal_heatflow.dat.names`.
-
-All appear in the `elmer_model/<model>_data/` output directory once
-`ElmerSolver` finishes. With MPI, the `.dat` files are summed over the
-processes (gds2palace 0.13.0 and newer; before, each process wrote its own
-`thermal_results.dat.0`, `.1`, ... and there was no `thermal_results.dat`).
-
-To print a summary of these results:
-
-```
-python -m gds2palace.scripts.thermal_summary elmer_model/elmer_thermal_simplest_typicalvalues_data
-```
-
-In a clone of the repository, `python scripts/thermal_summary.py <path>` does
-the same. Given a folder, it searches it for Elmer thermal models.
-
-```
-Elmer thermal results: ...\elmer_thermal_simplest_typicalvalues_data
-  Min temperature : 298.00 K
-  Max temperature : 346.19 K
-  Input power     : 0.65 W
-
-  Heat flow through the constant-temperature boundaries (negative: heat flows into the model)
-  Boundary           T (K)  Heat out (W)    Share
-  constanttemp_202  298.00        0.6501  100.0 %
-  Total                           0.6501  100.0 %
-```
-
-### Heat flow through the constant-temperature boundaries
-
-Each constant-temperature boundary removes heat from the model, or adds heat
-if it is hotter than its surroundings. `thermal_heatflow.dat` gives this heat
-flow for each boundary. With a single heat sink, it takes all the input power.
-With several, the table shows where the heat goes, e.g. how much leaves through
-the back side and how much through a heat sink on top.
-
-The sign tells the direction. In `thermal_heatflow.dat`, Elmer writes heat that
-leaves the model as a negative number; `thermal_summary` and setupThermal show
-"heat out" with the sign reversed. In a test with two boundaries, a backside
-sink at 298 K took 1.08 W out of the model and a top sink at 310 K put 0.43 W
-in, for a 0.65 W heat source.
-
-**This is not a check of the mesh.** The heat flow is computed from the
-residual of the FEM equations at the boundary nodes. These residuals add up to
-the input power on any mesh, however coarse, so the total always matches. To
-find out whether the mesh is fine enough, rerun the model with a smaller
-`refined_cellsize` and compare the temperatures.
-
-### Heat flux and temperature gradient
-
-With `settings['heat_flux_output'] = True`, the result file also has the
-arrays `temperature flux` (heat flux density, W/m²) and `temperature grad`
-(temperature gradient, K/m). Both are 3D vectors: ParaView or setupEM's field
-viewer show their magnitude and can draw arrows.
-
-At an interface between two materials, the two quantities behave differently.
-The heat flux normal to the interface is the same on both sides: all heat that
-leaves one material enters the other. The temperature gradient normal to the
-interface jumps by the ratio of the two thermal conductivities: under a heat
-source on oxide over silicon, the gradient in the oxide is about 150 times
-the gradient in the silicon. Along the interface, it is the other way round:
-the gradient is continuous, and the flux jumps.
-
-So gds2palace computes both quantities per element and averages them only
-within each body (each material region). At an interface, the result file has
-two values at the same place, one for each body. Averaging across the
-interface instead would smear these jumps over several elements. On the
-example, that put the gradient in the silicon next to the oxide 17 times too
+So gds2palace computes both per element and averages them only within each body (each material region). At an
+interface, the result file has two values at the same place, one for each body: the nodes on an interface are
+written once for each body, with the same temperature. Averaging across the interface instead would smear the
+jumps over several elements. On the example, that put the gradient in the silicon next to the oxide 17 times too
 high, over several microns.
 
-For this, the nodes on an interface are duplicated in the result file, once
-for each body. The temperature is the same at both copies.
+## Whole chips
 
-## Coarse device models
-
-A transistor's heat comes from bars a fraction of a micron wide, and its temperature is only right with a mesh that
-fine. That works for a single device or a cell. A whole chip with hundreds of transistors can't be meshed that
-fine. A coarse device model (gds2palace 0.14.0 and newer) solves the chip with a coarse mesh and adds what the mesh
-can't resolve as a correction per device.
-
-### What the model does
-
-With `settings['device_heat_sources'] = 'coarse'`, each transistor is heated over one rectangle, its footprint,
-in place of its heat bars. The footprint lies on `Activ`, the transistor's own silicon, and carries the transistor's
-power. The mesh at the footprints can then be up to 2 µm (`refined_cellsize`).
-
-To keep the mesh small, an npn13G2's contacts and its Metal1 become one block each, and the vias between the same
-two metal shapes become one rectangle. Each gets a fill factor, so that it conducts as much heat as the shapes it
-replaces. The wiring outside the footprint stays as drawn.
-
-### What you need
-
-- A layout from the thermal export of the KLayout plug-in (KLayout EM Export 0.7.0 or newer). It writes the thermal
-  map `<gds stem>_thermalmap.json` next to the GDSII file, with the footprint of each transistor;
-  `settings['thermal_map']` names another file.
-- Device data for the technology. gds2palace ships them for IHP SG13G2: npn13G2, npn13G2L and npn13G2V.
-- A `read_gds()` call that doesn't mirror or offset the layout: the footprints are in layout coordinates.
-
-### The device temperature
-
-The solved temperature of a footprint is that of a coarse patch of silicon, which is cooler than the device. The
-results command adds the device's own share:
-
-```
-python -m gds2palace.util_thermal_devices <run folder>
-```
-
-It writes `<model>_temperatures.csv` with one row per heat source: the temperature of the footprint, and the device
-temperature (`T_device_mean_K`, `T_device_max_K`), which is the footprint's plus the correction from the device
-data at the device's power and temperature. The columns are described in
-[thermal_model_files.md](../../doc/file_formats/thermal_model_files.md). setupThermal shows the same table.
-
-### Resistors and other devices
-
-Only devices with a footprint in the thermal map and with device data are coarse. Resistors and MOSFETs keep
-their own heat shapes. A heated resistor then needs a fine mesh of its own, an eighth of its body width, set with
-`refined_cellsize_override` for its heat source (`['source_<layer>', size]`). setupThermal enters these sizes itself.
-A resistor without power needs none.
-
-### An assembly of dies
-
-In an assembly from chiplet_xml_composer, KLayout can't recognise the dies' devices: the layout is flat, and the
-layers have other numbers and names. Export each die for thermal on its own layout instead, then let the composer
-save the assembly for thermal simulation. It places each die's export and merges the thermal maps (gds2palace 0.16.0
-and newer). Each die's devices keep their footprints and device data, on the die's layers in the combined stackup
-(`Cont_2`, `Metal1_2` for the second die of a technology), and their names get the die's id in front (`U2.Q1`).
-Powers set for the assembly survive the next save, unless the die's own export changes them. A powers file of one
-die is loaded with `--part`: `python -m gds2palace.util_thermal_map <map> powers.csv <name>.tsimcfg --part U2`.
-After a change of a die's layout, export the die again and save the assembly again. The format is described in
-[thermal_model_files.md](../../doc/file_formats/thermal_model_files.md#an-assembly-of-dies-format-2).
-
-### Limits
-
-- A transistor without power gets a mean temperature, but no peak temperature.
-- A transistor with much less power than its neighbours: the mean is right, the peak comes out too low.
-- Metal wired onto a transistor's emitters, e.g. a via stack up to a pad, with or without a pillar on it, is not
-  part of the correction: the device temperature is then 3 % to 7 % too hot. Thinned silicon, a die attach and a
-  pillar that is not wired to the transistor change the correction by less than 1 %.
-- In an assembly, a footprint needs a die turned by a multiple of 90°; otherwise its devices stay detailed.
-- Footprints that overlap or touch are refused. A footprint cut by the region box stays detailed.
-- A device outside the range of the device data gets no device temperature; the `note` column says why.
-- A model holds about 950 heat sources.
-
-### Messages
-
-The messages of a coarse model (devices left detailed, a thermal map that doesn't fit the stackup, device data
-fitted with other settings) are printed when the model is built, and repeated as comment lines at the top of the
-CSV file.
-
-## Alternative: using setupThermal
-
-[setupThermal](https://github.com/VolkerMuehlhaus/setupEM) is a desktop GUI
-(from the sibling `setupEM` project) that drives this exact same flow without
-writing a Python script by hand:
-
-- **Input Files tab** — pick your GDSII layout and stackup XML, same as
-  `gds_filename`/`XML_filename` above.
-- **Thermal objects tab** — add one row per heat source or constant-temperature
-  boundary: GDSII source layer, target stackup layer name, and power (W) or
-  temperature (K). This is the GUI equivalent of the
-  `thermal_objects.add_heatsource(...)` / `add_consttemp(...)` calls in
-  step 2 above.
-- **Create Model tab**:
-  - **"⚙️ Create mesh and simulation settings file"** generates the
-    equivalent Python model script from your GUI settings, then runs it —
-    same mesh, `case.sif`, and `ELMERSOLVER_STARTINFO` as described above.
-  - **"▶️ Start Simulation"** launches `ElmerSolver` directly from the app,
-    streaming its output into the on-screen log — no separate terminal step.
-- The **Model** tab shows the generated Python code, so you can inspect or
-  export it if you'd rather take over from there manually (e.g. to hand-tune
-  something the GUI doesn't expose).
-
-Everything in the sections above about material thermal properties, marker
-layers, and output files applies the same way whether the model was built by
-hand or through setupThermal — it's the same gds2palace functions underneath.
+The example has a few metal planes and one heat source. A whole chip has metal shapes on all layers, down to
+Metal1, which make the 3D mesh harder, and many transistors, whose heat comes from features a fraction of a micron
+wide. [Thermal models of whole chips](../../doc/thermal_whole_chip_models.md) covers both: meshing such
+models, coarse device models, and dies in an assembly.

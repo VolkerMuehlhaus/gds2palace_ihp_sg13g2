@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="400" viewBox="0 0 920 400" font-family="Arial, Helvetica, sans-serif" font-size="14">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="920" height="400" fill="#ffffff"/>
+
+  <!-- left: layout, top view -->
+  <text x="20" y="28" font-size="17" font-weight="bold">Layout (GDSII, top view)</text>
+  <text x="20" y="48" fill="#555">where: the footprint in x and y</text>
+  <rect x="20" y="70" width="300" height="300" fill="#f4f4f4" stroke="#999"/>
+  <!-- heat sink marker: the whole layout -->
+  <rect x="30" y="80" width="280" height="280" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-dasharray="8 5"/>
+  <text x="40" y="350" fill="#1f6fd1">layer 202: heat sink</text>
+  <!-- metal, for orientation -->
+  <rect x="60" y="110" width="90" height="90" fill="#f0c890" stroke="#c08040"/>
+  <rect x="190" y="110" width="90" height="90" fill="#f0c890" stroke="#c08040"/>
+  <rect x="60" y="230" width="90" height="90" fill="#f0c890" stroke="#c08040"/>
+  <rect x="190" y="230" width="90" height="90" fill="#f0c890" stroke="#c08040"/>
+  <!-- heat source marker -->
+  <rect x="160" y="190" width="20" height="50" fill="#e03020" fill-opacity="0.35" stroke="#e03020" stroke-width="2.5"/>
+  <text x="58" y="222" fill="#c02010" font-weight="bold">layer 201:</text>
+  <text x="58" y="238" fill="#c02010" font-weight="bold">heat source</text>
+
+  <!-- arrow from layout to model -->
+  <line x1="335" y1="215" x2="420" y2="215" stroke="#333" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="340" y="205" fill="#333">gds2palace</text>
+
+  <!-- right: model, cross-section -->
+  <text x="440" y="28" font-size="17" font-weight="bold">Model (cross-section, not to scale)</text>
+  <text x="440" y="48" fill="#555">at which height: the stackup layer named in the script</text>
+  <!-- air -->
+  <rect x="440" y="70" width="460" height="60" fill="#eef3f7" stroke="#bbb"/>
+  <text x="450" y="105" fill="#777">Air</text>
+  <!-- passivation -->
+  <rect x="440" y="130" width="460" height="14" fill="#c9c9f2" stroke="#bbb"/>
+  <!-- SiO2 with metals -->
+  <rect x="440" y="144" width="460" height="86" fill="#fdfbd8" stroke="#bbb"/>
+  <text x="450" y="166" fill="#777">SiO2 with the metals</text>
+  <rect x="470" y="176" width="80" height="12" fill="#f0c890" stroke="#c08040"/>
+  <rect x="780" y="176" width="80" height="12" fill="#f0c890" stroke="#c08040"/>
+  <!-- Metal4, below the TFR level -->
+  <rect x="470" y="218" width="80" height="7" fill="#c8e6a0" stroke="#7aa040"/>
+  <rect x="780" y="218" width="80" height="7" fill="#c8e6a0" stroke="#7aa040"/>
+  <!-- TFR level, dashed: the target layer of the heat source -->
+  <line x1="440" y1="206" x2="900" y2="206" stroke="#e03020" stroke-dasharray="5 4"/>
+  <line x1="440" y1="214" x2="900" y2="214" stroke="#e03020" stroke-dasharray="5 4"/>
+  <text x="740" y="200" fill="#c02010" font-size="13">target layer: TFR</text>
+  <!-- the heat source volume: footprint x height of TFR -->
+  <rect x="640" y="206" width="50" height="8" fill="#e03020" stroke="#a01000" stroke-width="1.5"/>
+  <text x="590" y="196" fill="#c02010" font-weight="bold">heat source: 0.65 W</text>
+  <!-- silicon -->
+  <rect x="440" y="230" width="460" height="120" fill="#cdeff7" stroke="#bbb"/>
+  <text x="450" y="295" fill="#777">silicon substrate</text>
+  <!-- heat flow arrows -->
+  <line x1="665" y1="222" x2="665" y2="335" stroke="#e07020" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="650" y1="222" x2="600" y2="335" stroke="#e07020" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="680" y1="222" x2="730" y2="335" stroke="#e07020" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="745" y="290" fill="#c05010">heat flows to the sink</text>
+  <!-- heat sink at the backside -->
+  <line x1="440" y1="350" x2="900" y2="350" stroke="#1f6fd1" stroke-width="5"/>
+  <text x="450" y="378" fill="#1f6fd1" font-weight="bold">heat sink, 298 K: at the height of BACKSIDEGND</text>
+</svg>

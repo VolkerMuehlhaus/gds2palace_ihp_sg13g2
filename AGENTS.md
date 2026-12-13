@@ -88,6 +88,7 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 | Mesh size, FEM order, adaptive mesh refinement: measured advice | [`more_examples/mesh_convergence/README.md`](more_examples/mesh_convergence/README.md) |
 | Running a mesh convergence study as an agent | [`more_examples/mesh_convergence/AGENTS.md`](more_examples/mesh_convergence/AGENTS.md) |
 | Elmer thermal simulation | [`more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md`](more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md) |
+| Thermal models of whole chips: meshing, coarse device models, dies in an assembly | [`doc/thermal_whole_chip_models.md`](doc/thermal_whole_chip_models.md) |
 
 ### Code map (read these instead of guessing)
 
@@ -294,7 +295,7 @@ is the complete list, search for `get_optional_setting`):
 | `cells_per_wavelength` | `10` | Coarse mesh away from metal edges, at `fstop`; 10 or more |
 | `meshsize_max` | `70` | Upper limit of the mesh size, in `unit` |
 | `refined_cellsize_override` | `[]` | Per-layer mesh size, e.g. `[['Metal3', 10], ['Metal2', 2]]` |
-| `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (0.13.3 and newer). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in the thermal guide |
+| `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (0.13.3 and newer). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in [`doc/thermal_whole_chip_models.md`](doc/thermal_whole_chip_models.md) |
 | `mesh_random_seed` | `None` (gmsh's 1) | gmsh's `Mesh.RandomSeed` for the 3D mesh (0.14.0 and newer); the retries after a failed 3D mesh or zero-volume elements use the next two seeds. Set another value only when gds2palace says so, after gmsh crashed in 3D meshing |
 | `substrate_refinement` | `False` | Extra refinement into the substrate, rarely needed |
 | `order` | `2` | FEM basis order: 1 = quick check only, 2 = normal, 3 = most accurate (Palace only) |
@@ -560,7 +561,8 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
   `--thermal-only` for thermal use only. It also tells whether the Elmer build has MUMPS,
   which Elmer EM models need.
 
-  Full guide: [`Elmer_Thermal_Workflow.md`](more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md).
+  Full guide: [`Elmer_Thermal_Workflow.md`](more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md);
+  whole chips: [`doc/thermal_whole_chip_models.md`](doc/thermal_whole_chip_models.md).
 
 ## 8. Choosing settings
 

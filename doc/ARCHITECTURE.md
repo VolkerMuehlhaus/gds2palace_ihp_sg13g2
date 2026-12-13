@@ -1108,7 +1108,8 @@ A material with a lateral and a vertical thermal conductivity (§3.1) is written
 `Heat Conductivity(3)`, with one table column per direction when a direction has a table
 (`_elmer_heat_conductivity()` in `util_simulation_setup.py`).
 Details: the user guide's "Using gds2palace with Elmer FEM for thermal simulation" chapter and
-`more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md`. `util_thermal_map.py`
+`more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md`; whole chips (meshing, coarse device
+models, assemblies) in `doc/thermal_whole_chip_models.md`. `util_thermal_map.py`
 (§2) fills in heat-source powers from a circuit simulation.
 
 ---
