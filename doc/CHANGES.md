@@ -6,6 +6,7 @@ This is an (incomplete) list of changes and new features.
 
 The main new features of the last months, with the version that brought them:
 
+- **Heat sources of the dies in an assembly**: each die's thermal export placed in the assembly and merged into one thermal map (0.16.0)
 - **Assemblies of chips**: each chip exactly as large as drawn, chips that are not in the layout left out, and a stackup of IHP's IntM4TM2 interposer (0.15.0)
 - **Coarse device models in thermal simulations**: a whole chip meshed coarsely, with the temperature of each transistor (0.14.0)
 - **Fill factor correction for vias merged by gds_prepare_for_EM**, which now stores each merged via's fill factor (0.13.3)
@@ -22,7 +23,7 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## From 12 December 2026 (0.16.0, not released yet)
+## From 12 December 2026 (0.16.0, released on 13 December)
 
 ### New
 
