@@ -346,12 +346,26 @@ their own heat shapes. A heated resistor then needs a fine mesh of its own, an e
 `refined_cellsize_override` for its heat source (`['source_<layer>', size]`). setupThermal enters these sizes itself.
 A resistor without power needs none.
 
+### An assembly of dies
+
+In an assembly from chiplet_xml_composer, KLayout can't recognise the dies' devices: the layout is flat, and the
+layers have other numbers and names. Export each die for thermal on its own layout instead, then let the composer
+save the assembly for thermal simulation. It places each die's export and merges the thermal maps (gds2palace 0.16.0
+and newer). Each die's devices keep their footprints and device data, on the die's layers in the combined stackup
+(`Cont_2`, `Metal1_2` for the second die of a technology), and their names get the die's id in front (`U2.Q1`).
+Powers set for the assembly survive the next save, unless the die's own export changes them. A powers file of one
+die is loaded with `--part`: `python -m gds2palace.util_thermal_map <map> powers.csv <name>.tsimcfg --part U2`.
+After a change of a die's layout, export the die again and save the assembly again. The format is described in
+[thermal_model_files.md](../../doc/file_formats/thermal_model_files.md#an-assembly-of-dies-format-2).
+
 ### Limits
 
 - A transistor without power gets a mean temperature, but no peak temperature.
 - A transistor with much less power than its neighbours: the mean is right, the peak comes out too low.
-- Metal that carries heat away from a transistor, e.g. a pillar on its emitters, is not part of the correction: the
-  device temperature is then on the hot side.
+- Metal wired onto a transistor's emitters, e.g. a via stack up to a pad, with or without a pillar on it, is not
+  part of the correction: the device temperature is then 3 % to 7 % too hot. Thinned silicon, a die attach and a
+  pillar that is not wired to the transistor change the correction by less than 1 %.
+- In an assembly, a footprint needs a die turned by a multiple of 90°; otherwise its devices stay detailed.
 - Footprints that overlap or touch are refused. A footprint cut by the region box stays detailed.
 - A device outside the range of the device data gets no device temperature; the `note` column says why.
 - A model holds about 950 heat sources.

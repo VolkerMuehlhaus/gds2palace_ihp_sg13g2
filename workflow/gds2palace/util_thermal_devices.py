@@ -318,6 +318,37 @@ class ThermalDeviceError(ValueError):
     """A coarse model can't be built as asked: the message says why."""
 
 
+# --- assemblies of dies: a source's part (thermal map format 2, util_thermal_map.merge_exports) -------------------
+
+def _part(thermal_map, source):
+    """The entry in the merged map's 'parts' of the die a source belongs to; {} for a map of a single layout."""
+    return ((thermal_map or {}).get("parts") or {}).get((source or {}).get("part")) or {}
+
+
+def source_technology(thermal_map, source):
+    """The technology of a source: its die's, in a merged map, else the map's."""
+    return _part(thermal_map, source).get("technology") or (thermal_map or {}).get("technology")
+
+
+def source_layer_name(thermal_map, source, name):
+    """The name in the model's stackup of the stackup layer that the device data call name, for this source: in a
+    merged map the die's own layer (Cont_2 for the second die), or None if the die's stackup has no such layer (never
+    another die's layer of that name); else name."""
+    part = _part(thermal_map, source)
+    if not part:
+        return name
+    return (part.get("layer_names") or {}).get(name)
+
+
+def source_table_name(thermal_map, source, name):
+    """The name in the model's stackup of the thermal table that the device data call name, for this source, or
+    None if the die's stackup has no such table. A die without 'table_names' kept the names of its tables."""
+    part = _part(thermal_map, source)
+    if "table_names" not in part:
+        return name
+    return part["table_names"].get(name)
+
+
 def map_path(settings, allpolygons):
     """The thermal map of a model: settings['thermal_map'], or <gds stem>_thermalmap.json next to the GDS file that
     read_gds read (None if read_gds didn't record it)."""
@@ -452,6 +483,9 @@ def plan_sources(settings, allpolygons, thermal_objects, metals_list, mesh_size=
         record["mesh_size_um"] = None if size is None else size * unit / 1e-6
         for key in ("device", "instance", "pcell", "params"):
             record[key] = entry.get(key)
+        if entry.get("part") is not None:       # a merged map of an assembly: the die and its technology
+            record["part"] = entry["part"]
+            record["technology"] = source_technology(thermal_map, entry)
         if note:
             record["note"] = note
         records.append(record)
@@ -485,10 +519,13 @@ def polygon_layernum(layer, polygons, metals_list):
         return layer.layernum
 
 
-def _block_layers(names, metals_list, pcell):
+def _block_layers(names, metals_list, pcell, rename=None):
     """The stackup layers of one block of the device data, the ones present in this stackup. They must be of one
-    kind (via or conductor), with the same z range and material: the block lies on the first of them."""
-    layers = [metals_list.getbylayername(name) for name in names]
+    kind (via or conductor), with the same z range and material: the block lies on the first of them. rename(name):
+    the name in this stackup (a die of an assembly, source_layer_name), None for a layer it doesn't have."""
+    if rename is not None:
+        names = [rename(name) for name in names]
+    layers = [metals_list.getbylayername(name) for name in names if name is not None]
     layers = [layer for layer in layers if layer is not None]
     if not layers:
         return []
@@ -521,11 +558,20 @@ def device_blocks(plan, allpolygons, metals_list, data_folder=None):
     footprints = plan.get("footprints") or {}
     if not footprints:
         return allpolygons, []
-    try:
-        data = read_device_data(((plan.get("map") or {}).get("technology")), data_folder)
-    except ValueError as e:
-        raise ThermalDeviceError(str(e))
-    if not data:
+    thermal_map = plan.get("map") or {}
+    records = {r["layer"]: r for r in plan.get("sources", [])}
+    datas = {}          # technology -> device data or None: each die of an assembly has its own
+
+    def data_of(record):
+        technology = record.get("technology") or thermal_map.get("technology")
+        if technology not in datas:
+            try:
+                datas[technology] = read_device_data(technology, data_folder)
+            except ValueError as e:
+                raise ThermalDeviceError(str(e))
+        return datas[technology]
+
+    if not any(data_of(records.get(layer, {})) for layer in footprints):
         return allpolygons, []
     from shapely.geometry import box
     from shapely.ops import unary_union
@@ -540,15 +586,19 @@ def device_blocks(plan, allpolygons, metals_list, data_folder=None):
         block.device_block = True
         return block
 
-    records = {r["layer"]: r for r in plan.get("sources", [])}
     polygons = list(allpolygons.polygons)
     count = {}
     eps = 1e-6
     for layer, (rect, _target) in sorted(footprints.items()):
         record = records.get(layer, {})
         pcell = record.get("pcell")
+        data = data_of(record)
+        if not data:
+            continue
+        source = {"part": record.get("part")}
         for names in (data["devices"].get(pcell) or {}).get("blocks") or []:
-            layers = _block_layers(names, metals_list, pcell)
+            layers = _block_layers(names, metals_list, pcell,
+                                   lambda name: source_layer_name(thermal_map, source, name))
             if not layers:
                 continue
             ids = {id(layer_) for layer_ in layers}
@@ -596,17 +646,23 @@ def fitted_with_notes(plan, via_rectangles, data_folder=None):
     fit (fitted_with.via_rectangles): the correction holds for the geometry it was fitted with."""
     if not plan.get("footprints"):
         return []
-    technology = (plan.get("map") or {}).get("technology")
-    try:
-        data = read_device_data(technology, data_folder)
-    except ValueError:
-        return []
-    fitted = ((data or {}).get("fitted_with") or {}).get("via_rectangles")
-    if fitted is None or bool(fitted) == bool(via_rectangles):
-        return []
-    return [f"Warning: the device data of {technology} were fitted {'with' if fitted else 'without'} via rectangles, "
-            f"this model is {'with' if via_rectangles else 'without'} (settings['via_rectangles']). The device "
-            "temperatures' correction holds for the geometry it was fitted with."]
+    thermal_map = plan.get("map") or {}
+    records = {r.get("layer"): r for r in plan.get("sources", [])}
+    technologies = sorted({records.get(layer, {}).get("technology") or thermal_map.get("technology")
+                           for layer in plan["footprints"]} - {None})
+    notes = []
+    for technology in technologies:
+        try:
+            data = read_device_data(technology, data_folder)
+        except ValueError:
+            continue
+        fitted = ((data or {}).get("fitted_with") or {}).get("via_rectangles")
+        if fitted is None or bool(fitted) == bool(via_rectangles):
+            continue
+        notes.append(f"Warning: the device data of {technology} were fitted {'with' if fitted else 'without'} via "
+                     f"rectangles, this model is {'with' if via_rectangles else 'without'} (settings['via_rectangles']). "
+                     "The device temperatures' correction holds for the geometry it was fitted with.")
+    return notes
 
 
 def _relative(path, folder):
@@ -618,9 +674,20 @@ def _relative(path, folder):
         return os.path.abspath(path)
 
 
-def _substrate_table(plan, materials_list):
-    """{'name', 'points'} of the substrate table that the device data names, from the model's stackup, or None."""
-    technology = (plan["map"] or {}).get("technology")
+def _table_points(name, materials_list):
+    for material in getattr(materials_list, "materials", materials_list) or []:
+        table = getattr(material, "thermaltable", None)
+        if table is not None and table.name == name:
+            return [list(p) for p in table.points]
+    return None
+
+
+def _substrate_table(plan, materials_list, source=None):
+    """{'name', 'points'} of the substrate table that the device data names, from the model's stackup, or None.
+    source: a source record of a merged map, for its die's technology and its die's name of that table (points None
+    if the die's stackup has no such table)."""
+    thermal_map = plan["map"] or {}
+    technology = (source or {}).get("technology") or thermal_map.get("technology")
     try:
         data = read_device_data(technology)
     except ValueError:
@@ -628,11 +695,10 @@ def _substrate_table(plan, materials_list):
     name = ((data or {}).get("fitted_with") or {}).get("substrate_table")
     if not name:
         return None
-    for material in getattr(materials_list, "materials", materials_list) or []:
-        table = getattr(material, "thermaltable", None)
-        if table is not None and table.name == name:
-            return {"name": name, "points": [list(p) for p in table.points]}
-    return {"name": name, "points": None}
+    own = source_table_name(thermal_map, source, name) if source else name
+    if own is None:
+        return {"name": name, "points": None}
+    return {"name": own, "points": _table_points(own, materials_list)}
 
 
 def write_sources_record(sim_path, plan, thermal_objects, stackup=None, gds=None, materials_list=None):
@@ -653,6 +719,16 @@ def write_sources_record(sim_path, plan, thermal_objects, stackup=None, gds=None
         "substrate_table": _substrate_table(plan, materials_list) if plan["footprints"] else None,
         "sources": plan["sources"],
     }
+    if any(s.get("part") is not None for s in plan["sources"]):
+        # an assembly of dies: each coarse source with the substrate table of its own die
+        tables = {}
+        for source in plan["sources"]:
+            if source.get("method") == "coarse":
+                table = _substrate_table(plan, materials_list, source)
+                if table is not None:
+                    source["substrate_table"] = table["name"]
+                    tables[table["name"]] = table["points"]
+        record["substrate_tables"] = tables
     path = os.path.join(sim_path, SOURCES_FILE)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(record, f, indent=1)
@@ -727,23 +803,41 @@ def device_temperatures(run_path, data_folder=None):
     has_coarse = any(s.get("method") == "coarse" for s in sources)
 
     messages = []
-    data, table = None, None
-    if has_coarse:
-        try:
-            data = read_device_data(record.get("technology"), data_folder)
-        except ValueError as e:
-            messages.append(str(e))
-        if data is None:
-            messages.append(f"No device data for technology {record.get('technology')}: coarse devices get no "
-                            "device temperature.")
-        substrate = record.get("substrate_table") or {}
-        if data is not None and not substrate.get("points"):
-            messages.append(f"The model's stackup has no table {substrate.get('name')}: coarse devices get no "
-                            "device temperature.")
+    datas, tables = {}, {}
+
+    def data_and_table(source):
+        """(device data, substrate k(T) table) of a coarse source, or (None, None) with a message, once per
+        technology and table. In an assembly of dies, each die has its own technology and table."""
+        technology = source.get("technology") or record.get("technology")
+        if technology not in datas:
             data = None
-        elif data is not None:
-            points = sorted(substrate["points"])
-            table = ([p[0] for p in points], [p[1] for p in points])
+            try:
+                data = read_device_data(technology, data_folder)
+            except ValueError as e:
+                messages.append(str(e))
+            if data is None:
+                messages.append(f"No device data for technology {technology}: coarse devices get no device "
+                                "temperature.")
+            datas[technology] = data
+        data = datas[technology]
+        if data is None:
+            return None, None
+        if "substrate_table" in source:
+            name, points = source["substrate_table"], (record.get("substrate_tables") or {}).get(source["substrate_table"])
+        else:
+            substrate = record.get("substrate_table") or {}
+            name, points = substrate.get("name"), substrate.get("points")
+        if name not in tables:
+            if not points:
+                messages.append(f"The model's stackup has no table {name}: coarse devices get no device "
+                                "temperature.")
+                tables[name] = None
+            else:
+                points = sorted(points)
+                tables[name] = ([p[0] for p in points], [p[1] for p in points])
+        if tables[name] is None:
+            return None, None
+        return data, tables[name]
 
     reasons = []
     rows = []
@@ -773,6 +867,7 @@ def device_temperatures(run_path, data_folder=None):
             if source.get("footprint_from") == "bbox":
                 notes.append("footprint from bounding box")
             result, reason = (None, None)
+            data, table = data_and_table(source)
             if data is None:
                 reason = "no device data"
             elif t_ref is None:
@@ -805,7 +900,7 @@ def device_temperatures(run_path, data_folder=None):
     if missing:
         messages.append("No temperature in thermal_sources.dat for the heat source(s) on layer(s) " + ", ".join(missing))
     notes = {note for row in rows for note in row["note"].split("; ") if note}
-    if "no device data" in notes and data is not None:
+    if "no device data" in notes and any(d is not None for d in datas.values()):
         messages.append("Coarse devices without device data (note 'no device data'): no device temperature; "
                         "their footprint temperature is too cool to stand for the device.")
     if reasons:
