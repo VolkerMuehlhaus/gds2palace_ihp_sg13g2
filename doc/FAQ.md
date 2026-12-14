@@ -557,6 +557,41 @@ and the run time by 3.5-6x. It costs peak RAM, depending on the model
 converge with it, raise `settings['solver_maxits']`, and check the model
 and mesh. If you turned it off to save memory, turn it back on first.
 
+### When should I make `settings['solver_tol']` smaller than its default 1e-6?
+
+Palace's linear solver is iterative: it stops when the remaining error of
+the equations (the residual) is below `solver_tol` times its start value.
+The S-parameters then carry a small error of their own, roughly in
+proportion to `solver_tol`. With the default 1e-6, this error was far below
+the mesh error in the models we checked, so usually there is no reason to
+change it.
+
+Two cases where it can show up:
+
+- **Small loss of short lines with a coarse skin-layer mesh.** The loss of a
+  100 to 300 µm line is a small difference between large numbers, so a
+  small error in S is a larger error in the loss. In our test lines
+  (`conductor_model = 'solve_inside_skin'`, 5 µm mesh), 1e-6 left the loss
+  about 1 to 2 % off; 1e-7 brought it within 0.4 %, 1e-8 within 0.05 %.
+  For the 300 µm line with a 2 µm mesh, the loss was within 0.3 % at 1e-6
+  already, with the surface model within 0.1 %. For inductors,
+  transformers, baluns and MIM capacitors we saw no such effect.
+- **The lowest frequency point of an adaptive sweep.** The sweep must
+  reproduce the extra low frequency points (e.g. 10 MHz) from its few
+  samples. If it can't, the Palace log says `the PROM did not reproduce it
+  to the tolerance (and still does not)`, and the result at that frequency
+  is the interpolated value. For an inductor on 10 processes this made the
+  series inductance at 10 MHz 7 % too high (5.40 instead of 5.03 nH);
+  1e-7 halved the error, 1e-8 removed it (the log message stayed, the
+  result was right). It depends on the number of
+  processes: the same model on 16 processes was fine at 1e-6. The DC point
+  that `combine_snp` extrapolates from the lowest frequencies inherits
+  such an error.
+
+A smaller tolerance costs run time: in these tests 1e-7 took 1.2 to 1.5
+times as long, 1e-8 1.5 to 2.2 times, 1e-9 2.3 to 3.4 times. Use it for the
+model where it matters, not as a general setting.
+
 ## Output and results
 
 ### Palace writes CSV. Where does the Touchstone file come from?

@@ -304,7 +304,7 @@ is the complete list, search for `get_optional_setting`):
 | `adaptive_mesh_conformal` | `False` | Conformal instead of hanging-node AMR (experimental) |
 | `save_adaptive_mesh` | `False` | Keep the refined mesh for reuse |
 | `complex_coarse_solve` | `True` | Full complex coarse solve; keep it on unless RAM runs out |
-| `solver_maxits` / `solver_tol` | `400` / `1e-6` | Palace linear solver limits |
+| `solver_maxits` / `solver_tol` | `400` / `1e-6` | Palace linear solver limits. A smaller `solver_tol` (1e-8) only where the small loss of short lines matters, or when the log says the adaptive sweep did not reproduce the lowest frequency point (`still does not`); it costs run time. See the FAQ |
 | `boundary` | 6 × `'ABC'` | xmin, xmax, ymin, ymax, zmin, zmax: `ABC`, `PEC` or `PMC` (`'PML'` is accepted and treated as `'ABC'`); `'PORTWALL'` on xmin, xmax, ymin or ymax makes a port wall, see "Port walls" below (Palace only) |
 | `air_around` | `margin` (a 4-value `margin`: per side, z sides the largest value) | Air around the dielectrics, one value or 6 values; 0 is allowed |
 | `conductor_model` | `'surface'` | Conductor model: `'surface'` (surface impedance on all conductor faces, fastest, Q of top metal coils 18-30 % high), `'solve_inside'` (conductors meshed as volumes), `'solve_inside_skin'` (volumes with thin layers along the faces for the skin effect, most accurate loss). See the FAQ "Which conductor model should I use?". Scripts from before 0.9.0 use `filled_metals` (`True` = `'solve_inside'`, `False` = `'surface'`), which still works |
