@@ -72,6 +72,35 @@ Then `pip install gds2openEMS`.
 **The KLayout plug-in** comes from KLayout's package manager and uses a setupEM installation:
 see its [README](https://github.com/VolkerMuehlhaus/klayout_em_export#install).
 
+## Versions that work together
+
+Each tool has its own version number. The tools are released in rounds, and the table lists
+for each round the versions released or current at that time. Newer versions of one tool
+usually work with the rest too: each package names the oldest versions of the other tools
+it needs, so pip doesn't install a combination that is too old.
+
+| Tool | Round 2026-12 (14 December 2026) |
+|---|---|
+| gds2palace | 0.16.0 |
+| setupEM (with setupThermal) | 0.26.0 |
+| gds2palace_mcp | 0.11.4 |
+| gds_prepare_for_EM | 1.10.1 |
+| gds_viewer | 0.3.0 |
+| plot_snp | 0.1.0 |
+| snp2le | 0.2.2 |
+| chiplet_xml_composer | 0.6.0 |
+| klayout_em_export | 0.9.1 |
+| gds2openEMS | 0.10.0 |
+| lumpedmodel | 1.1 |
+
+How round 2026-12 was tested: gds2palace, setupEM, gds2palace_mcp, gds_prepare_for_EM,
+gds_viewer, plot_snp and snp2le were installed from PyPI into one new Python 3.13 environment on
+Windows, with chiplet_xml_composer from its repository. pip found no conflicts, and the tests of
+gds2palace, setupEM, gds2palace_mcp, gds_prepare_for_EM, gds_viewer and chiplet_xml_composer
+passed in that environment (except one test each in setupEM and chiplet_xml_composer that needs
+the example files of a repository clone). The KLayout plug-in, gds2openEMS (which needs its own environment with
+openEMS) and lumpedmodel were tested when they were released.
+
 ## Where to start
 
 | Starting point | First steps |
