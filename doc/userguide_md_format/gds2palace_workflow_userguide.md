@@ -2,7 +2,7 @@
 
 Volker Mühlhaus,volker@muehlhaus.com
 ---
-Document version: 2026-12-11
+Document version: 2026-12-14
 
 ## Contents
 [What's New](#whats-new)  
@@ -63,23 +63,20 @@ Document version: 2026-12-11
 
 ## What's New
 
-This chapter gives a brief overview of major features added since the previous edition of this guide. For the complete, dated change log, see [`CHANGES.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md) in the repository.
+This chapter gives a brief overview of the major features of the last months, newest first. For the complete, dated change log, see [`CHANGES.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md) in the repository.
 
-- **Priority for overlapping volumes** (gds2palace 0.13.0). `Priority` on a `<Dielectric>` or `<Layer>` in the stackup decides which volume fills an overlap, so dielectric boxes may overlap, e.g. mold compound around a die. See "Overlapping volumes: Priority" in the Appendix.
-- **Datatype per stackup layer** (gds2palace 0.13.0). A `<Layer>` in the stackup can name the GDS datatype it is read from, so a metal and a keepout can share one GDS layer number, and a script can't read the wrong datatype. See "Datatype" in [`XML_stackup_format.md`](../XML_stackup_format/XML_stackup_format.md).
-- **Allowed values for stackup Variables** (gds2palace 0.13.0). A `<Variable>` can have `Min`/`Max` or a `List` of allowed values and a `Description`; a value or an override outside stops the model setup with an error. See "Extended XML stackup format" in the Appendix.
-- **Thermal conductivity per direction** (gds2palace 0.13.0). `ThermalConductivity.xy` and `ThermalConductivity.z` give a material one thermal conductivity along the wafer and another one through it. See "Stackup XML: thermal material properties" in chapter "Using gds2palace with Elmer FEM for thermal simulation".
-- **settings['conductor_model']** chooses the conductor model in one setting: `'surface'` (default, surface impedance), `'solve_inside'` (conductors meshed as volumes) or `'solve_inside_skin'` (volumes with thin layers along their faces for the skin effect). With the surface model, the peak Q of coils on TopMetal1/TopMetal2 with 2-8 µm traces is 18-30 % too high; for Q and loss, use `'solve_inside'` while designing and `'solve_inside_skin'` for final numbers. See "Choosing the conductor model" in chapter "Conductor loss modelling".
-- `conductor_model` replaces **settings['filled_metals']**. Scripts that set it still work: `True` is the same as `'solve_inside'`, `False` the same as `'surface'`.
-- **settings['z_thickness_factor'] was removed.** Scripts that still set it get a warning, and the full metal thickness is used on all conductor faces. Use `conductor_model` for accurate conductor loss.
-- **Chapter "Dielectric loss modelling" redone** with `'solve_inside_skin'`. The earlier agreement with the measured line up to 40 GHz came from the surface model's extra loss in the Metal1 ground plane. With the right conductor loss, a SiO2 loss tangent of about 0.015 explains most of the measured line loss from 20 to 110 GHz. The supplied stackups stay lossless. The chapter also describes the loss of the silicon substrate.
-- **Elmer FEM as an additional solver.** gds2palace can now generate simulation input not only for AWS Palace, but also for [Elmer FEM](https://www.elmerfem.org/), an open-source multiphysics solver. This adds two new workflows, both built from the same GDSII layout + XML stackup + Python model script approach already used for Palace:
-  - **Elmer EM simulation** — S-parameter simulation, see chapter "Using gds2palace with Elmer FEM for EM simulation".
-  - **Elmer thermal simulation** — steady-state heat conduction (temperature) simulation from user-defined heat sources and constant-temperature boundaries, see chapter "Using gds2palace with Elmer FEM for thermal simulation".
-- **Derived layers in the XML stackup.** A layer's geometry can now be computed from other layers using boolean operations (AND/OR/XOR/NOT) and resizing, instead of only being read directly from GDSII. This is used, for example, to derive SG13G2 resistor geometry from existing process layers, see the example in folder `more_examples/derived_layers_and_resistors`.
-- **Reference-relative layer positioning in the XML stackup.** A `<Layer>` or `<Dielectric>` can now be positioned as an offset from the top or bottom edge of another named layer/dielectric, instead of always requiring an absolute Zmin/Zmax. This removes the need to hand-recompute every dependent layer's z-position whenever a thickness changes.
-- **Simplified handling of cutouts.** Mesh generation was redesigned so that the `preprocess_gds` option is no longer required for layouts with cutouts (holes) or other self-intersecting polygon boundaries.
-- **setupThermal.** The companion desktop tool `setupEM` now also includes `setupThermal`, a GUI for building Elmer thermal models without writing Python code, and a GUI-driven XML stackup editor. See <https://github.com/VolkerMuehlhaus/setupEM>
+- **Assemblies of chips** (gds2palace 0.15.0 and 0.16.0). Each chip of an assembly is exactly as large as drawn, chips that are not in the layout are left out, and the thermal exports of the dies are placed in the assembly and merged into one thermal map. The latest stackups include IHP's IntM4TM2 interposer. See [`more_examples/chiplet_split_at_pillars`](../../more_examples/chiplet_split_at_pillars/README.md) and "[An assembly of dies](../thermal_whole_chip_models.md#an-assembly-of-dies)" in `thermal_whole_chip_models.md`.
+- **Coarse device models in thermal simulations** (gds2palace 0.14.0). A whole chip meshed coarsely, with the temperature of each transistor from a correction. See "[Coarse device models](../thermal_whole_chip_models.md#coarse-device-models)" in `thermal_whole_chip_models.md`.
+- **Fill factor correction for vias merged by gds_prepare_for_EM** (gds2palace 0.13.3), which stores each merged via's fill factor in the layout. See `settings['fill_factor_correction']` in "Conductor modelling".
+- **Palace as a pip package and installation checks** (gds2palace 0.13.2). On Linux without sudo, Palace comes from the pip package palace-solver; `check_palace` and `check_elmer` solve a small model and say whether the solver is ready. See "Installing the Palace solver as a pip package (without sudo)" and "Checking the Palace installation".
+- **Stackup XML: Priority, datatype per layer, allowed values, thermal conductivity per direction** (gds2palace 0.13.0). Overlapping volumes, e.g. mold compound around a die; a metal and a keepout on one GDS layer number; limits for stackup Variables; one thermal conductivity along the wafer and another one through it. See "Overlapping volumes: Priority" and "Extended XML stackup format" in the Appendix.
+- **Thermal results: heat flux, temperature gradient and heat flow per boundary** (gds2palace 0.13.0). See "Running ElmerSolver and viewing results".
+- **Tube ports** (gds2palace 0.12.0). A via port drawn with an area becomes the four side walls of that box, for a port that stands for a conductor such as a copper pillar between two chips. See "Port configuration".
+- **Port walls** (gds2palace 0.10.0). Ports at the layout edge are removed from the result by calibration with line standards. See "Calibrated de-embedding at port walls".
+- **Multielement ports** (gds2palace 0.9.3). Several shapes on one port layer form one port, e.g. the fingers of a transistor. See "Port configuration".
+- **settings['conductor_model']** (gds2palace 0.9.0): `'surface'` (default, surface impedance), `'solve_inside'` (conductors meshed as volumes) or `'solve_inside_skin'` (volumes with skin layers), for accurate Q and conductor loss. It replaces `settings['filled_metals']`. See "Choosing the conductor model" in chapter "Conductor loss modelling".
+- **Elmer FEM as an additional solver**, for EM (S-parameters) and steady-state thermal simulation from the same layout, stackup and model script; **setupThermal** in setupEM builds thermal models without Python code. See chapters "Using gds2palace with Elmer FEM for EM simulation" and "... for thermal simulation".
+- **Derived layers and reference-relative positions in the XML stackup.** A layer computed from other layers with boolean operations and resizing, e.g. SG13G2 resistors; a layer placed relative to the edge of another one. See "Extended XML stackup format" in the Appendix.
 
 The XML stackup file format used by both Palace and Elmer models has grown to support these new features. See chapter "Extended XML stackup format" in the Appendix, and the full attribute reference in [`XML_stackup_format.md`](../XML_stackup_format/XML_stackup_format.md).
 
@@ -141,7 +138,7 @@ pip install scikit-rf
 
 scikit-rf is not installed with gds2palace. It is needed by the scripts that postprocess the Palace results (`combine_snp`, `palace_summary.py`), so install it in the same venv.
 
-That’s all we need to do for installing the gds2palace Python module. The latest IHP stackup files ship with the package: `utilities.get_stackup_path('SG13G2_FEM_200um.xml')` returns the full path of one, and `utilities.get_stackup_path()` without an argument prints the folder and the available files. If you install gds2palace this way, you only need the gds2palace repository for the examples, the legacy stackup files and the documentation.  
+That’s all we need to do for installing the gds2palace Python module. The latest IHP stackup files (SG13G2, SG13CMOS5L and the IntM4TM2 interposer, see [`XML_stackup/latest/IHP/README.md`](../../XML_stackup/latest/IHP/README.md)) ship with the package: `utilities.get_stackup_path('SG13G2_FEM_200um.xml')` returns the full path of one, and `utilities.get_stackup_path()` without an argument prints the folder and the available files. If you install gds2palace this way, you only need the gds2palace repository for the examples, the legacy stackup files and the documentation.  
 
 To run a model script using gds2palace, you then activate the venv first:
 

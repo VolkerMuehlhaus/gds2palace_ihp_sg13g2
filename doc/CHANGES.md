@@ -18,8 +18,6 @@ The main new features of the last months, with the version that brought them:
 - **Thermal simulation: heat flux, temperature gradient and heat flow per boundary** (0.13.0)
 - **Tube ports**, for ports that stand for a conductor such as a copper pillar between two chips (0.12.0)
 - **Port walls**: calibrated de-embedding of ports at the layout edge (0.10.0)
-- **Multielement ports**: several shapes as one port, e.g. the fingers of a transistor (0.9.3)
-- **`settings['conductor_model']`**: one setting for the conductor model, for accurate conductor loss (0.9.0)
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
