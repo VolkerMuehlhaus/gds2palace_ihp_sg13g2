@@ -25,6 +25,9 @@ Each dated section below lists the new features first, then changed behaviour, t
 
 ### Changed
 
+**When a smaller solver tolerance helps**  
+The [FAQ](FAQ.md#when-should-i-make-settingssolver_tol-smaller-than-its-default-1e-6) and the user's guide say when `settings['solver_tol']` below its default 1e-6 is worth its run time: the small loss of short lines with a coarse skin-layer mesh, and a lowest frequency point that the adaptive sweep did not reproduce. The default stays 1e-6.
+
 **Thermal example on the latest IntM4TM2 stackup, its guide rewritten**  
 The simplest Elmer thermal example now uses a copy of the latest IHP stackup `IntM4TM2_FEM_250um.xml` instead of an older stackup of its own, and reads the cell its layout really has. Its hottest point is 343.85 K instead of 345.97 K, mostly because the oxide conducts heat with 1.1 W/(m·K) there instead of 1.0. [The guide](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md) is rewritten: the basics step by step along the example, with pictures, then a short outlook. Whole chips (meshing, coarse device models, dies in an assembly) have their own guide now: [Thermal models of whole chips](thermal_whole_chip_models.md).
 

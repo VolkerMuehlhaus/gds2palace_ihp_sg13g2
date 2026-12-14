@@ -567,7 +567,7 @@ Discrete frequencies can be used in addition to fstart/fstop and fstep, or inste
 
 **settings['complex_coarse_solve']:** Keep the default True. With False, Palace saves RAM, but some models don't converge at some frequencies and get wrong S-parameters there, which can't be predicted from the settings. Set it to False only if a model doesn't fit into memory, and then check the Palace output for `did NOT converge`  
 **settings['solver_maxits']:** Iteration limit of Palace's linear solver per frequency. If it is reached, Palace logs `did NOT converge` and the S-parameters at that frequency are unreliable. Default is 400  
-**settings['solver_tol']:** Relative residual tolerance of Palace's linear solver. Default is 1e-6  
+**settings['solver_tol']:** Relative residual tolerance of Palace's linear solver. Default is 1e-6, enough for most models. A smaller value such as 1e-8 makes the result more exact and the run longer: worth it for the small loss of short lines with a coarse skin-layer mesh, and when the Palace log says that the adaptive sweep did not reproduce the lowest frequency point (`still does not`). See the [FAQ](../FAQ.md#when-should-i-make-settingssolver_tol-smaller-than-its-default-1e-6)  
 
 #### Simulation boundary
 
