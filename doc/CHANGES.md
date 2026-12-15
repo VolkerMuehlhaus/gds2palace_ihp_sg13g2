@@ -31,6 +31,11 @@ The [FAQ](FAQ.md#when-should-i-make-settingssolver_tol-smaller-than-its-default-
 **Thermal example on the latest IntM4TM2 stackup, its guide rewritten**  
 The simplest Elmer thermal example now uses a copy of the latest IHP stackup `IntM4TM2_FEM_250um.xml` instead of an older stackup of its own, and reads the cell its layout really has. Its hottest point is 343.85 K instead of 345.97 K, mostly because the oxide conducts heat with 1.1 W/(m·K) there instead of 1.0. [The guide](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md) is rewritten: the basics step by step along the example, with pictures, then a short outlook. Whole chips (meshing, coarse device models, dies in an assembly) have their own guide now: [Thermal models of whole chips](thermal_whole_chip_models.md).
 
+### Fixes
+
+**Port walls: no false via bar along the feed line**  
+A via of the device close to a port wall, such as the Vmim of a small MIM capacitor, could become a solid bar along the extended feed line and in the calibration standards, and short the port to the port wall. It happened when the MIM plate is a resistive sheet in the stackup, or shares its GDS layer with the MIM dielectric (not in the bundled stackups). The same happened, with any stackup, to a via from the line to a ground plane on the next metal. If the log of such a model says `vias at the cut (...) are solid bars in the standards` and names a via that is not part of the line or of the ground at the port wall, create the model again and simulate it again.
+
 ## From 12 December 2026 (0.16.0, released on 13 December)
 
 ### New

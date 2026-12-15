@@ -422,6 +422,75 @@ def test_vias_away_from_the_wall_are_not_part_of_the_line(stack):
     assert g['D'] == pytest.approx(50.0) and {s[0] for s in g['port_details'][0]['stack']} == {'TopMetal2'}
 
 
+@pytest.mark.parametrize('plate', ['sheet', 'conductor'])
+def test_via_on_a_mim_plate_is_not_a_bar_at_the_wall(plate, tmp_path):
+    """a small MIM capacitor within D of the wall: its Vmim has TopMetal1 above, which is at the cut, and the MIM plate
+    below, which is not. The plate is a resistive sheet (no conductor for the calibration) or a thin conductor, and shares
+    its GDS layer with the MIM dielectric. Vmim became a bar along the feed and shorted the port to the port wall"""
+    with open(STACKUP, encoding='utf-8') as f:
+        xml = f.read()
+    thickness = {'sheet': 0, 'conductor': 0.15}[plate]
+    layers = (f'<Layer Name="Vmim" Type="via" Reference="MIM" ReferenceEdge="Top" Material="Vmim" Layer="129" Zmin="0" '
+              f'Zmax="{0.7503 - thickness:.4f}" />'
+              f'<Layer Name="MIM" Type="{plate}" Reference="MIM_DK" ReferenceEdge="Top" '
+              f'Material="{"MIM_Rs" if plate == "sheet" else "MIM"}" Layer="36" Zmin="0" Zmax="{thickness}" />'
+              '<Layer Name="MIM_DK" Type="dielectric" Reference="Metal5" ReferenceEdge="Top" Material="SiO2" Layer="36" '
+              'Zmin="0" Zmax="0.1" />')
+    xml, n_vmim = re.subn(r'<Layer Name="Vmim"[^>]*/>', '', xml)
+    xml, n_mim = re.subn(r'<Layer Name="MIM"[^>]*/>', layers, xml)
+    assert (n_vmim, n_mim) == (1, 1)
+    xml = xml.replace('</Materials>', '<Material Name="MIM_Rs" Type="Resistor" Rs="13.36" /></Materials>')
+    stackup_file = tmp_path / 'mim_plate.xml'
+    stackup_file.write_text(xml, encoding='utf-8')
+    stack = stackup_reader.read_substrate(str(stackup_file))
+    _, _, metals = stack
+    by_name = {m.name: m for m in metals.metals}
+    assert by_name['Vmim'].zmin == pytest.approx(by_name['MIM'].zmax)
+    assert by_name['Vmim'].zmax == pytest.approx(by_name['TopMetal1'].zmin)
+
+    ap = all_polygons_list()
+    ap.add_rectangle(0, -2, 6, 8, M1)
+    ap.add_rectangle(0, 2, 3.6, 3.6, TM1)
+    ap.add_rectangle(1.6, 1.6, 3.9, 3.9, 36)
+    ap.add_rectangle(2.5, 2.6, 2.9, 3.0, 129)
+    ap.add_rectangle(1, 1, 6, 4.5, 67)
+    ap.add_rectangle(0, 2, 0, 3.6, 201)
+    ports = ports_for([1], target='TopMetal1')
+    r = analyze(stack, ap, ports, fmax=50e9, port_wall_extension={'xmin': 10})
+    g = r['groups'][0]
+    assert g['D'] > 2.9                          # the via is within D of the wall, where vias are looked for
+    assert {entry[0] for entry in g['profile']} == {'Metal1', 'TopMetal1'}
+    assert not any('solid bars' in n for n in r['notes'])
+    calibration.apply_port_walls(r, ap, metals, ports)
+    vias = [p for p in ap.polygons if p.layernum == 129]
+    assert len(vias) == 1 and vias[0].xmin == pytest.approx(2.5)
+
+
+@pytest.mark.parametrize('extension', [0, 10])
+def test_via_from_the_line_to_ground_is_not_a_bar_at_the_wall(stack, extension):
+    """a TopMetal2 line right above a TopMetal1 ground plane, its device has a via to the plane within D of the wall: both
+    metals are at the cut, but the via connects line and ground, so it is no part of the cross-section. Vias between
+    ground metals (strips stitched to the plane) stay solid bars"""
+    ap = all_polygons_list()
+    ap.add_rectangle(0, -60, 300, 60, TM1)
+    ap.add_rectangle(0, -5, 300, 5, TM2)
+    ap.add_rectangle(0, -5, 0, 5, 201)
+    ap.add_rectangle(13, -3, 15, 3, TV2)                # the device's via to ground, more than a line width from the wall
+    for y0, y1 in ((-50, -30), (30, 50)):
+        ap.add_rectangle(0, y0, 300, y1, TM2)
+        ap.add_rectangle(2, y0 + 5, 4, y1 - 5, TV2)     # stitching vias of the ground strips
+    ports = ports_for([1])
+    r = analyze(stack, ap, ports, port_wall_extension={'xmin': extension})
+    g = r['groups'][0]
+    assert g['D'] > 15                                  # the via is where vias are looked for
+    assert {s[0] for s in g['port_details'][0]['stack']} == {'TopMetal2'}
+    assert sorted(e[1:] for e in g['profile'] if e[0] == 'TopVia2') == [[-45, -35], [35, 45]]
+    _, _, metals = stack
+    calibration.apply_port_walls(r, ap, metals, ports)
+    at_line = [p for p in ap.polygons if p.layernum == TV2 and p.ymin > -10 and p.ymax < 10]
+    assert len(at_line) == 1 and at_line[0].xmin == pytest.approx(13)
+
+
 def test_target_that_is_not_a_metal(stack):
     with pytest.raises(calibration.PortWallError, match='LBE is not a metal layer'):
         analyze(stack, gssg(), ports_for([1, 2], target='LBE'))
