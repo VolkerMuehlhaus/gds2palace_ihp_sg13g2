@@ -52,7 +52,7 @@ from shapely.geometry import box as shapely_box
 
 from .util_stackup_reader import PEC_MATERIAL_NAME
 
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 
 C0 = 299792458.0
 TOL = 1e-3                     # drawing units, the gmsh geometry tolerance
@@ -628,8 +628,12 @@ def _analyze_group(side, wall, ports, vrange, depth, allpolygons, metals_list, m
     for n, metal in metal_of.items():
         if metal.is_via:
             ivs = layers.projection(n, up, up + D, vlo, vhi)
-            above = [m for k, m in conductors.items() if not m.is_via and abs(m.zmin - metal.zmax) < TOL]
-            below = [m for k, m in conductors.items() if not m.is_via and abs(m.zmax - metal.zmin) < TOL]
+            # the layers the via connects must be at the cut on both sides, or it belongs to the device. All of them
+            # count: a resistive sheet (a MIM plate) is not among the conductors, and neither is a plate that shares its
+            # GDS layer with another stackup layer (MIM and MIM_DK)
+            plates = [m for m in metals_list.metals if m.is_metal or m.is_sheet]
+            above = [m for m in plates if abs(m.zmin - metal.zmax) < TOL]
+            below = [m for m in plates if abs(m.zmax - metal.zmin) < TOL]
             for neighbours in (above, below):
                 if neighbours:
                     cover = _merge([iv for m in neighbours for iv in layers.cut(int(m.layernum), up, vlo, vhi)])
