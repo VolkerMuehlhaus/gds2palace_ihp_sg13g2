@@ -34,7 +34,7 @@ The simplest Elmer thermal example now uses a copy of the latest IHP stackup `In
 ### Fixes
 
 **Port walls: no false via bar along the feed line**  
-A via of the device close to a port wall, such as the Vmim of a small MIM capacitor, could become a solid bar along the extended feed line and in the calibration standards, and short the port to the port wall. It happened when the MIM plate is a resistive sheet in the stackup, or shares its GDS layer with the MIM dielectric. The bundled stackups are not affected. If the log of such a model says `vias at the cut (Vmim) are solid bars in the standards`, create the model again and simulate it again.
+A via of the device close to a port wall, such as the Vmim of a small MIM capacitor, could become a solid bar along the extended feed line and in the calibration standards, and short the port to the port wall. It happened when the MIM plate is a resistive sheet in the stackup, or shares its GDS layer with the MIM dielectric (not in the bundled stackups). The same happened, with any stackup, to a via from the line to a ground plane on the next metal. If the log of such a model says `vias at the cut (...) are solid bars in the standards` and names a via that is not part of the line or of the ground at the port wall, create the model again and simulate it again.
 
 ## From 12 December 2026 (0.16.0, released on 13 December)
 

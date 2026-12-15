@@ -52,7 +52,7 @@ from shapely.geometry import box as shapely_box
 
 from .util_stackup_reader import PEC_MATERIAL_NAME
 
-__version__ = "1.3.1"
+__version__ = "1.3.2"
 
 C0 = 299792458.0
 TOL = 1e-3                     # drawing units, the gmsh geometry tolerance
@@ -625,6 +625,11 @@ def _analyze_group(side, wall, ports, vrange, depth, allpolygons, metals_list, m
     up = max(d['gap'] for d in details) + CUT_OFFSET
     profile = {}
     solid_vias = []
+
+    def net(number, iv):
+        """the line (index in details) that the metal iv of layer `number` at the cut belongs to, None for other metal"""
+        return next((k for k, d in enumerate(details) if any(_overlap(iv, s) for s in d['stack'].get(number, []))), None)
+
     for n, metal in metal_of.items():
         if metal.is_via:
             ivs = layers.projection(n, up, up + D, vlo, vhi)
@@ -634,10 +639,16 @@ def _analyze_group(side, wall, ports, vrange, depth, allpolygons, metals_list, m
             plates = [m for m in metals_list.metals if m.is_metal or m.is_sheet]
             above = [m for m in plates if abs(m.zmin - metal.zmax) < TOL]
             below = [m for m in plates if abs(m.zmax - metal.zmin) < TOL]
-            for neighbours in (above, below):
-                if neighbours:
-                    cover = _merge([iv for m in neighbours for iv in layers.cut(int(m.layernum), up, vlo, vhi)])
-                    ivs = _merge([(max(a[0], b[0]), min(a[1], b[1])) for a in ivs for b in cover if _overlap(a, b)])
+            sides = [[(net(int(m.layernum), iv), iv) for m in neighbours for iv in layers.cut(int(m.layernum), up, vlo, vhi)]
+                     for neighbours in (above, below) if neighbours]
+            if len(sides) == 2:
+                # and both must be the same line, or both ground: a via from a line to ground belongs to the device, as a
+                # bar it would short the port
+                cover = [(max(a[0], b[0]), min(a[1], b[1])) for a_net, a in sides[0] for b_net, b in sides[1]
+                         if a_net == b_net and _overlap(a, b)]
+                ivs = _merge([piece for c in cover for piece in _clip(ivs, *c)])
+            elif sides:
+                ivs = _merge([piece for _, c in sides[0] for piece in _clip(ivs, *c)])
             if ivs:
                 solid_vias.append(metal.name)
         else:
