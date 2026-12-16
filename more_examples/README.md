@@ -37,7 +37,7 @@ New to gds2palace? Start with [`../workflow`](../workflow), then pick the how-to
 
 ## Accuracy: setting up a model you can trust
 
-These studies measure how a model setting changes the result, on real IHP structures. They are listed in the order you would decide those settings: first where the model ends, then how fine to mesh inside it, then how to model the conductors and the stackup, and finally a check against measurement.
+These studies measure how a model setting changes the result, on real IHP structures. They are listed in the order you would decide those settings: first where the model ends, then how fine to mesh inside it, then how to model the conductors and the stackup, then MIM capacitors as a special case of both, and finally a check against measurement.
 
 | Step | Study | Question it answers |
 |---|---|---|
@@ -45,7 +45,8 @@ These studies measure how a model setting changes the result, on real IHP struct
 | 2. Mesh size, FEM order, AMR | [`mesh_convergence`](mesh_convergence) | How fine to mesh, whether FEM order 1 or 3 helps, and what adaptive mesh refinement (AMR) costs. A summary page with practical advice, based on six studies (below) |
 | 3. Conductor model | [`conductor_models`](conductor_models) | Accuracy and cost of `settings['conductor_model']` = `'surface'`, `'solve_inside'` and `'solve_inside_skin'` on coils, baluns, straight lines and a measured inductor: which one to use for which figure of merit |
 | 4. Stackup detail | [`conformal_3D_passivation`](conformal_3D_passivation) | How much a conformal passivation stackup changes the result of a D-band balun compared to the planar stackup |
-| 5. Check against measurement | [`measured_vs_simulated/more_accurate_models_L6n2_v5`](measured_vs_simulated/more_accurate_models_L6n2_v5) | A 4-turn inductor, simulated L, Q and SRF compared to measurement in 12 model variants: via array merging with `fill_factor_correction`, conductors as volumes, conformal passivation and the simulation margin. Its README links the earlier versions of this study |
+| 5. MIM capacitors | [`accurate_MIM_modelling`](accurate_MIM_modelling) | Why the surface model gives a MIM capacitor about 1 Ω too much series resistance and what to use instead, and why a thicker equivalent dielectric and merged vias are (almost) harmless. Palace and openEMS compared |
+| 6. Check against measurement | [`measured_vs_simulated/more_accurate_models_L6n2_v5`](measured_vs_simulated/more_accurate_models_L6n2_v5) | A 4-turn inductor, simulated L, Q and SRF compared to measurement in 12 model variants: via array merging with `fill_factor_correction`, conductors as volumes, conformal passivation and the simulation margin. Its README links the earlier versions of this study |
 
 The six mesh studies behind step 2:
 
@@ -57,12 +58,6 @@ The six mesh studies behind step 2:
 | [`mesh_convergence_balun2x1`](mesh_convergence/mesh_convergence_balun2x1) | 2:1 edge-coupled balun. Also compares FEM order 1 and order 2 |
 | [`mesh_convergence_balun_mim`](mesh_convergence/mesh_convergence_balun_mim) | 3-port balun for 17-22 GHz, with its MIM capacitors included |
 | [`mesh_convergence_mom_cmos5l`](mesh_convergence/mesh_convergence_mom_cmos5l) | MOM capacitor on the SG13CMOS5L stackup. Compares FEM order 2 and order 3 |
-
-Studies of single components:
-
-| Study | Question it answers |
-|---|---|
-| [`accurate_MIM_modelling`](accurate_MIM_modelling) | MIM capacitors: why the surface model gives about 1 Ω too much series resistance and what to use instead, and why a thicker equivalent dielectric and merged vias are (almost) harmless. Palace and openEMS compared |
 
 ## Design questions
 
