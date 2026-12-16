@@ -47,6 +47,8 @@ These studies measure how a model setting changes the result, on real IHP struct
 | 4. Stackup detail | [`conformal_3D_passivation`](conformal_3D_passivation) | How much a conformal passivation stackup changes the result of a D-band balun compared to the planar stackup |
 | 5. Check against measurement | [`measured_vs_simulated/more_accurate_models_L6n2_v5`](measured_vs_simulated/more_accurate_models_L6n2_v5) | A 4-turn inductor, simulated L, Q and SRF compared to measurement in 12 model variants: via array merging with `fill_factor_correction`, conductors as volumes, conformal passivation and the simulation margin. Its README links the earlier versions of this study |
 
+For MIM capacitors, see also [`accurate_MIM_modelling`](accurate_MIM_modelling): why the surface model gives them about 1 Ω too much series resistance, and why a thicker equivalent dielectric and merged vias are (almost) harmless. Palace and openEMS compared.
+
 The six mesh studies behind step 2:
 
 | Study | Structure |
