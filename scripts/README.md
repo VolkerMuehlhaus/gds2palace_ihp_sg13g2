@@ -111,4 +111,4 @@ python -m gds2palace.scripts.thermal_summary [path]
 
 ## Other Utilities
 
-**build_pypi_readme.py** regenerates `README_pypi.md` at the repo root from `README.md`, rewriting relative `./doc/...` links to absolute GitHub URLs so images render on the PyPI package page. Run this before `python -m build`, from the repo root: `python scripts/build_pypi_readme.py`
+**build_pypi_readme.py** regenerates `README_pypi.md`, the text of the PyPI page, at the repo root: the introduction of `README.md` and the latest entries of `doc/CHANGES.md`. Relative links and images become absolute GitHub URLs, because PyPI can't show them otherwise; it warns about a link to a file that does not exist. Run this before `python -m build`, from the repo root: `python scripts/build_pypi_readme.py`

@@ -1031,8 +1031,8 @@ AMR error indicators. For runs with adaptive mesh refinement it also writes the 
 `mesh_convergence_summary.txt` into the run directory, and with `--plot` a `convergence.png` (needs
 matplotlib). It exits non-zero when a run has no results yet.
 
-**`scripts/build_pypi_readme.py`** writes `README_pypi.md` (gitignored) from `README.md` with
-absolute links; `pyproject.toml` uses it as the PyPI description, so run it before `python -m build`.
+**`scripts/build_pypi_readme.py`** writes `README_pypi.md` (gitignored) from the introduction of
+`README.md` and the latest entries of `doc/CHANGES.md`, with absolute links; `pyproject.toml` uses it as the PyPI description, so run it before `python -m build`.
 
 ---
 
