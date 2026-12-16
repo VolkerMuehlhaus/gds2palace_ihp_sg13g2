@@ -21,7 +21,12 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## From 13 December 2026 (not released yet)
+## From 13 December 2026 (0.16.1, released on 16 December)
+
+### New
+
+**Study: accurate modelling of MIM capacitors**  
+The default surface model gives a MIM capacitor about 1 Ω too much series resistance, because the current has to flow around the hollow MIM plate. Use `settings['conductor_model'] = 'solve_inside'` when the loss of a MIM capacitor matters. The equivalent dielectric and merged vias have little effect. [The study](../more_examples/accurate_MIM_modelling/README.md)
 
 ### Changed
 
