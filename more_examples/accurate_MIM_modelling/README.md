@@ -151,6 +151,8 @@ Two things matter to get this MIM accuracy from openEMS:
 
 **Is this caused by our modified stackup?** No. With the original gds2openEMS stackup, the capacitance changes with the cell size in the same way, and with 0.25 µm cells it is the same within 0.1 %. The plate edge is at the same place in both stackups, and so are the edges of Metal5 and TopMetal1 close to it. These are the edges that compete for the mesh lines.
 
+A separate report looks at MIM capacitors in openEMS in detail: [Accurate modelling of MIM capacitors in openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS/tree/main/more_examples/accurate_MIM_modelling).
+
 **What is still in the way?** A sheet has no volume, and the MIM plate metal would be dropped when using such a stackup for thermal simulation. Not a big deal, though, because that is a very minor heat path. More relevant: Elmer EM models created by gds2palace don't support resistive sheets (yet). 
 
 So this question stays open for now. Until it is answered, please keep using the stackup files that come with each workflow.
