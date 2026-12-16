@@ -72,10 +72,10 @@ The files in this folder:
 |---|---|
 | `elmer_thermal_simplest_typicalvalues.py` | the model script |
 | `simplest_with_source.gds` | the layout, with the two marker layers |
-| `IntM4TM2_FEM_250um.xml` | the stackup: IHP's interposer technology IntM4TM2 |
+| `IntM4TM2_FEM_300um.xml` | the stackup: IHP's interposer technology IntM4TM2 |
 
 The stackup is a copy of the latest IHP stackup in [`XML_stackup/latest/IHP/`](../../XML_stackup/latest/IHP/), which
-also ships with gds2palace (0.15.0 and newer): `utilities.get_stackup_path('IntM4TM2_FEM_250um.xml')` gives its path.
+also ships with gds2palace (0.17.0 and newer): `utilities.get_stackup_path('IntM4TM2_FEM_300um.xml')` gives its path.
 
 The layout (cell `0_INT_T595_HeatSpreader`, about 2.1 mm × 2.1 mm) has metal planes and lines on Metal4, Metal5,
 TopMetal1 and TopMetal2, and two marker shapes:
@@ -127,7 +127,7 @@ repeats the solution until the temperatures and the conductivities agree. `Densi
 used in a steady-state model.
 
 **The oxide is the least certain input.** Most of the temperature rise of a heat source on top of the silicon is
-across the thin oxide below it. In `IntM4TM2_FEM_250um.xml`, its conductivity is a variable, `k_SiO2` (default
+across the thin oxide below it. In `IntM4TM2_FEM_300um.xml`, its conductivity is a variable, `k_SiO2` (default
 1.1 W/(m·K)), so you can change it from the script without editing the XML:
 
 ```python
@@ -263,7 +263,7 @@ it for Elmer thermal models. For the example:
 ```text
 Elmer thermal results: ...\elmer_thermal_simplest_typicalvalues_data
   Min temperature : 298.00 K
-  Max temperature : 343.85 K
+  Max temperature : 344.20 K
   Input power     : 0.65 W
 
   Heat flow through the constant-temperature boundaries (negative: heat flows into the model)

@@ -2,22 +2,48 @@
 
 These are the current gds2palace stackup files for IHP SG13G2 and SG13CMOS5L, and for the interposer technology IntM4TM2. They replace the files in [../../legacy](../../legacy), which are kept only for compatibility with older models. For the XML format itself, see the [XML stackup format description](../../../doc/XML_stackup_format/XML_stackup_format.md).
 
-The files need gds2palace 0.5.0 or newer (September 2026), the first release with both `<Variables>` and the reserved `PEC` material. `IntM4TM2_FEM_250um.xml` needs 0.13.0 or newer.
+The files need gds2palace 0.5.0 or newer (September 2026), the first release with both `<Variables>` and the reserved `PEC` material. `IntM4TM2_FEM_300um.xml` needs 0.13.0 or newer.
 
 | File | Technology | Passivation over top metal | Default total height |
 |---|---|---|---:|
+| `SG13G2_FEM_300um.xml` | SG13G2 (7 metals) | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
+| `SG13G2_FEM_300um_passi3D.xml` | SG13G2 (7 metals) | conformal SiO2 around TopMetal2 (derived layers) | 300 µm |
 | `SG13G2_FEM_200um.xml` | SG13G2 (7 metals) | planar SiO2 + Passivation block over TopMetal2 | 200 µm |
 | `SG13G2_FEM_200um_passi3D.xml` | SG13G2 (7 metals) | conformal SiO2 around TopMetal2 (derived layers) | 200 µm |
-| `SG13CMOS5L_200um.xml` | SG13CMOS5L (5 metals) | planar SiO2 + Passivation block over TopMetal1 | 200 µm |
-| `IntM4TM2_FEM_250um.xml` | IntM4TM2 interposer (4 metals: Metal4 to TopMetal2) | planar SiO2 + Passivation block over TopMetal2 | 250 µm |
+| `SG13CMOS5L_300um.xml` | SG13CMOS5L (5 metals) | planar SiO2 + Passivation block over TopMetal1 | 300 µm |
+| `IntM4TM2_FEM_300um.xml` | IntM4TM2 interposer (4 metals: Metal4 to TopMetal2) | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
 
-"200um" is the total chip height. For SG13G2 this is 180.12 µm substrate below 19.88 µm of EPI + BEOL. The legacy `SG13G2_200um.xml` used a 180 µm substrate, so its total height was 199.88 µm.
+## Which chip height?
+
+The number in the file name is the total chip height: substrate, EPI and BEOL together, up to the top of the passivation.
+
+- **300 µm** is IHP's default when you order chips. Use these files unless you know better.
+- **200 µm** is an option that you choose when you order. For SG13G2, use the 200 µm files.
+- **Any other height:** set `total_thickness` in your model, see [Overriding stackup variables](#overriding-stackup-variables-in-the-model-code). This is also the way to 200 µm for SG13CMOS5L and IntM4TM2.
+
+Only the substrate thickness changes with the chip height, the layers above it stay the same. For SG13G2, 300 µm is 280.12 µm of substrate below 19.88 µm of EPI + BEOL. The 200 µm and 300 µm files of SG13G2 also have a different air layer above the chip, 200 µm and 300 µm. In the conformal passivation files (`_passi3D`), the height is at the top of the passivation over TopMetal2; between the traces, the chip ends 3 µm lower.
+
+### Changed in gds2palace 0.17.0
+
+| Before | Now |
+|---|---|
+| `SG13CMOS5L_200um.xml` | `SG13CMOS5L_300um.xml` |
+| `IntM4TM2_FEM_250um.xml` | `IntM4TM2_FEM_300um.xml` |
+| `SG13G2_FEM_200um.xml`, `SG13G2_FEM_200um_passi3D.xml` | unchanged, and new: `SG13G2_FEM_300um.xml`, `SG13G2_FEM_300um_passi3D.xml` |
+
+A script that asks for one of the two old names stops with an error that lists the available files. Use the new name. To keep the old height, also set `total_thickness`:
+
+```python
+XML_filename = utilities.get_stackup_path('SG13CMOS5L_300um.xml')
+materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate(
+    XML_filename, variable_overrides={'total_thickness': 200})     # 250 for IntM4TM2
+```
 
 ## IntM4TM2 interposer
 
-`IntM4TM2_FEM_250um.xml` is for IHP's interposer technology [IntM4TM2](https://github.com/IHP-GmbH/OpenIntM4TM2): the metals Metal4 to TopMetal2 and the MIM capacitor, without transistors.
+`IntM4TM2_FEM_300um.xml` is for IHP's interposer technology [IntM4TM2](https://github.com/IHP-GmbH/OpenIntM4TM2): the metals Metal4 to TopMetal2 and the MIM capacitor, without transistors.
 
-- **Height:** 250 µm in total, 237.29 µm of it substrate. Change it with `total_thickness`. The BEOL above the substrate is 12.71 µm.
+- **Height:** 300 µm in total, 287.29 µm of it substrate. Change it with `total_thickness`. The BEOL above the substrate is 12.71 µm.
 - **Substrate:** high-resistivity silicon, 0.025 S/m.
 - **Thin film resistor (`TFR`, GDS 146):** 80 nm thick, 0.1 µm above Metal4, 5e5 S/m (IHP internal data). It is a volume, not a sheet like the resistors of SG13G2. The stackup splits the drawn Via4 (GDS 66) by derived layers: `VTFR` from the resistor to Metal5 where Via4 is over the resistor, and `Via4` down to Metal4 everywhere else.
 - **Derived layers:** GDS 900 and 901 are taken by these two. Don't draw on them.
@@ -43,7 +69,7 @@ Using parameters for final chip height and air height replaces several legacy fi
 - The `LOWLOSS` material is no longer needed and has been removed.
 - In SG13CMOS5L, `SUBGND` moved from GDS layer 210 to 250, the same as SG13G2. Layer 210 was inside the range 201–249 used for port polygons. Layouts that drew SUBGND on layer 210 for the legacy CMOS5L stackup need to move those shapes to layer 250.
 
-**Conformal passivation (`SG13G2_FEM_200um_passi3D.xml` only)**
+**Conformal passivation (`_passi3D` files only)**
 - The planar SiO2 dielectric ends 1.5 µm above the bottom of TopMetal2 (the "valleys" between TopMetal2 traces), followed by the Passive and AIR layers.
 - `SiO2_above_TM2` (layer 900): 1.9 µm of SiO2 on top of TopMetal2 (1.5 µm SiO2 + 0.4 µm passivation, both modelled as SiO2).
 - `SiO2_sides_TM2` (layer 901): SiO2 on the TopMetal2 side walls, 0.6 µm wide.
@@ -56,15 +82,15 @@ Using parameters for final chip height and air height replaces several legacy fi
 |---|---|
 | `SG13G2_200um.xml` | `SG13G2_FEM_200um.xml` (substrate 0.12 µm thicker, total height now exactly 200 µm) |
 | `SG13G2_100um.xml` | `SG13G2_FEM_200um.xml` with `total_thickness = 100` (substrate 0.12 µm thicker, total height now exactly 100 µm) |
-| `SG13CMOS5L_200um.xml` | `SG13CMOS5L_200um.xml` (SUBGND on layer 250 instead of 210) |
-| `SG13CMOS5L_300um.xml` | `SG13CMOS5L_200um.xml` with `total_thickness = 300` (identical dielectric heights, SUBGND on layer 250 instead of 210) |
-| `SG13CMOS5L_200um_backsideGND.xml` | `SG13CMOS5L_200um.xml` with backside ground drawn on layer 251. The legacy file modelled a 1 µm backside metal slab below the substrate, so all heights differ by 1 µm. SUBGND on layer 250 instead of 210. |
-| `SG13G2_nosub.xml`, `SG13CMOS5L_nosub.xml` | `SG13G2_FEM_200um.xml` / `SG13CMOS5L_200um.xml` with `total_thickness = 25`. Not identical, but a similar use case: the legacy files had no silicon at all (BEOL on a 2 µm spacer), while this keeps the 3.75 µm EPI layer on a thin substrate. Do not go below `total_thickness` = 19.88 (SG13G2) or 13.05 (SG13CMOS5L): the substrate thickness would become zero or negative, and the stackup reader does not check this. |
+| `SG13CMOS5L_200um.xml` | `SG13CMOS5L_300um.xml` with `total_thickness = 200` (identical dielectric heights, SUBGND on layer 250 instead of 210) |
+| `SG13CMOS5L_300um.xml` | the file of the same name in this folder (identical dielectric heights, SUBGND on layer 250 instead of 210) |
+| `SG13CMOS5L_200um_backsideGND.xml` | `SG13CMOS5L_300um.xml` with `total_thickness = 200` and backside ground drawn on layer 251. The legacy file modelled a 1 µm backside metal slab below the substrate, so all heights differ by 1 µm. SUBGND on layer 250 instead of 210. |
+| `SG13G2_nosub.xml`, `SG13CMOS5L_nosub.xml` | `SG13G2_FEM_300um.xml` / `SG13CMOS5L_300um.xml` with `total_thickness = 25`. Not identical, but a similar use case: the legacy files had no silicon at all (BEOL on a 2 µm spacer), while this keeps the 3.75 µm EPI layer on a thin substrate. Do not go below `total_thickness` = 19.88 (SG13G2) or 13.05 (SG13CMOS5L): the substrate thickness would become zero or negative, and the stackup reader does not check this. |
 | `pcb_ro4003.xml` | not an IHP stackup, keep using the legacy file |
 
 ## SG13CMOS5L and its process specification
 
-`SG13CMOS5L_200um.xml` was checked against the published SG13CMOS5L Process Specification Rev. 0.2 (IHP-Open-PDK, `ihp-sg13cmos5l/libs.doc/doc`). The layer thicknesses and z positions, the metal and via conductivities (Metal1–Metal4, TopMetal1, Via1–Via3), the substrate and EPI, the passivation and the sheet resistances of RSIL, RPPD and RHIGH agree with it. A few values follow other conventions; `SG13G2_FEM_200um.xml` uses the same values for these layers:
+`SG13CMOS5L_300um.xml` was checked against the published SG13CMOS5L Process Specification Rev. 0.2 (IHP-Open-PDK, `ihp-sg13cmos5l/libs.doc/doc`). The layer thicknesses and z positions, the metal and via conductivities (Metal1–Metal4, TopMetal1, Via1–Via3), the substrate and EPI, the passivation and the sheet resistances of RSIL, RPPD and RHIGH agree with it. A few values follow other conventions; the SG13G2 files use the same values for these layers:
 
 - The dielectric under Metal1 (the `Cont` layer) is 0.64 µm of εr 4.1. The specification gives 590 nm oxide plus 50 nm nitride and an equivalent of 620 nm at εr 4.1 (page 4). The capacitance from Metal1 to Activ and poly comes out a few % lower than the specification's equivalent.
 - The field oxide at the Activ level has εr 4.1; the specification's cross section shows 3.95 (page 5).
@@ -77,7 +103,7 @@ Using parameters for final chip height and air height replaces several legacy fi
 A model can change any `<Variable>` of the stackup file without editing the XML file. The Python model code passes a dictionary of overrides to the stackup reader:
 
 ```python
-settings['SubstrateFile'] = 'SG13G2_FEM_200um.xml'
+settings['SubstrateFile'] = 'SG13G2_FEM_300um.xml'
 settings['variable_overrides'] = {'total_thickness': 100, 'air_thickness': 300}
 
 ...
@@ -105,7 +131,7 @@ For parameter sweeps in a script, call `read_substrate()` once per value, for ex
 ```python
 for total in (100, 200, 300):
     materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate(
-        'SG13G2_FEM_200um.xml', variable_overrides={'total_thickness': total})
+        'SG13G2_FEM_300um.xml', variable_overrides={'total_thickness': total})
     # ... create and run one model per chip height
 ```
 

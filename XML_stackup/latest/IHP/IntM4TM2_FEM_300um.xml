@@ -3,12 +3,12 @@
   <!-- Created/modified using the XML Stackup Editor in Stackup Editor -->
   <!-- ============================================================ -->
   <!-- Open IntM4TM2 parameterized stackup for gds2palace, EM+thermal, includes TFR, full height SiO2+Passivation over TopMetal2. Parameters: air_thickness and total_thickness. -->
-  <!-- Last changed: 2026-12-09 -->
+  <!-- Last changed: 2026-12-16 -->
   <!-- ============================================================ -->
   <!-- <Variables>/"=" expressions require gds2palace util_stackup_reader.py version 1.10.0 or newer -->
   <!-- Stackup format 3.2 features used (allowed values of Variables) require gds2palace util_stackup_reader.py version 1.11.0 or newer -->
   <Variables>
-    <Variable Name="total_thickness" Value="250" Description="Total thickness inc. BEOL" />
+    <Variable Name="total_thickness" Value="300" Description="Total thickness inc. BEOL" />
     <Variable Name="bulk_thickness" Value="=total_thickness-12.71" />
     <Variable Name="air_thickness" Value="300" Min="15" />
     <Variable Name="k_SiO2" Value="1.1" Description="SiO2 thermal conductivity" />

@@ -37,7 +37,7 @@ from gds2palace import *
 # ===================== input files and path settings =======================
 
 gds_filename = "simplest_with_source.gds"                            # layout with the two marker layers
-XML_filename = "IntM4TM2_FEM_250um.xml"                              # copy of XML_stackup/latest/IHP/IntM4TM2_FEM_250um.xml
+XML_filename = "IntM4TM2_FEM_300um.xml"                              # copy of XML_stackup/latest/IHP/IntM4TM2_FEM_300um.xml
 cellname = "0_INT_T595_HeatSpreader"
 
 # merge via polygons with distance less than .. microns, set to 0 to disable via merging.
