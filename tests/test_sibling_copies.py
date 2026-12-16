@@ -37,10 +37,10 @@ IDENTICAL = [
     # the scripts that run Palace and convert its results
     *[(f"{G2P}/scripts/{name}", f"{SETUPEM}/src/scripts/{name}")
       for name in ("combine_extend_snp.py", "combine_snp", "run_palace", "run_palace_remote")],
-    # the IHP stackups that setupEM bundles
+    # the IHP stackups that setupEM bundles: only those for 300 um, other heights by a stackup override
     *[(f"{G2P}/XML_stackup/latest/IHP/{name}", f"{SETUPEM}/src/setupEM/data/{name}")
-      for name in ("SG13G2_FEM_300um.xml", "SG13G2_FEM_300um_passi3D.xml", "SG13G2_FEM_200um.xml",
-                   "SG13G2_FEM_200um_passi3D.xml", "SG13CMOS5L_300um.xml", "IntM4TM2_FEM_300um.xml")],
+      for name in ("SG13G2_FEM_300um.xml", "SG13G2_FEM_300um_passi3D.xml", "SG13CMOS5L_300um.xml",
+                   "IntM4TM2_FEM_300um.xml")],
     # the stackup of the Elmer thermal example, a copy of the latest one
     (f"{G2P}/XML_stackup/latest/IHP/IntM4TM2_FEM_300um.xml",
      f"{G2P}/more_examples/thermal_simulation_using_Elmer/IntM4TM2_FEM_300um.xml"),
