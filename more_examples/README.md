@@ -47,8 +47,6 @@ These studies measure how a model setting changes the result, on real IHP struct
 | 4. Stackup detail | [`conformal_3D_passivation`](conformal_3D_passivation) | How much a conformal passivation stackup changes the result of a D-band balun compared to the planar stackup |
 | 5. Check against measurement | [`measured_vs_simulated/more_accurate_models_L6n2_v5`](measured_vs_simulated/more_accurate_models_L6n2_v5) | A 4-turn inductor, simulated L, Q and SRF compared to measurement in 12 model variants: via array merging with `fill_factor_correction`, conductors as volumes, conformal passivation and the simulation margin. Its README links the earlier versions of this study |
 
-For MIM capacitors, see also [`accurate_MIM_modelling`](accurate_MIM_modelling): why the surface model gives them about 1 Ω too much series resistance, and why a thicker equivalent dielectric and merged vias are (almost) harmless. Palace and openEMS compared.
-
 The six mesh studies behind step 2:
 
 | Study | Structure |
@@ -59,6 +57,12 @@ The six mesh studies behind step 2:
 | [`mesh_convergence_balun2x1`](mesh_convergence/mesh_convergence_balun2x1) | 2:1 edge-coupled balun. Also compares FEM order 1 and order 2 |
 | [`mesh_convergence_balun_mim`](mesh_convergence/mesh_convergence_balun_mim) | 3-port balun for 17-22 GHz, with its MIM capacitors included |
 | [`mesh_convergence_mom_cmos5l`](mesh_convergence/mesh_convergence_mom_cmos5l) | MOM capacitor on the SG13CMOS5L stackup. Compares FEM order 2 and order 3 |
+
+Studies of single components:
+
+| Study | Question it answers |
+|---|---|
+| [`accurate_MIM_modelling`](accurate_MIM_modelling) | MIM capacitors: why the surface model gives about 1 Ω too much series resistance and what to use instead, and why a thicker equivalent dielectric and merged vias are (almost) harmless. Palace and openEMS compared |
 
 ## Design questions
 
