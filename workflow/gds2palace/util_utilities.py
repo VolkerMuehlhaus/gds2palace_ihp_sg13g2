@@ -87,7 +87,8 @@ def create_sim_path (script_path, model_basename, dirname='palace_model'):
 
 def get_stackup_dir ():
     """Folder with the latest IHP stackup files that ship with gds2palace
-    (SG13G2_FEM_200um.xml, SG13G2_FEM_200um_passi3D.xml, SG13CMOS5L_200um.xml, IntM4TM2_FEM_250um.xml).
+    (SG13G2_FEM_300um.xml, SG13G2_FEM_300um_passi3D.xml, the same two for 200um, SG13CMOS5L_300um.xml,
+    IntM4TM2_FEM_300um.xml).
     Returns:
         string: path of that folder, or None if it is not found
     """
@@ -172,7 +173,7 @@ def get_agents_guide_path ():
 
 def get_stackup_path (filename=None):
     """Full path of a stackup file that ships with gds2palace, e.g.
-    XML_filename = utilities.get_stackup_path('SG13G2_FEM_200um.xml')
+    XML_filename = utilities.get_stackup_path('SG13G2_FEM_300um.xml')
     Without a filename, prints the stackup folder and the available files.
     Args:
         filename (string): stackup file name without path

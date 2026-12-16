@@ -56,7 +56,7 @@ suggest cloning the repository. This file itself ships with the package
 `utilities.get_agents_guide_path()` returns its path. The user needs at least one XML stackup file
 for any model. The latest IHP stackups from
 [`XML_stackup/latest/IHP/`](XML_stackup/latest/IHP/) ship with the package
-(gds2palace 0.9.1 and newer): `utilities.get_stackup_path('SG13G2_FEM_200um.xml')`
+(gds2palace 0.9.1 and newer): `utilities.get_stackup_path('SG13G2_FEM_300um.xml')`
 returns the full path of one, and `utilities.get_stackup_path()` without an
 argument prints the folder and the available files. Legacy stackups are not
 included.
@@ -128,9 +128,15 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 ### XML stackup
 
 - **For new models, use the files in [`XML_stackup/latest/IHP/`](XML_stackup/latest/IHP/)**
-  (`SG13G2_FEM_200um.xml`, `SG13G2_FEM_200um_passi3D.xml`,
-  `SG13CMOS5L_200um.xml`, and `IntM4TM2_FEM_250um.xml` for IHP's interposer,
-  which needs 0.13.0 or newer). They need gds2palace 0.5.0 or newer. Most bundled
+  (`SG13G2_FEM_300um.xml`, `SG13G2_FEM_300um_passi3D.xml`,
+  `SG13CMOS5L_300um.xml`, and `IntM4TM2_FEM_300um.xml` for IHP's interposer,
+  which needs 0.13.0 or newer). They need gds2palace 0.5.0 or newer.
+  300 µm is IHP's default total chip height. For SG13G2 chips ordered at
+  200 µm, use `SG13G2_FEM_200um.xml` or `SG13G2_FEM_200um_passi3D.xml`.
+  Before gds2palace 0.17.0, only the 200 µm files shipped for SG13G2, and the
+  other two were named `SG13CMOS5L_200um.xml` and `IntM4TM2_FEM_250um.xml`:
+  a script with one of these names stops with the list of available files.
+  Most bundled
   examples still use [`XML_stackup/legacy/`](XML_stackup/legacy/); that is fine
   for those examples. The table "Legacy files and their replacement" in
   [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md)
@@ -217,7 +223,7 @@ from gds2palace import *     # stackup_reader, gds_reader, simulation_setup, uti
 
 # ---------- input files ----------
 gds_filename = "my_layout.gds"           # ASK
-XML_filename = utilities.get_stackup_path("SG13G2_FEM_200um.xml")   # ships with gds2palace; or a path to the user's own copy
+XML_filename = utilities.get_stackup_path("SG13G2_FEM_300um.xml")   # 300 um = IHP default chip height, ASK; ships with gds2palace; or a path to the user's own copy
 cellname = ""                            # "" = the design cell (largest top-level cell)
 merge_polygon_size = 0                   # via array merging distance in um, 0 = off (see below)
 

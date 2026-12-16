@@ -6,6 +6,7 @@ This is an (incomplete) list of changes and new features.
 
 The main new features of the last months, with the version that brought them:
 
+- **Stackups for IHP's default chip height of 300 µm**, with a **breaking change**: the SG13CMOS5L and IntM4TM2 stackup files have new names (0.17.0)
 - **Heat sources of the dies in an assembly**: each die's thermal export placed in the assembly and merged into one thermal map (0.16.0)
 - **Assemblies of chips**: each chip exactly as large as drawn, chips that are not in the layout left out, and a stackup of IHP's IntM4TM2 interposer (0.15.0)
 - **Coarse device models in thermal simulations**: a whole chip meshed coarsely, with the temperature of each transistor (0.14.0)
@@ -21,7 +22,27 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## From 13 December 2026 (not released yet)
+## From 13 December 2026 (0.17.0)
+
+### Breaking change
+
+**SG13CMOS5L and IntM4TM2 stackups: 300 µm, with new file names**  
+IHP delivers chips with a total height of 300 µm by default. The two stackups now have this height, and their names say so:
+
+| Before | Now |
+|---|---|
+| `SG13CMOS5L_200um.xml` | `SG13CMOS5L_300um.xml` |
+| `IntM4TM2_FEM_250um.xml` | `IntM4TM2_FEM_300um.xml` |
+
+A script that gets one of the old files from `utilities.get_stackup_path()` stops with an error that lists the available files: use the new name there. To keep the old height, also set `total_thickness` to 200 or 250, see [Which chip height?](../XML_stackup/latest/IHP/README.md#which-chip-height). Models with their own copy of a stackup file are not affected.
+
+### New
+
+**SG13G2 stackups for 300 µm chip height**  
+`SG13G2_FEM_300um.xml` and `SG13G2_FEM_300um_passi3D.xml` are for IHP's default chip height. Use them for new models. The 200 µm files stay as they are, for chips ordered at 200 µm: existing models give the same results.
+
+**Study: accurate modelling of MIM capacitors**  
+The default surface model gives a MIM capacitor about 1 Ω too much series resistance, because the current has to flow around the hollow MIM plate. Use `settings['conductor_model'] = 'solve_inside'` when the loss of a MIM capacitor matters. The equivalent dielectric and merged vias have little effect. [The study](../more_examples/accurate_MIM_modelling/README.md)
 
 ### Changed
 
@@ -29,7 +50,7 @@ Each dated section below lists the new features first, then changed behaviour, t
 The [FAQ](FAQ.md#when-should-i-make-settingssolver_tol-smaller-than-its-default-1e-6) and the user's guide say when `settings['solver_tol']` below its default 1e-6 is worth its run time: the small loss of short lines with a coarse skin-layer mesh, and a lowest frequency point that the adaptive sweep did not reproduce. The default stays 1e-6.
 
 **Thermal example on the latest IntM4TM2 stackup, its guide rewritten**  
-The simplest Elmer thermal example now uses a copy of the latest IHP stackup `IntM4TM2_FEM_250um.xml` instead of an older stackup of its own, and reads the cell its layout really has. Its hottest point is 343.85 K instead of 345.97 K, mostly because the oxide conducts heat with 1.1 W/(m·K) there instead of 1.0. [The guide](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md) is rewritten: the basics step by step along the example, with pictures, then a short outlook. Whole chips (meshing, coarse device models, dies in an assembly) have their own guide now: [Thermal models of whole chips](thermal_whole_chip_models.md).
+The simplest Elmer thermal example now uses a copy of the latest IHP stackup `IntM4TM2_FEM_300um.xml` instead of an older stackup of its own, and reads the cell its layout really has. Its hottest point is 344.20 K instead of 345.97 K, mostly because the oxide conducts heat with 1.1 W/(m·K) there instead of 1.0. [The guide](../more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md) is rewritten: the basics step by step along the example, with pictures, then a short outlook. Whole chips (meshing, coarse device models, dies in an assembly) have their own guide now: [Thermal models of whole chips](thermal_whole_chip_models.md).
 
 ### Fixes
 
@@ -48,7 +69,7 @@ chiplet_xml_composer can now save an assembly for thermal simulation with the he
 ### New
 
 **Stackup of the IntM4TM2 interposer**  
-[IntM4TM2_FEM_250um.xml](../XML_stackup/latest/IHP/IntM4TM2_FEM_250um.xml), for EM and thermal simulation of IHP's interposer, see [its description](../XML_stackup/latest/IHP/README.md#intm4tm2-interposer). It ships with the package like the other stackups.
+`IntM4TM2_FEM_250um.xml` (`IntM4TM2_FEM_300um.xml` since 0.17.0), for EM and thermal simulation of IHP's interposer, see [its description](../XML_stackup/latest/IHP/README.md#intm4tm2-interposer). It ships with the package like the other stackups.
 
 **The shared file formats are documented**  
 [doc/file_formats](file_formats/README.md) describes the files that the tools exchange, for everyone who reads or writes them: the settings files (`.simcfg`, `.tsimcfg`), the port shapes and their properties in the layout, the port map, and the files of a thermal model (moved there from the thermal example folder).

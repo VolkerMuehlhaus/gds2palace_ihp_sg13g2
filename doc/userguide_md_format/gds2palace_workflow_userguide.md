@@ -2,7 +2,7 @@
 
 Volker Mühlhaus,volker@muehlhaus.com
 ---
-Document version: 2026-12-14
+Document version: 2026-12-16
 
 ## Contents
 [What's New](#whats-new)  
@@ -65,6 +65,7 @@ Document version: 2026-12-14
 
 This chapter gives a brief overview of the major features of the last months, newest first. For the complete, dated change log, see [`CHANGES.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md) in the repository.
 
+- **Stackups for 300 µm chip height** (gds2palace 0.17.0). The bundled IHP stackups now come for IHP's default chip height of 300 µm: new SG13G2 files next to the 200 µm ones, and `SG13CMOS5L_300um.xml` and `IntM4TM2_FEM_300um.xml` instead of `SG13CMOS5L_200um.xml` and `IntM4TM2_FEM_250um.xml`. **Scripts that use one of the two old names need a change.** See [`XML_stackup/latest/IHP/README.md`](../../XML_stackup/latest/IHP/README.md#changed-in-gds2palace-0170).
 - **Assemblies of chips** (gds2palace 0.15.0 and 0.16.0). Each chip of an assembly is exactly as large as drawn, chips that are not in the layout are left out, and the thermal exports of the dies are placed in the assembly and merged into one thermal map. The latest stackups include IHP's IntM4TM2 interposer. See [`more_examples/chiplet_split_at_pillars`](../../more_examples/chiplet_split_at_pillars/README.md) and "[An assembly of dies](../thermal_whole_chip_models.md#an-assembly-of-dies)" in `thermal_whole_chip_models.md`.
 - **Coarse device models in thermal simulations** (gds2palace 0.14.0). A whole chip meshed coarsely, with the temperature of each transistor from a correction. See "[Coarse device models](../thermal_whole_chip_models.md#coarse-device-models)" in `thermal_whole_chip_models.md`.
 - **Fill factor correction for vias merged by gds_prepare_for_EM** (gds2palace 0.13.3), which stores each merged via's fill factor in the layout. See `settings['fill_factor_correction']` in "Conductor modelling".
@@ -138,7 +139,7 @@ pip install scikit-rf
 
 scikit-rf is not installed with gds2palace. It is needed by the scripts that postprocess the Palace results (`combine_snp`, `palace_summary.py`), so install it in the same venv.
 
-That’s all we need to do for installing the gds2palace Python module. The latest IHP stackup files (SG13G2, SG13CMOS5L and the IntM4TM2 interposer, see [`XML_stackup/latest/IHP/README.md`](../../XML_stackup/latest/IHP/README.md)) ship with the package: `utilities.get_stackup_path('SG13G2_FEM_200um.xml')` returns the full path of one, and `utilities.get_stackup_path()` without an argument prints the folder and the available files. If you install gds2palace this way, you only need the gds2palace repository for the examples, the legacy stackup files and the documentation.  
+That’s all we need to do for installing the gds2palace Python module. The latest IHP stackup files (SG13G2, SG13CMOS5L and the IntM4TM2 interposer, see [`XML_stackup/latest/IHP/README.md`](../../XML_stackup/latest/IHP/README.md)) ship with the package: `utilities.get_stackup_path('SG13G2_FEM_300um.xml')` returns the full path of one, and `utilities.get_stackup_path()` without an argument prints the folder and the available files. The number in the name is the total chip height: 300 µm is IHP's default, and the SG13G2 stackups also come for chips ordered at 200 µm. If you install gds2palace this way, you only need the gds2palace repository for the examples, the legacy stackup files and the documentation.  
 
 To run a model script using gds2palace, you then activate the venv first:
 

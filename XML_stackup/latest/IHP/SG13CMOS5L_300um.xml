@@ -3,12 +3,12 @@
   <!-- Created/modified using the XML Stackup Editor in Stackup Editor -->
   <!-- ============================================================ -->
   <!-- SG13CMOS5L parameterized stackup for gds2palace, EM+thermal, includes resistors, full height SiO2+Passivation over TopMetal1. Parameters: air_thickness and total_thickness. -->
-  <!-- Last changed: 2026-11-05 -->
+  <!-- Last changed: 2026-12-16 -->
   <!-- ============================================================ -->
   <!-- Requires gds2palace 0.5.0 or newer. -->
   <Variables>
     <Variable Name="air_thickness" Value="300" />
-    <Variable Name="total_thickness" Value="200" />
+    <Variable Name="total_thickness" Value="300" />
     <Variable Name="bulk_thickness" Value="=total_thickness-13.05" />
   </Variables>
   <Materials>
