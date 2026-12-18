@@ -830,11 +830,12 @@ def _standard_folder_of(found_filename, port_info_data):
     return None
 
 
-__version__ = "1.7"      # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
+__version__ = "1.8"      # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
                          # 1.4: line loss of port walls linear in sqrt(f) between the standards' frequencies (0.10.6)
                          # 1.5: _dc file keeps the simulated frequency points, no resampling (0.10.7)
                          # 1.6: line L and C of port walls also from the standards between fmax/100 and fmax/20 (0.11.1)
                          # 1.7: tube ports are not de-embedded (0.12.0)
+                         # 1.8: Elmer results with ports of unequal size or impedance as power waves (0.17.1)
                          # printed at the start so a log shows which copy ran
 
 
