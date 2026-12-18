@@ -96,6 +96,8 @@ Use the Touchstone file of `combine_snp` (gds2palace 0.17.1 and newer), not Elme
 
 The reason: Elmer takes the field amplitude at each port, averaged over that port, and not the power wave. The two differ by the square root of k = Z0 × width / length of the port. `combine_snp` multiplies each S-parameter by the square root of the ratio of the two ports' k, with the port sizes from `port_information.json` of the model. Without that file it prints a warning and leaves the values as Elmer wrote them.
 
+This is known to the Elmer developers ([Elmer issue 1044](https://github.com/ElmerCSC/elmerfem/issues/1044)). `combine_snp` looks at the result before it corrects: a gds2palace model is passive, so S21 and S12 must be equal, and it converts only a result where the conversion makes them equal. A result of a later Elmer version that is right already stays as it is. The log of `combine_snp` says which of the two it found.
+
 Example: the MIM capacitor of [`workflow/palace_rfcmim.py`](../workflow/palace_rfcmim.py) has a via port of 4.97 µm length at one side and of 3.63 µm at the other, both 10 µm wide. Elmer's own matrix is off by +17 % in one direction and -15 % in the other, at all frequencies. The series capacitance at 1 GHz then reads 829 fF from one of the two and 605 fF from the other. With the correction, Elmer and Palace give the same S-parameters: 708 fF both (stackup `SG13G2_FEM_300um.xml`, `conductor_model = 'solve_inside'`).
 
 The entry `i j` of Elmer's matrix is the response at port j for a drive at port i, the other way round than the index of an S-parameter. `combine_snp` 0.17.1 reads it that way.

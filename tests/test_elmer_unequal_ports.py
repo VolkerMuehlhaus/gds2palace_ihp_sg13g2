@@ -108,6 +108,26 @@ def test_equal_ports_stay_as_they_were(tmp_path, capsys):
     assert np.allclose(without, s, atol=1e-9)
 
 
+def test_an_elmer_that_writes_power_waves_is_left_alone(tmp_path, capsys):
+    """when Elmer corrects this itself (its issue 1044), the conversion must not be done twice"""
+    s = series_impedance(20 - 300j, 50, 100)
+    equal = [dict(port, Z0=50, length=4.0, width=10.0) for port in UNEQUAL]
+    names_file = write_elmer_result(tmp_path, {1e9: as_elmer_writes(s, equal), 2e9: as_elmer_writes(s, equal)})
+    got = read(names_file, UNEQUAL)
+    assert 'power waves already' in capsys.readouterr().out
+    assert np.allclose(got[1.0], s, atol=1e-9) and np.allclose(got[2.0], s, atol=1e-9)
+
+
+def test_the_conversion_is_reported(tmp_path, capsys):
+    s = series_impedance(20 - 300j, 50, 100)
+    read(write_elmer_result(tmp_path, {1e9: as_elmer_writes(s, UNEQUAL)}), UNEQUAL)
+    assert 'converted to power waves' in capsys.readouterr().out
+
+
+def test_ports_without_transmission_are_not_converted():
+    assert not ce.elmer_needs_power_waves([[[0.5, 0], [0, 0.5]]], [100.0, 140.0])
+
+
 @pytest.mark.parametrize('ports', [None, UNEQUAL[:1], [dict(UNEQUAL[0]), {'portnumber': 2, 'Z0': 50}],
                                    [dict(UNEQUAL[0]), dict(UNEQUAL[1], length=0)]])
 def test_without_port_sizes_there_is_a_warning(tmp_path, capsys, ports):

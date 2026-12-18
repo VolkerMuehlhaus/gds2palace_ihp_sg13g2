@@ -59,7 +59,7 @@ def elmer_port_weights(ports, num_ports):
     that such an amplitude carries depends on the port: it is the amplitude squared, divided by
     k = Z0 * width / length, the resistance per square of the port's sheet. So the entry for a drive at port i
     and the response at port j is too large by sqrt(k_j / k_i). With ports of the same shape and impedance nothing
-    shows; with unequal ports S21 and S12 of a reciprocal device differ.
+    shows; with unequal ports S21 and S12 of a reciprocal device differ (Elmer issue 1044).
     Returns k for each port in port number order, or None when the port data doesn't have them."""
     if not ports or len(ports) != num_ports:
         return None
@@ -70,6 +70,22 @@ def elmer_port_weights(ports, num_ports):
             return None
         weights.append(Z0 * width / length)
     return weights
+
+
+def elmer_needs_power_waves(matrices, weights):
+    """True if Elmer's matrices (entry [i][j]: drive at port i, response at port j) show the error that
+    elmer_port_weights() describes. A gds2palace model is reciprocal, so its S-matrix is symmetric: the
+    conversion is right if it makes the matrices symmetric, and wrong (a later Elmer that writes power waves
+    itself) if they were symmetric before. Equal ports: nothing to convert."""
+    size = len(weights)
+    before = after = 0.0
+    for matrix in matrices:
+        for i in range(size):
+            for j in range(i + 1, size):
+                factor = math.sqrt(weights[i] / weights[j])
+                before += abs(matrix[i][j] - matrix[j][i]) ** 2
+                after += abs(matrix[i][j] * factor - matrix[j][i] / factor) ** 2
+    return after < before
 
 
 def parse_elmer_results(found_filename, freq, S_dB, S_arg, ports=None):
@@ -138,8 +154,22 @@ def parse_elmer_results(found_filename, freq, S_dB, S_arg, ports=None):
     # Build S-matrices
     # -------------------------
 
-    # loop over frequencies
     numfreq = len(omegalist)
+    rows = np.atleast_2d(data)
+
+    if weights is not None:
+        # Elmer's matrices as written: entry [i][j] is the drive at port i and the response at port j
+        as_written = [[[complex(row[re_s11_column + i*num_ports + j], row[im_s11_column + i*num_ports + j])
+                        for j in range(num_ports)] for i in range(num_ports)] for row in rows]
+        if len(set(round(weight, 9) for weight in weights)) > 1:
+            if elmer_needs_power_waves(as_written, weights):
+                print('Elmer result with ports of unequal size or impedance: S-parameters converted to power waves')
+            else:
+                # symmetric as written: this Elmer writes power waves itself
+                print('Elmer result with ports of unequal size or impedance: S-parameters are power waves already')
+                weights = None
+
+    # loop over frequencies
     for f_index in range(numfreq):
         dB = {}
         arg = {}

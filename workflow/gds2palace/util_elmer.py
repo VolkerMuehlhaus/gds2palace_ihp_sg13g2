@@ -306,6 +306,8 @@ def write_case_and_solver_files (targetdir, order, iterative, ELMER_MPI_THREADS=
 
     constraint modes analysis = true
     Constraint Modes Matrix Results = true
+    ! S12 and S21 as solved, not their mean value: combine_snp needs both to see how Elmer normalized the ports
+    Constraint Modes Fluxes Symmetric = Logical False
     End
 
 
