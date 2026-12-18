@@ -39,6 +39,8 @@
 #   folder argument instead of the current folder, exit code 2 for a folder that does not exist
 # updated 18-Dec-2026: Elmer results with ports of unequal size or impedance: the S-matrix was not symmetric
 #   (S21 and S12 off by the square root of the ports' width/length ratio); it is now converted to power waves
+# updated 18-Dec-2026: ports of unequal impedance: the _dc and _deembedded files were not written (Python error
+#   from scikit-rf); they now have one impedance per port in the option line, as the main file
 
 import os, re, sys, json, math
 import skrf as rf
@@ -313,6 +315,34 @@ def traverse_directories(path, level=0):
 
 # extrapolate down to DC 
 
+def write_touchstone(ntwk, out_filename, skrf_comment):
+    """Writes the network as a Touchstone file (dB and angle), also with ports of unequal impedance.
+
+    scikit-rf writes one reference impedance only and refuses a network with unequal port impedances, unless it
+    may renormalize it. The file is then written with the S-parameters as they are, and the option line gets one
+    impedance per port ("# HZ S DB R 50 100"), as in the main file that this script writes: all files of a model
+    keep each port's own impedance. scikit-rf reads such a line back with one impedance per port."""
+    z0 = ntwk.z0[0]
+    if np.allclose(ntwk.z0, z0[0]):
+        ntwk.write_touchstone(out_filename, skrf_comment=skrf_comment, form='db', write_noise=True)
+        return
+    if not np.allclose(ntwk.z0, z0) or np.any(np.abs(z0.imag) > 0):
+        raise ValueError('port impedances that change with frequency or are complex cannot be written to a '
+                         'Touchstone file with one impedance per port')
+    one_impedance = ntwk.copy()
+    one_impedance.z0 = z0[0]        # only the label: the S-parameters are not renormalized
+    one_impedance.write_touchstone(out_filename, skrf_comment=skrf_comment, form='db', write_noise=True)
+    with open(out_filename, 'r') as f:
+        lines = f.readlines()
+    option_lines = [n for n, line in enumerate(lines) if line.startswith('#')]
+    head, found, _ = lines[option_lines[0]].rstrip().rpartition(' R ')
+    if len(option_lines) != 1 or not found:
+        raise ValueError(f'unexpected option line in {out_filename}')
+    lines[option_lines[0]] = head + ' R ' + ' '.join(f'{value.real:g}' for value in z0) + '\n'
+    with open(out_filename, 'w') as f:
+        f.writelines(lines)
+
+
 def network_with_dc_point (nw):
     """The network with a 0 Hz point in front of its unchanged data.
 
@@ -349,7 +379,7 @@ def extrapolate_to_DC (snp_filename):
             # makes it mistake that trailing fragment for an existing extension,
             # silently writing the file with no extension at all
             out_filename = filename + '_dc' + file_extension
-            extrapolated.write_touchstone(out_filename, skrf_comment='DC point added by extrapolation', form='db', write_noise=True)
+            write_touchstone(extrapolated, out_filename, skrf_comment='DC point added by extrapolation')
             returnval = out_filename
             print('Created file with DC extrapolation: ', out_filename,'\n')
         else:
@@ -435,7 +465,7 @@ def port_deembedding (snp_filename, port_info_available, port_info_data):
         # extrapolate_to_DC() for why relying on write_touchstone()'s own extension
         # auto-detection is unsafe here
         out_filename = filename + '_deembedded' + file_extension
-        ntwk.write_touchstone(out_filename, skrf_comment='De-embedded by adding negative series L at ports', form='db', write_noise=True)
+        write_touchstone(ntwk, out_filename, skrf_comment='De-embedded by adding negative series L at ports')
         print('Created file with de-embedding (cascaded negative port L): ', out_filename,'\n')
     else:
         print('Skipping port de-embedding, not port geometry information available')    
@@ -780,7 +810,7 @@ def calibrated_deembedding(snp_filename, port_info, sim_path):
     out.comments = '\n'.join(lines)
     filename, file_extension = os.path.splitext(snp_filename)
     out_filename = filename + '_deembedded' + file_extension
-    out.write_touchstone(out_filename, skrf_comment=True, form='db', write_noise=True)
+    write_touchstone(out, out_filename, skrf_comment=True)
     print('Created de-embedded file: ', out_filename)
     for line in lines:
         print('  ' + line)
@@ -830,12 +860,13 @@ def _standard_folder_of(found_filename, port_info_data):
     return None
 
 
-__version__ = "1.8"      # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
+__version__ = "1.9"      # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
                          # 1.4: line loss of port walls linear in sqrt(f) between the standards' frequencies (0.10.6)
                          # 1.5: _dc file keeps the simulated frequency points, no resampling (0.10.7)
                          # 1.6: line L and C of port walls also from the standards between fmax/100 and fmax/20 (0.11.1)
                          # 1.7: tube ports are not de-embedded (0.12.0)
                          # 1.8: Elmer results with ports of unequal size or impedance as power waves (0.17.1)
+                         # 1.9: _dc and _deembedded files for ports of unequal impedance (0.17.1)
                          # printed at the start so a log shows which copy ran
 
 
