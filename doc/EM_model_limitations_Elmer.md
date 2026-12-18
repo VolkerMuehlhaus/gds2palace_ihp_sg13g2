@@ -1,6 +1,6 @@
 # EM model limitations with Elmer FEM output
 
-gds2palace builds EM models for two solvers from the same layout, stackup and model script: AWS Palace (`create_palace()`) and Elmer FEM (`create_elmer()`). Palace is the main target. The Elmer output supports fewer features, and some settings behave differently. This document lists the differences, for gds2palace 0.12.1. How to create and run an Elmer EM model is described in the user's guide, chapter "Using gds2palace with Elmer FEM for EM simulation".
+gds2palace builds EM models for two solvers from the same layout, stackup and model script: AWS Palace (`create_palace()`) and Elmer FEM (`create_elmer()`). Palace is the main target. The Elmer output supports fewer features, and some settings behave differently. This document lists the differences, for gds2palace 0.17.1. How to create and run an Elmer EM model is described in the user's guide, chapter "Using gds2palace with Elmer FEM for EM simulation".
 
 ## Overview
 
@@ -9,7 +9,7 @@ gds2palace builds EM models for two solvers from the same layout, stackup and mo
 | Direct linear solver on Windows | not applicable (Palace runs on Linux) | **fails** with the Elmer Windows build: MUMPS is missing, see section 1 |
 | Conductor model `'surface'` | surface impedance that includes the metal thickness | impedance of a thick conductor, metal thickness not used, see section 2 |
 | Conductor models `'solve_inside'`, `'solve_inside_skin'` | yes | yes |
-| Sheet resistors (`Type="sheet"`, Resistor material) | yes | **no**: left out of the model, the resistor is open (section 3) |
+| Sheet resistors (`Type="sheet"`, Resistor material) | yes | yes, with gds2palace 0.17.1 and newer (section 3) |
 | PEC layers (`Material="PEC"`) | yes | yes |
 | Via ports and in-plane ports | yes | yes |
 | Multielement ports (several shapes on one port layer) | yes | **no**: the model stops with an error |
@@ -62,7 +62,21 @@ For SG13G2, TopMetal2 (3 µm) is four skin depths thick from about 15 GHz, Metal
 
 ## 3. Sheet resistors
 
-Sheet layers with a Resistor material (in the latest IHP stackups the derived layers `RSIL`, `RPPD` and `RHIGH`) are not supported. gds2palace prints `Sheet resistors not supported yet for Elmer model output!` and writes the model without them: the resistor is then an open circuit. PEC sheets, such as `SUBGND`, `BACKSIDEGND` and `REF_FOR_TRANSISTOR`, work.
+Sheet layers with a Resistor material (in the latest IHP stackups the derived layers `RSIL`, `RPPD` and `RHIGH`) are part of an Elmer model with gds2palace 0.17.1 and newer. Before, the model stopped with `Sheet resistors not supported yet for Elmer model output!`.
+
+Elmer has no keyword for a sheet resistance in ohm per square. gds2palace writes the sheet as a thin conducting layer, with `Layer Electric Conductivity` and `Layer Thickness` and without `Good Conductor BC`. Elmer then uses only the product of the two, which gds2palace sets to 1/Rs. The thickness in the file, 1 µm, has no meaning of its own.
+
+The three resistors of [`more_examples/derived_layers_and_resistors`](../more_examples/derived_layers_and_resistors/README.md), solved with both solvers (order 2, 0.5 µm mesh, at 0.1 GHz):
+
+| Resistor | Elmer | Palace |
+|---|---|---|
+| rsil, 2 µm × 13.06 µm | 48.6 Ω | 49.2 Ω |
+| rppd, 1 µm × 1.66 µm | 440.0 Ω | 440.7 Ω |
+| rhigh, 2 µm × 1.33 µm | 904.4 Ω | 904.9 Ω |
+
+The difference is the loss of Metal1 at the resistor's ends, which Elmer's surface model leaves out at low frequency (section 2). It shows most at the rsil, the smallest of the three values.
+
+A sheet whose material has no sheet resistance (`Rs` 0) stops the model with an error. PEC sheets, such as `SUBGND`, `BACKSIDEGND` and `REF_FOR_TRANSISTOR`, work as before.
 
 ## 4. Ports
 
@@ -75,6 +89,18 @@ Only simple lumped ports are supported: one sheet per port, a via port drawn as 
 - `'PORTWALL'` in `settings['boundary']` (port walls with calibrated de-embedding).
 
 `combine_snp` converts Elmer's `scalar_results` to Touchstone and writes the `_deembedded` file with the estimated port inductance removed and the `_dc` file, as for Palace.
+
+### Ports of unequal size or impedance
+
+Use the Touchstone file of `combine_snp` (gds2palace 0.17.1 and newer), not Elmer's own `SMatrix.dat` or `scalar_results`. What Elmer writes there (ElmerSolver 26.2) is right only when all ports have the same width, length and impedance. With unequal ports the transmission between two ports is too large in one direction and too small in the other, by the same factor, so S21 and S12 of a passive structure differ. The reflection (S11, S22) is not affected.
+
+The reason: Elmer takes the field amplitude at each port, averaged over that port, and not the power wave. The two differ by the square root of k = Z0 × width / length of the port. `combine_snp` multiplies each S-parameter by the square root of the ratio of the two ports' k, with the port sizes from `port_information.json` of the model. Without that file it prints a warning and leaves the values as Elmer wrote them.
+
+This is known to the Elmer developers ([Elmer issue 1044](https://github.com/ElmerCSC/elmerfem/issues/1044)). `combine_snp` looks at the result before it corrects: a gds2palace model is passive, so S21 and S12 must be equal, and it converts only a result where the conversion makes them equal. A result of a later Elmer version that is right already stays as it is. The log of `combine_snp` says which of the two it found.
+
+Example: the MIM capacitor of [`workflow/palace_rfcmim.py`](../workflow/palace_rfcmim.py) has a via port of 4.97 µm length at one side and of 3.63 µm at the other, both 10 µm wide. Elmer's own matrix is off by +17 % in one direction and -15 % in the other, at all frequencies. The series capacitance at 1 GHz then reads 829 fF from one of the two and 605 fF from the other. With the correction, Elmer and Palace give the same S-parameters: 708 fF both (stackup `SG13G2_FEM_300um.xml`, `conductor_model = 'solve_inside'`).
+
+The entry `i j` of Elmer's matrix is the response at port j for a drive at port i, the other way round than the index of an S-parameter. `combine_snp` 0.17.1 reads it that way.
 
 ## 5. FEM order
 

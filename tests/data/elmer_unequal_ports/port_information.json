@@ -1,0 +1,34 @@
+{
+    "ports": [
+        {
+            "portnumber": 1,
+            "Z0": 50,
+            "direction": "Z",
+            "length": 4.9703000000001225,
+            "width": 10.000000000000002,
+            "xmin": -32.665,
+            "xmax": -32.665,
+            "ymin": 13.85,
+            "ymax": 23.85,
+            "zmin": 285.33,
+            "zmax": 290.3003000000001,
+            "element": 1
+        },
+        {
+            "portnumber": 2,
+            "Z0": 50.0,
+            "direction": "Z",
+            "length": 3.630000000000109,
+            "width": 5.0,
+            "xmin": 84.53,
+            "xmax": 84.53,
+            "ymin": 16.35,
+            "ymax": 21.35,
+            "zmin": 285.33,
+            "zmax": 288.9600000000001,
+            "element": 1
+        }
+    ],
+    "unit": 1e-06,
+    "name": "mim3_elmer_w5_z50"
+}

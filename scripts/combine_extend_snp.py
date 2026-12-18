@@ -37,6 +37,10 @@
 #   method used, sidecar <name>_deembedding.json; the standards' own results are skipped here
 # updated 12-Nov-2026: --help and --version (before, any option was ignored and the conversion ran), optional
 #   folder argument instead of the current folder, exit code 2 for a folder that does not exist
+# updated 18-Dec-2026: Elmer results with ports of unequal size or impedance: the S-matrix was not symmetric
+#   (S21 and S12 off by the square root of the ports' width/length ratio); it is now converted to power waves
+# updated 18-Dec-2026: ports of unequal impedance: the _dc and _deembedded files were not written (Python error
+#   from scikit-rf); they now have one impedance per port in the option line, as the main file
 
 import os, re, sys, json, math
 import skrf as rf
@@ -51,7 +55,44 @@ def toangle(x):
     return -np.degrees(np.angle(x))
 
 
-def parse_elmer_results(found_filename, freq, S_dB, S_arg):
+def elmer_port_weights(ports, num_ports):
+    """Elmer's S-matrix (ElmerSolver 26.2, "Constraint Modes Analysis" of the VectorHelmholtz solver) is a ratio of
+    field amplitudes, each one normalized over the area of its own port, and not a ratio of power waves. The power
+    that such an amplitude carries depends on the port: it is the amplitude squared, divided by
+    k = Z0 * width / length, the resistance per square of the port's sheet. So the entry for a drive at port i
+    and the response at port j is too large by sqrt(k_j / k_i). With ports of the same shape and impedance nothing
+    shows; with unequal ports S21 and S12 of a reciprocal device differ (Elmer issue 1044).
+    Returns k for each port in port number order, or None when the port data doesn't have them."""
+    if not ports or len(ports) != num_ports:
+        return None
+    weights = []
+    for port in ports:
+        length, width, Z0 = port.get("length", 0), port.get("width", 0), port.get("Z0", 0)
+        if not (length > 0 and width > 0 and Z0 > 0):
+            return None
+        weights.append(Z0 * width / length)
+    return weights
+
+
+def elmer_needs_power_waves(matrices, weights):
+    """True if Elmer's matrices (entry [i][j]: drive at port i, response at port j) show the error that
+    elmer_port_weights() describes. A gds2palace model is reciprocal, so its S-matrix is symmetric: the
+    conversion is right if it makes the matrices symmetric, and wrong (a later Elmer that writes power waves
+    itself) if they were symmetric before. Equal ports: nothing to convert."""
+    size = len(weights)
+    before = after = 0.0
+    for matrix in matrices:
+        for i in range(size):
+            for j in range(i + 1, size):
+                factor = math.sqrt(weights[i] / weights[j])
+                before += abs(matrix[i][j] - matrix[j][i]) ** 2
+                after += abs(matrix[i][j] * factor - matrix[j][i] / factor) ** 2
+    return after < before
+
+
+def parse_elmer_results(found_filename, freq, S_dB, S_arg, ports=None):
+    """ports: the ports of port_information.json, one per port in port number order. Without them the S-matrix
+    is taken as Elmer wrote it, which is only right when all ports have the same size and impedance."""
     freq_unit = 'GHz'
 
     names_filename = found_filename
@@ -93,6 +134,11 @@ def parse_elmer_results(found_filename, freq, S_dB, S_arg):
         exit(1)
 
 
+    weights = elmer_port_weights(ports, num_ports)
+    if weights is None:
+        print('WARNING: no port sizes for this Elmer result (port_information.json of the model not found or '
+              'incomplete): S-parameters between ports of unequal size or impedance are not right')
+
     # read data file
     data = np.loadtxt(data_filename)
 
@@ -110,15 +156,30 @@ def parse_elmer_results(found_filename, freq, S_dB, S_arg):
     # Build S-matrices
     # -------------------------
 
-    # loop over frequencies
     numfreq = len(omegalist)
+    rows = np.atleast_2d(data)
+
+    if weights is not None:
+        # Elmer's matrices as written: entry [i][j] is the drive at port i and the response at port j
+        as_written = [[[complex(row[re_s11_column + i*num_ports + j], row[im_s11_column + i*num_ports + j])
+                        for j in range(num_ports)] for i in range(num_ports)] for row in rows]
+        if len(set(round(weight, 9) for weight in weights)) > 1:
+            if elmer_needs_power_waves(as_written, weights):
+                print('Elmer result with ports of unequal size or impedance: S-parameters converted to power waves')
+            else:
+                # symmetric as written: this Elmer writes power waves itself
+                print('Elmer result with ports of unequal size or impedance: S-parameters are power waves already')
+                weights = None
+
+    # loop over frequencies
     for f_index in range(numfreq):
         dB = {}
         arg = {}
         for m in range(num_ports):
             for n in range(num_ports):
+                # Smn: response at port m, drive at port n. Elmer's entry "n m" is the drive at its first number
                 key = str(m+1) + ' ' + str(n+1)
-                data_offset = m*num_ports + n
+                data_offset = n*num_ports + m
                 if data.ndim==2:
                     # more than 1 frequency point
                     real_part = data[f_index, re_s11_column + data_offset]
@@ -129,6 +190,9 @@ def parse_elmer_results(found_filename, freq, S_dB, S_arg):
                     imag_part = data[im_s11_column + data_offset]
 
                 Smn = real_part + 1j * imag_part
+                if weights is not None:
+                    # field amplitudes to power waves, see elmer_port_weights()
+                    Smn = Smn * math.sqrt(weights[n] / weights[m])
                 dB[key] = todb(Smn)
                 arg[key] = toangle(Smn)
 
@@ -251,6 +315,34 @@ def traverse_directories(path, level=0):
 
 # extrapolate down to DC 
 
+def write_touchstone(ntwk, out_filename, skrf_comment):
+    """Writes the network as a Touchstone file (dB and angle), also with ports of unequal impedance.
+
+    scikit-rf writes one reference impedance only and refuses a network with unequal port impedances, unless it
+    may renormalize it. The file is then written with the S-parameters as they are, and the option line gets one
+    impedance per port ("# HZ S DB R 50 100"), as in the main file that this script writes: all files of a model
+    keep each port's own impedance. scikit-rf reads such a line back with one impedance per port."""
+    z0 = ntwk.z0[0]
+    if np.allclose(ntwk.z0, z0[0]):
+        ntwk.write_touchstone(out_filename, skrf_comment=skrf_comment, form='db', write_noise=True)
+        return
+    if not np.allclose(ntwk.z0, z0) or np.any(np.abs(z0.imag) > 0):
+        raise ValueError('port impedances that change with frequency or are complex cannot be written to a '
+                         'Touchstone file with one impedance per port')
+    one_impedance = ntwk.copy()
+    one_impedance.z0 = z0[0]        # only the label: the S-parameters are not renormalized
+    one_impedance.write_touchstone(out_filename, skrf_comment=skrf_comment, form='db', write_noise=True)
+    with open(out_filename, 'r') as f:
+        lines = f.readlines()
+    option_lines = [n for n, line in enumerate(lines) if line.startswith('#')]
+    head, found, _ = lines[option_lines[0]].rstrip().rpartition(' R ')
+    if len(option_lines) != 1 or not found:
+        raise ValueError(f'unexpected option line in {out_filename}')
+    lines[option_lines[0]] = head + ' R ' + ' '.join(f'{value.real:g}' for value in z0) + '\n'
+    with open(out_filename, 'w') as f:
+        f.writelines(lines)
+
+
 def network_with_dc_point (nw):
     """The network with a 0 Hz point in front of its unchanged data.
 
@@ -287,7 +379,7 @@ def extrapolate_to_DC (snp_filename):
             # makes it mistake that trailing fragment for an existing extension,
             # silently writing the file with no extension at all
             out_filename = filename + '_dc' + file_extension
-            extrapolated.write_touchstone(out_filename, skrf_comment='DC point added by extrapolation', form='db', write_noise=True)
+            write_touchstone(extrapolated, out_filename, skrf_comment='DC point added by extrapolation')
             returnval = out_filename
             print('Created file with DC extrapolation: ', out_filename,'\n')
         else:
@@ -373,7 +465,7 @@ def port_deembedding (snp_filename, port_info_available, port_info_data):
         # extrapolate_to_DC() for why relying on write_touchstone()'s own extension
         # auto-detection is unsafe here
         out_filename = filename + '_deembedded' + file_extension
-        ntwk.write_touchstone(out_filename, skrf_comment='De-embedded by adding negative series L at ports', form='db', write_noise=True)
+        write_touchstone(ntwk, out_filename, skrf_comment='De-embedded by adding negative series L at ports')
         print('Created file with de-embedding (cascaded negative port L): ', out_filename,'\n')
     else:
         print('Skipping port de-embedding, not port geometry information available')    
@@ -718,7 +810,7 @@ def calibrated_deembedding(snp_filename, port_info, sim_path):
     out.comments = '\n'.join(lines)
     filename, file_extension = os.path.splitext(snp_filename)
     out_filename = filename + '_deembedded' + file_extension
-    out.write_touchstone(out_filename, skrf_comment=True, form='db', write_noise=True)
+    write_touchstone(out, out_filename, skrf_comment=True)
     print('Created de-embedded file: ', out_filename)
     for line in lines:
         print('  ' + line)
@@ -768,11 +860,13 @@ def _standard_folder_of(found_filename, port_info_data):
     return None
 
 
-__version__ = "1.7"      # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
+__version__ = "1.9"      # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
                          # 1.4: line loss of port walls linear in sqrt(f) between the standards' frequencies (0.10.6)
                          # 1.5: _dc file keeps the simulated frequency points, no resampling (0.10.7)
                          # 1.6: line L and C of port walls also from the standards between fmax/100 and fmax/20 (0.11.1)
                          # 1.7: tube ports are not de-embedded (0.12.0)
+                         # 1.8: Elmer results with ports of unequal size or impedance as power waves (0.17.1)
+                         # 1.9: _dc and _deembedded files for ports of unequal impedance (0.17.1)
                          # printed at the start so a log shows which copy ran
 
 
@@ -887,7 +981,8 @@ def _process_datafile(found_filename):
         num_ports, freq_unit = parse_palace_csv(found_filename, freq, S_dB, S_arg)
     elif 'scalar_results' in found_filename:
         # Elmer
-        num_ports, freq_unit = parse_elmer_results(found_filename, freq, S_dB, S_arg)
+        num_ports, freq_unit = parse_elmer_results(found_filename, freq, S_dB, S_arg,
+                                                   ports_with_Z0 if port_info_available else None)
     else:
         print('Invalid file, exit')    
         exit(1)
