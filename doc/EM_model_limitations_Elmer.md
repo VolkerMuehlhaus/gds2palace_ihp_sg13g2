@@ -90,6 +90,16 @@ Only simple lumped ports are supported: one sheet per port, a via port drawn as 
 
 `combine_snp` converts Elmer's `scalar_results` to Touchstone and writes the `_deembedded` file with the estimated port inductance removed and the `_dc` file, as for Palace.
 
+### Ports of unequal size or impedance
+
+Use the Touchstone file of `combine_snp` (gds2palace 0.17.1 and newer), not Elmer's own `SMatrix.dat` or `scalar_results`. What Elmer writes there (ElmerSolver 26.2) is right only when all ports have the same width, length and impedance. With unequal ports the transmission between two ports is too large in one direction and too small in the other, by the same factor, so S21 and S12 of a passive structure differ. The reflection (S11, S22) is not affected.
+
+The reason: Elmer takes the field amplitude at each port, averaged over that port, and not the power wave. The two differ by the square root of k = Z0 × width / length of the port. `combine_snp` multiplies each S-parameter by the square root of the ratio of the two ports' k, with the port sizes from `port_information.json` of the model. Without that file it prints a warning and leaves the values as Elmer wrote them.
+
+Example: the MIM capacitor of [`workflow/palace_rfcmim.py`](../workflow/palace_rfcmim.py) has a via port of 4.97 µm length at one side and of 3.63 µm at the other, both 10 µm wide. Elmer's own matrix is off by +17 % in one direction and -15 % in the other, at all frequencies. The series capacitance at 1 GHz then reads 829 fF from one of the two and 605 fF from the other. With the correction, Elmer and Palace give the same S-parameters: 708 fF both (stackup `SG13G2_FEM_300um.xml`, `conductor_model = 'solve_inside'`).
+
+The entry `i j` of Elmer's matrix is the response at port j for a drive at port i, the other way round than the index of an S-parameter. `combine_snp` 0.17.1 reads it that way.
+
 ## 5. FEM order
 
 Elmer has recipes for order 1 and order 2. `order = 3`, which is valid for Palace, runs as order 2, and gds2palace prints a warning when the model is created (gds2palace 0.12.1 and newer; before, order 3 got the order-1 recipe without a message). Use order 2 for Elmer results.

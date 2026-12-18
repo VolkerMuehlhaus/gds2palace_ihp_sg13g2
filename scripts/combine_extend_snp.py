@@ -37,6 +37,8 @@
 #   method used, sidecar <name>_deembedding.json; the standards' own results are skipped here
 # updated 12-Nov-2026: --help and --version (before, any option was ignored and the conversion ran), optional
 #   folder argument instead of the current folder, exit code 2 for a folder that does not exist
+# updated 18-Dec-2026: Elmer results with ports of unequal size or impedance: the S-matrix was not symmetric
+#   (S21 and S12 off by the square root of the ports' width/length ratio); it is now converted to power waves
 
 import os, re, sys, json, math
 import skrf as rf
@@ -51,7 +53,28 @@ def toangle(x):
     return -np.degrees(np.angle(x))
 
 
-def parse_elmer_results(found_filename, freq, S_dB, S_arg):
+def elmer_port_weights(ports, num_ports):
+    """Elmer's S-matrix (ElmerSolver 26.2, "Constraint Modes Analysis" of the VectorHelmholtz solver) is a ratio of
+    field amplitudes, each one normalized over the area of its own port, and not a ratio of power waves. The power
+    that such an amplitude carries depends on the port: it is the amplitude squared, divided by
+    k = Z0 * width / length, the resistance per square of the port's sheet. So the entry for a drive at port i
+    and the response at port j is too large by sqrt(k_j / k_i). With ports of the same shape and impedance nothing
+    shows; with unequal ports S21 and S12 of a reciprocal device differ.
+    Returns k for each port in port number order, or None when the port data doesn't have them."""
+    if not ports or len(ports) != num_ports:
+        return None
+    weights = []
+    for port in ports:
+        length, width, Z0 = port.get("length", 0), port.get("width", 0), port.get("Z0", 0)
+        if not (length > 0 and width > 0 and Z0 > 0):
+            return None
+        weights.append(Z0 * width / length)
+    return weights
+
+
+def parse_elmer_results(found_filename, freq, S_dB, S_arg, ports=None):
+    """ports: the ports of port_information.json, one per port in port number order. Without them the S-matrix
+    is taken as Elmer wrote it, which is only right when all ports have the same size and impedance."""
     freq_unit = 'GHz'
 
     names_filename = found_filename
@@ -93,6 +116,11 @@ def parse_elmer_results(found_filename, freq, S_dB, S_arg):
         exit(1)
 
 
+    weights = elmer_port_weights(ports, num_ports)
+    if weights is None:
+        print('WARNING: no port sizes for this Elmer result (port_information.json of the model not found or '
+              'incomplete): S-parameters between ports of unequal size or impedance are not right')
+
     # read data file
     data = np.loadtxt(data_filename)
 
@@ -117,8 +145,9 @@ def parse_elmer_results(found_filename, freq, S_dB, S_arg):
         arg = {}
         for m in range(num_ports):
             for n in range(num_ports):
+                # Smn: response at port m, drive at port n. Elmer's entry "n m" is the drive at its first number
                 key = str(m+1) + ' ' + str(n+1)
-                data_offset = m*num_ports + n
+                data_offset = n*num_ports + m
                 if data.ndim==2:
                     # more than 1 frequency point
                     real_part = data[f_index, re_s11_column + data_offset]
@@ -129,6 +158,9 @@ def parse_elmer_results(found_filename, freq, S_dB, S_arg):
                     imag_part = data[im_s11_column + data_offset]
 
                 Smn = real_part + 1j * imag_part
+                if weights is not None:
+                    # field amplitudes to power waves, see elmer_port_weights()
+                    Smn = Smn * math.sqrt(weights[n] / weights[m])
                 dB[key] = todb(Smn)
                 arg[key] = toangle(Smn)
 
@@ -887,7 +919,8 @@ def _process_datafile(found_filename):
         num_ports, freq_unit = parse_palace_csv(found_filename, freq, S_dB, S_arg)
     elif 'scalar_results' in found_filename:
         # Elmer
-        num_ports, freq_unit = parse_elmer_results(found_filename, freq, S_dB, S_arg)
+        num_ports, freq_unit = parse_elmer_results(found_filename, freq, S_dB, S_arg,
+                                                   ports_with_Z0 if port_info_available else None)
     else:
         print('Invalid file, exit')    
         exit(1)

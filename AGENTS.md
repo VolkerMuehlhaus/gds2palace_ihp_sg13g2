@@ -459,7 +459,10 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
 
 - **EM**: `create_elmer(excite_ports, settings)` instead of `create_palace()`.
   Elmer solves every frequency point (no interpolation) and always solves all
-  ports. Sheet resistor layers need gds2palace 0.17.1 or newer. The Elmer Windows build
+  ports. Sheet resistor layers need gds2palace 0.17.1 or newer. Take the S-parameters
+  from the Touchstone file of `combine_snp` (0.17.1 or newer), not from Elmer's own
+  `SMatrix.dat`: with ports of unequal size or impedance Elmer's matrix has S21 and S12
+  off in opposite directions, which `combine_snp` corrects. The Elmer Windows build
   has no MUMPS, which all Elmer EM solver recipes use, so run Elmer EM models
   on Linux or in WSL. See "Using gds2palace with Elmer FEM for EM simulation"
   in the user's guide and the full list in

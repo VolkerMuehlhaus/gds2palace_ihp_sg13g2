@@ -164,7 +164,9 @@ def elmer_version(names_path):
 
 def read_s_parameters(results_path):
     """Elmer's scalar_results of an EM model as {frequency_GHz: {column: value}}, with the column names of
-    Palace's port-S.csv, so that check_palace.compare() works on both."""
+    Palace's port-S.csv, so that check_palace.compare() works on both.
+    Only for the smoke test, whose two ports are the same: the values are as Elmer wrote them. With ports of
+    unequal size or impedance they need the correction of combine_extend_snp.py (elmer_port_weights)."""
     columns, _meta = read_names(results_path + ".names")
     omega = columns.index("angular frequency")
     cmf = [c for c in columns if c.startswith("cmf ") and not c.startswith("cmf im")]
