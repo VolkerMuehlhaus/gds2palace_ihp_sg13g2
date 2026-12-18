@@ -458,8 +458,8 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
 ## 7. Elmer FEM
 
 - **EM**: `create_elmer(excite_ports, settings)` instead of `create_palace()`.
-  Elmer solves every frequency point (no interpolation), always solves all
-  ports, and doesn't support sheet resistor layers. The Elmer Windows build
+  Elmer solves every frequency point (no interpolation) and always solves all
+  ports. Sheet resistor layers need gds2palace 0.17.1 or newer. The Elmer Windows build
   has no MUMPS, which all Elmer EM solver recipes use, so run Elmer EM models
   on Linux or in WSL. See "Using gds2palace with Elmer FEM for EM simulation"
   in the user's guide and the full list in

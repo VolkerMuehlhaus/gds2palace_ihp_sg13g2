@@ -22,6 +22,13 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 18 December 2026 (0.17.1)
+
+### New
+
+**Sheet resistors in Elmer EM models**  
+Resistor sheets, such as `RSIL`, `RPPD` and `RHIGH` of the IHP stackups, are now part of an Elmer EM model. Before, such a model stopped with an error. The three resistors of the [resistor example](../more_examples/derived_layers_and_resistors/README.md) give the same resistance as with Palace, see [EM model limitations with Elmer](EM_model_limitations_Elmer.md#3-sheet-resistors).
+
 ## From 13 December 2026 (0.17.0)
 
 ### Breaking change

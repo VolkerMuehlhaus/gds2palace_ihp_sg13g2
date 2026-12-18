@@ -1,6 +1,6 @@
 # EM model limitations with Elmer FEM output
 
-gds2palace builds EM models for two solvers from the same layout, stackup and model script: AWS Palace (`create_palace()`) and Elmer FEM (`create_elmer()`). Palace is the main target. The Elmer output supports fewer features, and some settings behave differently. This document lists the differences, for gds2palace 0.12.1. How to create and run an Elmer EM model is described in the user's guide, chapter "Using gds2palace with Elmer FEM for EM simulation".
+gds2palace builds EM models for two solvers from the same layout, stackup and model script: AWS Palace (`create_palace()`) and Elmer FEM (`create_elmer()`). Palace is the main target. The Elmer output supports fewer features, and some settings behave differently. This document lists the differences, for gds2palace 0.17.1. How to create and run an Elmer EM model is described in the user's guide, chapter "Using gds2palace with Elmer FEM for EM simulation".
 
 ## Overview
 
@@ -9,7 +9,7 @@ gds2palace builds EM models for two solvers from the same layout, stackup and mo
 | Direct linear solver on Windows | not applicable (Palace runs on Linux) | **fails** with the Elmer Windows build: MUMPS is missing, see section 1 |
 | Conductor model `'surface'` | surface impedance that includes the metal thickness | impedance of a thick conductor, metal thickness not used, see section 2 |
 | Conductor models `'solve_inside'`, `'solve_inside_skin'` | yes | yes |
-| Sheet resistors (`Type="sheet"`, Resistor material) | yes | **no**: left out of the model, the resistor is open (section 3) |
+| Sheet resistors (`Type="sheet"`, Resistor material) | yes | yes, with gds2palace 0.17.1 and newer (section 3) |
 | PEC layers (`Material="PEC"`) | yes | yes |
 | Via ports and in-plane ports | yes | yes |
 | Multielement ports (several shapes on one port layer) | yes | **no**: the model stops with an error |
@@ -62,7 +62,21 @@ For SG13G2, TopMetal2 (3 µm) is four skin depths thick from about 15 GHz, Metal
 
 ## 3. Sheet resistors
 
-Sheet layers with a Resistor material (in the latest IHP stackups the derived layers `RSIL`, `RPPD` and `RHIGH`) are not supported. gds2palace prints `Sheet resistors not supported yet for Elmer model output!` and writes the model without them: the resistor is then an open circuit. PEC sheets, such as `SUBGND`, `BACKSIDEGND` and `REF_FOR_TRANSISTOR`, work.
+Sheet layers with a Resistor material (in the latest IHP stackups the derived layers `RSIL`, `RPPD` and `RHIGH`) are part of an Elmer model with gds2palace 0.17.1 and newer. Before, the model stopped with `Sheet resistors not supported yet for Elmer model output!`.
+
+Elmer has no keyword for a sheet resistance in ohm per square. gds2palace writes the sheet as a thin conducting layer, with `Layer Electric Conductivity` and `Layer Thickness` and without `Good Conductor BC`. Elmer then uses only the product of the two, which gds2palace sets to 1/Rs. The thickness in the file, 1 µm, has no meaning of its own.
+
+The three resistors of [`more_examples/derived_layers_and_resistors`](../more_examples/derived_layers_and_resistors/README.md), solved with both solvers (order 2, 0.5 µm mesh, at 0.1 GHz):
+
+| Resistor | Elmer | Palace |
+|---|---|---|
+| rsil, 2 µm × 13.06 µm | 48.6 Ω | 49.2 Ω |
+| rppd, 1 µm × 1.66 µm | 440.0 Ω | 440.7 Ω |
+| rhigh, 2 µm × 1.33 µm | 904.4 Ω | 904.9 Ω |
+
+The difference is the loss of Metal1 at the resistor's ends, which Elmer's surface model leaves out at low frequency (section 2). It shows most at the rsil, the smallest of the three values.
+
+A sheet whose material has no sheet resistance (`Rs` 0) stops the model with an error. PEC sheets, such as `SUBGND`, `BACKSIDEGND` and `REF_FOR_TRANSISTOR`, work as before.
 
 ## 4. Ports
 
