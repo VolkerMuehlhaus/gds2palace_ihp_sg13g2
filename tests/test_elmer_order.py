@@ -54,6 +54,14 @@ def test_order_3_runs_as_order_2_with_a_warning(tmp_path, capsys, order, recipe,
     assert solver_recipe(sim_path) == recipe
 
 
+def test_elmer_writes_s12_and_s21_as_solved(tmp_path):
+    """combine_snp compares S12 and S21 to see how Elmer normalized the ports (tests/test_elmer_unequal_ports.py);
+    a mean value of the two would hide that"""
+    sim_path = create(tmp_path, 2, 'create_elmer')
+    with open(os.path.join(sim_path, 'case.sif')) as f:
+        assert 'Constraint Modes Fluxes Symmetric = Logical False' in f.read()
+
+
 def test_palace_keeps_order_3(tmp_path, capsys):
     create(tmp_path, 3, 'create_palace')
     assert WARNING not in capsys.readouterr().out

@@ -146,6 +146,19 @@ def write_elmer_physics_file (unit,
             # write metal boundaries section
             for n,boundary in enumerate(Elmer_boundaries):
                 name = boundary["name"]
+                if "Rs" in boundary:
+                    # sheet resistor. Elmer has no keyword for ohm per square: without "Good Conductor BC" it
+                    # takes a layer of this conductivity and thickness as a sheet with the surface current
+                    # K = conductivity * thickness * E, so their product is 1/Rs (VectorHelmholtz, thin sheet)
+                    sheet_thickness = 1e-6
+                    item = f'Boundary Condition {n+1}\n'
+                    item = item + f'   Name = "{name}"\n'
+                    item = item + f'   ! Sheet resistor, {boundary["Rs"]:g} ohm per square: conductivity * thickness = 1/Rs\n'
+                    item = item + f'   Layer Electric Conductivity = Real {1/(boundary["Rs"]*sheet_thickness):.6e}\n'
+                    item = item + f'   Layer Thickness = Real {sheet_thickness:.3e}\n'
+                    item = item + "End\n"
+                    f.write(item + '\n')
+                    continue
                 conductivity = boundary["conductivity"]
                 thickness_SI = boundary["thickness"]*unit
                 item = f'Boundary Condition {n+1}\n'
@@ -293,6 +306,8 @@ def write_case_and_solver_files (targetdir, order, iterative, ELMER_MPI_THREADS=
 
     constraint modes analysis = true
     Constraint Modes Matrix Results = true
+    ! S12 and S21 as solved, not their mean value: combine_snp needs both to see how Elmer normalized the ports
+    Constraint Modes Fluxes Symmetric = Logical False
     End
 
 

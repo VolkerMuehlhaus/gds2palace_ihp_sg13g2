@@ -22,6 +22,21 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 18 December 2026 (0.17.1)
+
+### New
+
+**Sheet resistors in Elmer EM models**  
+Resistor sheets, such as `RSIL`, `RPPD` and `RHIGH` of the IHP stackups, are now part of an Elmer EM model. Before, such a model stopped with an error. The three resistors of the [resistor example](../more_examples/derived_layers_and_resistors/README.md) give the same resistance as with Palace, see [EM model limitations with Elmer](EM_model_limitations_Elmer.md#3-sheet-resistors).
+
+### Fixes
+
+**Elmer: S21 and S12 differed for ports of unequal size**  
+With ports of different width, length or impedance, the transmission in an Elmer result was too large in one direction and too small in the other, e.g. by 17 % and 15 % for the two via ports of the MIM capacitor example. `combine_snp` now corrects this, and Elmer and Palace give the same S-parameters there. Results with ports of the same size and impedance don't change. Run `combine_snp` again on older Elmer results to get the corrected files. See [EM model limitations with Elmer](EM_model_limitations_Elmer.md#ports-of-unequal-size-or-impedance).
+
+**Ports of unequal impedance: `_dc` and `_deembedded` files were not written**  
+When the ports of a model didn't all have the same `port_Z0`, e.g. 50 Ω and 100 Ω, `combine_snp` wrote the main Touchstone file and then stopped with a Python error. The `_dc` and `_deembedded` files are now written, with one impedance per port in the option line (`# GHz S DB R 50 100`), as the main file always had it. Files of models with one port impedance don't change.
+
 ## From 13 December 2026 (0.17.0)
 
 ### Breaking change

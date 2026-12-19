@@ -1091,7 +1091,7 @@ utilities.create_elmer_run_script(sim_path, settings)
 ```
 Both funnel into the same `create_model()` engine (§4), gated by `settings['elmer']`. Documented
 behavioral differences: Elmer's EM solver always solves *all* defined ports in one run (no
-per-excitation skip trick), has no adaptive-frequency-sweep equivalent, and has no sheet resistors,
+per-excitation skip trick), has no adaptive-frequency-sweep equivalent, and has no
 multielement or tube ports, or port walls — those are Palace only (a port wall in an Elmer model
 stops with an error). The EM linear solver is direct (MUMPS) by default; `settings['iterative'] =
 True` selects the iterative recipe (order 2). Results are Elmer's `scalar_results`, which
