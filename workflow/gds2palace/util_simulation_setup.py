@@ -95,6 +95,9 @@ STACKED_EDGE_CELLSIZE = 5e-6
 # default 1), before the HXT algorithm.
 DELAUNAY_RETRIES = 2
 
+# Processor threads for gmsh 5 and newer. Only the 1D and 2D mesh get faster with threads, and more than 8 gave nothing.
+MAX_MESH_THREADS = 8
+
 # Neither Palace nor Elmer (both FEM continuum solvers) can represent a literal ideal-conductor
 # 3D volume - a PEC via is instead approximated with this fixed, very high but finite
 # conductivity domain material. Matches the ad hoc "LOWLOSS" workaround already used in
@@ -2042,6 +2045,19 @@ def create_palace (excite_ports, settings):
 
 
 
+def mesh_threads ():
+    """Number of processor threads for gmsh. Its own default is 1. With gmsh 5 and Mesh.Algorithm3D = 1, the mesh is the
+    same for any number of threads. With gmsh 4 threads gave another mesh on every run, and sometimes a crash, so it
+    stays at 1 there."""
+    if gmsh.GMSH_API_VERSION_MAJOR < 5:
+        return 1
+    try:
+        cores = len(os.sched_getaffinity(0))   # Linux: only the cores this process may use, e.g. in a container or batch job
+    except AttributeError:
+        cores = os.cpu_count() or 1
+    return min(MAX_MESH_THREADS, cores)
+
+
 def create_model (excite_ports, settings):
     """Create output file for Palace or Elmer
 
@@ -2476,6 +2492,7 @@ def create_model (excite_ports, settings):
 
     gmsh.initialize()
     gmsh.option.setNumber("General.Verbosity", 5)
+    gmsh.option.setNumber("General.NumThreads", mesh_threads())
 
     # Define tolerance so that we don't tun into numerical precision issue
     # Our unit is in microns and the smallest real structure seems to be MIM dielectric thickness at 40 nm
