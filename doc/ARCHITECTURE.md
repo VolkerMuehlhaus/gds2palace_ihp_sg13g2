@@ -490,7 +490,8 @@ utilities.create_run_script(sim_path)
      `apply_port_walls()` (cuts the port gaps into the lines), `standard_records()`.
      `via_ports_in_pec_walls()` stops a model whose via port would be shorted by a PEC wall. An
      Elmer model with a port wall stops with `PortWallError` — port walls are Palace only.
-  3. `gmsh.initialize()`, creates a fresh gmsh model.
+  3. `gmsh.initialize()`, creates a fresh gmsh model. `mesh_threads()` sets gmsh's number of threads: up to 8
+     with gmsh 5 and newer, where the mesh doesn't depend on it, 1 with gmsh 4.
   4. `add_metal_volumes(...)` — turns each drawn polygon into a gmsh 3D volume or 2D
      surface depending on the corresponding XML `<Layer>` type (via / dielectric-brick / sheet /
      planar metal). The shapes of a conductor layer are joined in 2D first (shapely union),

@@ -22,6 +22,13 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 19 December 2026 (0.17.2)
+
+### Changed
+
+**Faster meshing with gmsh 5**  
+With gmsh 5, gds2palace now meshes on several processor cores, up to 8. The butler matrix example is created in half the time. Small models and thermal models of a whole chip gain less. The mesh is the same as with one core. There is nothing to set. New installations get gmsh 5 by themselves; `pip install --upgrade gmsh` updates an older one. With gmsh 4, meshing stays on one core, because several cores gave a slightly different mesh on each run there.
+
 ## From 18 December 2026 (0.17.1)
 
 ### New
