@@ -79,19 +79,31 @@ for each round the versions released or current at that time. Newer versions of 
 usually work with the rest too: each package names the oldest versions of the other tools
 it needs, so pip doesn't install a combination that is too old.
 
-| Tool | Round 2026-12 (14 December 2026) |
-|---|---|
-| gds2palace | 0.16.0 |
-| setupEM (with setupThermal) | 0.26.0 |
-| gds2palace_mcp | 0.11.4 |
-| gds_prepare_for_EM | 1.10.1 |
-| gds_viewer | 0.3.0 |
-| plot_snp | 0.1.0 |
-| snp2le | 0.2.2 |
-| chiplet_xml_composer | 0.6.0 |
-| klayout_em_export | 0.9.1 |
-| gds2openEMS | 0.10.0 |
-| lumpedmodel | 1.1 |
+| Tool | Round 2026-12b (19 December 2026) | Round 2026-12 (14 December 2026) |
+|---|---|---|
+| gds2palace | 0.17.1 | 0.16.0 |
+| setupEM (with setupThermal) | 0.27.0 | 0.26.0 |
+| gds2palace_mcp | 0.11.4 | 0.11.4 |
+| gds_prepare_for_EM | 1.10.1 | 1.10.1 |
+| gds_viewer | 0.3.0 | 0.3.0 |
+| plot_snp | 0.1.0 | 0.1.0 |
+| snp2le | 0.2.2 | 0.2.2 |
+| chiplet_xml_composer | 0.6.0 | 0.6.0 |
+| klayout_em_export | 0.9.1 | 0.9.1 |
+| gds2openEMS | 0.10.0 | 0.10.0 |
+| lumpedmodel | 1.1 | 1.1 |
+| gmsh, the mesher (pip installs it with gds2palace) | 5.0.0 | 4.15.2 |
+
+How round 2026-12b was tested: the same way as round 2026-12, see below, with gds2palace 0.17.1
+and setupEM 0.27.0. pip found no conflicts and the tests passed. Two tests of gds2palace_mcp
+0.11.4 name stackup files from before gds2palace 0.17.0; with the tests of its main branch, all
+pass.
+
+This round has a new major version of gmsh. Seven of the example models in
+[`workflow/`](../workflow/) were meshed with gmsh 4.15.2 and 5.0.0 on Windows: the meshes have
+the same conductors, volumes and ports, the same quality, and practically the same number of
+elements. On Linux, nine of them were meshed with gmsh 5.0.0 only, without errors. No solver
+run was compared.
 
 How round 2026-12 was tested: gds2palace, setupEM, gds2palace_mcp, gds_prepare_for_EM,
 gds_viewer, plot_snp and snp2le were installed from PyPI into one new Python 3.13 environment on
