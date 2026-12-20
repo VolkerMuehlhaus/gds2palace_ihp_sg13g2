@@ -50,6 +50,7 @@ from its own preferences. A file saved by setupEM contains all settings.
 | `saved_values` | The settings of the model, described below. |
 | `ports` | The ports, described below. If the key is missing, the model has no ports. |
 | `elmer_mode` | `true` if the model is for Elmer instead of Palace. If the key is missing, the model is for Palace. |
+| `simulator` | The simulator by its name, only if the model is for another one than Palace or Elmer, for example `"openems"`. gds2palace and setupEM don't write this key. A program that doesn't have the simulator should say so and not open the file as a Palace model. setupEM does that in versions after 0.27.0; earlier versions ignore the key. |
 | `written_with` | The name of the model script that setupEM wrote from this file, in the same folder. |
 | `model_script` | The model script that belongs to this file, relative to the file's folder (since setupEM 0.18.1). A later export uses it to keep the script's settings. |
 
@@ -168,6 +169,8 @@ has port walls. If a setupEM file already exists, it updates that file and keeps
 
 EMStudio writes the same keys as klayout_em_export. It also keeps the settings of an existing file.
 
+Every program that updates an existing file should keep the keys it does not know: another program may need them.
+
 ## Known problems
 
 - setupEM opens a file without the `application` key without loading anything and without a message.
@@ -177,6 +180,8 @@ EMStudio writes the same keys as klayout_em_export. It also keeps the settings o
   comment in its code says relative. All readers accept both kinds of path.
 - When klayout_em_export exports a region again, it replaces the whole port list of the existing `.simcfg` file.
   Changes that the user made to the ports in setupEM are lost, without a warning.
+- If the file is still open in setupEM when the plug-in writes it again, setupEM 0.27.0 and earlier keep the old ports
+  and write them back with File > Save. Later versions say that the file was changed, and ask.
 - klayout_em_export can read a top-level key `ground` when it imports pieces, but no program writes it there. The
   ground points are written inside the `pieces` section.
 - When a port wall's ports are gone from the layout, klayout_em_export removes that side's port wall from
