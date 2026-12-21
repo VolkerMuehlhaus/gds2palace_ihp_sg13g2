@@ -381,7 +381,7 @@ layer with an EM layer, so one drawn resistor is a sheet for EM and a body for h
 A thermal-only layer needs a thickness and a material with a thermal conductivity. The rules are in
 [Thermal-only layers](XML_stackup_format.md#thermal-only-layers).
 
-Two more items arrive with 4.0:
+Three more items arrive with 4.0:
 
 - **Temperature coefficients.** The resistance of metals and resistors rises with temperature. Before, a file could
   only write that as an expression with a temperature variable in each `Conductivity`, which gives a value, not a
@@ -390,6 +390,10 @@ Two more items arrive with 4.0:
   [Temperature coefficients](XML_stackup_format.md#temperature-coefficients).
 - **Simulators.** `<Stackup Simulators="palace elmer openems">` names the simulators a stackup is made for. Before,
   only the file name said it (FEM, FDTD). A model for another simulator gives a warning.
+- **Temperature unit of tables.** The points of a thermal conductivity table were always in kelvin, while designers
+  and PDKs think in °C. `<Table TemperatureUnit="C">` now gives them in °C. A table without the attribute stays in
+  kelvin, so no older table changes its meaning, also when it is copied into a newer file. See
+  [Tables](XML_stackup_format.md#tables-thermal-conductivity).
 
 ## Trying it yourself
 

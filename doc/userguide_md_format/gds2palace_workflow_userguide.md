@@ -1407,6 +1407,8 @@ For a thermal run, every `<Material>` needs a thermal conductivity. Only steady-
 </Tables>
 ```
 
+The point temperatures of this table are in kelvin. With `<Table TemperatureUnit="C">` (stackup format 4.0, gds2palace 0.18.0) they are in °C; a table without `TemperatureUnit` is always in kelvin.
+
 - `ThermalConductivity.xy` and `ThermalConductivity.z` give one value for the lateral directions (x and y) and one for the vertical direction (z), for materials that conduct heat better along the wafer than through it, e.g. a laminate (gds2palace 0.13.0 and newer). `ThermalConductivityTable.xy` and `.z` do the same with tables. The plain `ThermalConductivity` stays the value for all directions and is used for a direction without its own value. Elmer gets them as a diagonal tensor, `Heat Conductivity(3)`.
 
 ```xml

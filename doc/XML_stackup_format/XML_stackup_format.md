@@ -622,6 +622,29 @@ constant `ThermalConductivity`).
 </Tables>
 ```
 
+| Attribute | Element | Required | Default | Meaning |
+|---|---|---|---|---|
+| `Name` | `<Table>` | yes | — | Name that `ThermalConductivityTable` refers to. |
+| `TemperatureUnit` | `<Table>` | no | `K` | Unit of the table's `Temperature` values: `C` for °C or `K` for kelvin (`schemaVersion="4.0"`, stackup reader 1.12.0). |
+| `Temperature` | `<Point>` | yes | — | Temperature, in the table's `TemperatureUnit`. |
+| `Value` | `<Point>` | yes | — | Thermal conductivity in W/(m·K) at that temperature. |
+
+A table without `TemperatureUnit` is in kelvin, as all tables were before format 4.0, so existing files keep their
+meaning. The unit belongs to the table, not to the file: a table copied from an older file into a 4.0 file, or by
+chiplet_xml_composer, still says what its numbers are. The same table in °C:
+
+```xml
+<Table Name="Si_k_vs_T" TemperatureUnit="C">
+  <Point Temperature="-23.15" Value="170"/>
+  <Point Temperature="26.85" Value="148"/>
+  <Point Temperature="76.85" Value="130"/>
+</Table>
+```
+
+The reader converts the points to kelvin (`thermal_table.points`), so Elmer gets the same input for either unit.
+gds2palace 0.17 and older don't know `TemperatureUnit`: they warn that the attribute is unknown and that the file is
+newer than they are, and read the numbers as kelvin.
+
 ```xml
 <Material Name="Substrate" Type="Semiconductor" Permittivity="11.9" Conductivity="2.0"
           ThermalConductivityTable="Si_k_vs_T" Color="01e0ff"/>
@@ -686,10 +709,10 @@ outside them, so this gives the same values as the separate tables. With
 `fill_factor_correction`, the conductivity of a merged via array is scaled by its fill factor in
 every direction. The reader gives the values per direction as `material.thermal_xyz`.
 
-**Stackup Editor.** In the Materials tab, the Thermal Cond. and Thermal Table cells have a
-**…** button. It opens a dialog with the values per direction ("Same in all directions" or
-"Lateral and vertical"). A direction-dependent material shows a summary in these
-cells, e.g. `0.9 · z 0.3`; double-click it or use **…** to edit it.
+**Stackup Editor.** In the Materials tab, the Thermal Cond. cell has a **…** button. It opens a
+dialog with the values per direction ("Same in all directions" or "Lateral and vertical"), each a
+constant or a table. A direction-dependent material shows a summary in the cell, e.g.
+`0.9 · z 0.3`; double-click it or use **…** to edit it.
 
 ## `<Variables>`
 
@@ -821,7 +844,7 @@ R(T) = R(TNom) · (1 + TC1 · (T − TNom) + TC2 · (T − TNom)²)
 <Material Name="TFR"    Type="Resistor"  Rs="25" TC1="..." TC2="..." TNom="25" TMin="-40" TMax="125" />
 ```
 
-- Temperatures are in °C, as in SPICE and in PDK data. The points of the [thermal conductivity tables](#tables-thermal-conductivity) are in Kelvin.
+- Temperatures are in °C, as in SPICE and in PDK data. [Thermal conductivity tables](#tables-thermal-conductivity) state their unit with `TemperatureUnit`.
 - With `TC1` or `TC2`, `TNom`, `TMin` and `TMax` are required: `TMin` and `TMax` are the range where the data is
   valid, with `TNom` in it. Without coefficients, the values don't depend on temperature.
 - Vias are materials like the metals, so their materials can have coefficients too.
