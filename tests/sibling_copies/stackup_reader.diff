@@ -25,6 +25,8 @@
 -#              dielectric_layers_list.find_priority_overlap_pairs() for the Stackup Preview
 +#              dielectric_layers_list.find_priority_overlap_pairs() for the Stackup Preview. Same as gds2palace's reader.
 @@
++#              Same as gds2palace's reader; openEMS models always leave such a layer out.
+@@
 -# directly on metal_layer.material by util_simulation_setup.py/util_elmer.py, bypassing
 +# directly on metal_layer.material by util_simulation_setup.py, bypassing
 @@
@@ -57,13 +59,18 @@
 @@
 -    self.xml_filename = None  # stackup file name, set by read_substrate()
 @@
+-    em.xml_filename = self.xml_filename
+@@
 -        # Elmer interpolates between neighbouring points, so they must be in ascending temperature
 +        # a table is interpolated between neighbouring points, so they must be in ascending temperature
 @@
--    materials_list, dielectrics_list, metals_list = parse_substrate(substrate_root, variable_overrides)
++    # openEMS models never have thermal-only layers (Type="thermal", schema 3.3): they are left out here,
++    # because model scripts use metals_list directly (layer numbers for read_gds(), geometry, mesh lines).
++    # The Stackup Editor calls parse_substrate() and still shows them.
+@@
 -    metals_list.xml_filename = XML_filename
 -    return materials_list, dielectrics_list, metals_list
-+    return parse_substrate(substrate_root, variable_overrides)
++    return materials_list, dielectrics_list, metals_list.without_thermal_layers()
 @@
 -  # layers are found by name (Reference, port and heat source target layers), so a name must be unique
 +  # layers are found by name (Reference, port and target layers), so a name must be unique

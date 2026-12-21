@@ -56,6 +56,9 @@
 -      f" {FORMAT_32_COMMENT_PREFIX} ({', '.join(features)}) require gds2palace util_stackup_reader.py "
 +      f" {FORMAT_32_COMMENT_PREFIX} ({', '.join(features)}) require gds2openEMS util_stackup_reader.py "
 @@
+-      f" {FORMAT_33_COMMENT_PREFIX} (thermal-only layers) require gds2palace util_stackup_reader.py "
++      f" {FORMAT_33_COMMENT_PREFIX} (thermal-only layers) require gds2openEMS util_stackup_reader.py "
+@@
 -     to the reader), this one is load-bearing: the Elmer thermal-solver consumer
 -     (gds2palace's util_simulation_setup.py) emits points in whatever order
 -     util_stackup_reader.thermal_table.points iterates, with no sorting of its own, so an
