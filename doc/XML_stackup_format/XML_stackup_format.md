@@ -42,17 +42,24 @@ on it) — but `read_substrate()` does print a warning if a file declares a `sch
 newer than `util_stackup_reader.SUPPORTED_SCHEMA_VERSION` (currently `"4.0"`), since such a
 file may use attributes this version of the reader doesn't know about yet.
 
-**Simulators.** `<Stackup Simulators="palace elmer openems">` names the simulators a stackup is made for
-(schemaVersion 4.0, stackup reader 1.12.0): `palace`, `elmer` (Elmer EM) and `openems`, separated by spaces or
-commas, in any case. A model for another simulator is still built, with a warning, because the designer chooses the
-stackup:
+**Simulators.** `<Stackup Simulators="FDTD FEM_EM FEM_thermal">` names the kinds of simulation a stackup is made
+for (schemaVersion 4.0, stackup reader 1.12.0), separated by spaces or commas, in any case:
+
+| Value | Kind of simulation | Used by |
+|---|---|---|
+| `FDTD` | FDTD, EM models | openEMS (gds2openEMS) |
+| `FEM_EM` | FEM, EM models | Palace, Elmer as EM solver |
+| `FEM_thermal` | FEM, thermal models | Elmer thermal models |
+
+The kind, not the simulator, decides what a stackup must look like: an FDTD stackup models some layers differently
+from a FEM stackup (MIM dielectric, conductors), and a thermal model needs the thermal conductivities. A model of
+another kind is still built, with a warning, because the designer chooses the stackup:
 
 ```
-WARNING: the stackup is made for openems, not for palace: results may be wrong or the model may not mesh
+WARNING: the stackup is made for FDTD, not for FEM (EM) models: results may be wrong or the model may not mesh
 ```
 
-Without the attribute, nothing is checked. Thermal models are not named: whether a stackup suits them follows from
-the thermal conductivities of its materials. The attribute is in `metals_list.simulators` (a list, or None).
+Without the attribute, nothing is checked. The attribute is in `metals_list.simulators` (a list, or None).
 
 **Header comments.** A file saved with the Stackup Editor (setupEM, gds2openEMS) starts with comments: a generator
 stamp and, between two separator lines, the file description followed by `Last changed: YYYY-MM-DD`, the date of the

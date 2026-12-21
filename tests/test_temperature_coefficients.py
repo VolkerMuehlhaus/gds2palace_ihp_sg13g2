@@ -3,7 +3,8 @@
 TC1/TC2 with TNom/TMin/TMax (degC) on a Conductor or Resistor material, as in SPICE:
 R(T) = R(TNom) * (1 + TC1*dT + TC2*dT^2), so Rs scales with that factor and Conductivity with its inverse.
 settings['temperature'] (degC) sets the model temperature; without it the stackup values are used unchanged.
-<Stackup Simulators="..."> names the simulators a stackup is made for; another simulator gives a warning.
+<Stackup Simulators="FDTD FEM_EM FEM_thermal"> names the kinds of simulation a stackup is made for; another kind
+gives a warning.
 
     python -m pytest tests/test_temperature_coefficients.py
 """
@@ -101,20 +102,26 @@ def test_coefficients_only_on_conductor_and_resistor(capsys):
 
 
 def test_known_attributes():
-    xml = ET.fromstring(STACKUP.format(cu_tc=CU_TC, simulators='Simulators="palace openems"'))
+    xml = ET.fromstring(STACKUP.format(cu_tc=CU_TC, simulators='Simulators="FEM_EM FDTD"'))
     assert stackup_reader.find_unknown_names(xml) == []
 
 
 def test_simulators(capsys):
-    _, _, metals = parse(simulators='Simulators="Palace, openEMS"')
-    assert metals.simulators == ["palace", "openems"]
-    assert stackup_reader.simulator_note(metals, "palace") is None
-    assert "made for palace, openems, not for elmer" in stackup_reader.simulator_note(metals, "elmer")
-    assert metals.without_thermal_layers().simulators == ["palace", "openems"]
+    _, _, metals = parse(simulators='Simulators="fem_em, FDTD"')
+    assert metals.simulators == ["FEM_EM", "FDTD"]                     # spelled as the format does
+    for simulator in ("FEM_EM", "palace", "elmer", "FDTD", "openEMS"):
+        assert stackup_reader.simulator_note(metals, simulator) is None
+    note = stackup_reader.simulator_note(metals, "elmer_thermal")
+    assert "made for FEM (EM), FDTD, not for FEM (thermal) models" in note
+    assert stackup_reader.simulator_note(metals, "FEM_thermal") == note
+    assert metals.without_thermal_layers().simulators == ["FEM_EM", "FDTD"]
+    _, _, metals = parse(simulators='Simulators="FEM_thermal"')
+    assert "made for FEM (thermal), not for FDTD models" in stackup_reader.simulator_note(metals, "openems")
     _, _, metals = parse()
-    assert metals.simulators is None and stackup_reader.simulator_note(metals, "elmer") is None
-    parse(simulators='Simulators="palace hfss"')
-    assert 'unknown simulator "hfss"' in capsys.readouterr().out
+    assert metals.simulators is None and stackup_reader.simulator_note(metals, "FEM_EM") is None
+    _, _, metals = parse(simulators='Simulators="FEM_EM palace"')        # simulator names are not kinds
+    assert metals.simulators == ["FEM_EM", "palace"]
+    assert 'unknown kind of simulation "palace"' in capsys.readouterr().out
 
 
 def palace_model(tmp_path, settings_extra, simulators=""):
@@ -162,5 +169,5 @@ def test_palace_model_at_a_temperature(tmp_path, capsys):
 
 
 def test_palace_model_warns_for_another_simulator(tmp_path, capsys):
-    palace_model(tmp_path, {}, simulators='Simulators="openems"')
-    assert "made for openems, not for palace" in capsys.readouterr().out
+    palace_model(tmp_path, {}, simulators='Simulators="FDTD FEM_thermal"')
+    assert "made for FDTD, FEM (thermal), not for FEM (EM) models" in capsys.readouterr().out

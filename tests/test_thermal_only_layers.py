@@ -6,6 +6,7 @@ Checks the physical groups of small models, stopped where meshing would start.
     python -m pytest tests/test_thermal_only_layers.py
 """
 import os
+import sys
 
 import gdstk
 import gmsh
@@ -185,6 +186,16 @@ def test_a_heat_source_can_target_a_thermal_only_layer(tmp_path):
     heat = sum(value for name, value in volumes.items() if "source_203" in name)
     assert heat == pytest.approx(2 * 2 * 0.5)                               # z range of the target layer
     assert body + heat == pytest.approx(FILM_AREA * 0.5)                    # the heat source inside the body
+
+
+def test_a_thermal_model_warns_for_a_stackup_made_for_em_only(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sys.modules[__name__], "STACKUP",
+                        STACKUP.replace('schemaVersion="4.0"', 'schemaVersion="4.0" Simulators="FDTD FEM_EM"'))
+    physical_groups(tmp_path)
+    assert "made for FDTD, FEM (EM), not for FEM (thermal) models" in capsys.readouterr().out
+    (tmp_path / "em").mkdir()
+    physical_groups(tmp_path / "em", em=True)                         # an EM model: no warning
+    assert "made for" not in capsys.readouterr().out
 
 
 def test_an_em_model_leaves_thermal_only_layers_out(tmp_path):

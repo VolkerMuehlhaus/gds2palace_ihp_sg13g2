@@ -6,7 +6,7 @@ This is an (incomplete) list of changes and new features.
 
 The main new features of the last months, with the version that brought them:
 
-- **Stackup format 4.0**: thermal-only layers (a thin film resistor as a sheet for EM and a body with a heat source for thermal simulations), temperature coefficients of metals and resistors, the simulators a stackup is made for, and thermal conductivity tables in °C (0.18.0)
+- **Stackup format 4.0**: thermal-only layers (a thin film resistor as a sheet for EM and a body with a heat source for thermal simulations), temperature coefficients of metals and resistors, the kinds of simulation a stackup is made for (FDTD, FEM for EM, FEM for thermal), and thermal conductivity tables in °C (0.18.0)
 - **Stackups for IHP's default chip height of 300 µm**, with a **breaking change**: the SG13CMOS5L and IntM4TM2 stackup files have new names (0.17.0)
 - **Heat sources of the dies in an assembly**: each die's thermal export placed in the assembly and merged into one thermal map (0.16.0)
 - **Assemblies of chips**: each chip exactly as large as drawn, chips that are not in the layout left out, and a stackup of IHP's IntM4TM2 interposer (0.15.0)
@@ -34,7 +34,7 @@ A stackup layer can now have `Type="thermal"` (stackup format 4.0). Such a layer
 A material can give `TC1`, `TC2`, `TNom` and the valid range `TMin`..`TMax` (°C) for its conductivity or sheet resistance, as in a SPICE resistor model. `settings['temperature']` (°C) builds the model at that temperature; without it nothing changes. Outside the valid range, the log shows a warning. See [Temperature coefficients](XML_stackup_format/XML_stackup_format.md#temperature-coefficients).
 
 **Simulators of a stackup**  
-`<Stackup Simulators="palace elmer openems">` names the simulators a stackup is made for. A model for another simulator is still built, with a warning in the log.
+`<Stackup Simulators="FDTD FEM_EM FEM_thermal">` names the kinds of simulation a stackup is made for: FDTD (openEMS), FEM for EM models (Palace, Elmer) and FEM for thermal models. A model of another kind is still built, with a warning in the log.
 
 **Thermal conductivity tables in °C**  
 `<Table TemperatureUnit="C">` gives the temperatures of a table in °C. A table without it stays in kelvin, so existing tables keep their meaning, also when copied into another file. gds2palace 0.17 and older read the numbers as kelvin, with a warning. See [Tables](XML_stackup_format/XML_stackup_format.md#tables-thermal-conductivity).

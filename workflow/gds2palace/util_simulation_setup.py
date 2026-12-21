@@ -2220,12 +2220,13 @@ def create_model (excite_ports, settings):
         metals_list = metals_list.without_thermal_layers()
         if metals_list is not settings['metals_list']:
             settings = dict(settings, metals_list=metals_list)
+    # the kinds of simulation the stackup names (Simulators="FDTD FEM_EM FEM_thermal"): a warning only, the
+    # designer chooses the stackup
+    note = util_stackup_reader.simulator_note(
+        metals_list, 'FEM_thermal' if get_optional_setting(settings, "elmer_thermal", False) else 'FEM_EM')
+    if note:
+        print(note)
     if not get_optional_setting(settings, "elmer_thermal", False):
-        # the simulators the stackup names (Simulators="..."): a warning only, the designer chooses the stackup
-        note = util_stackup_reader.simulator_note(
-            metals_list, 'elmer' if get_optional_setting(settings, 'elmer', False) else 'palace')
-        if note:
-            print(note)
         # temperature coefficients of conductivity and Rs (stackup format 4.0) at the model temperature in degC.
         # Without settings['temperature'], the values of the stackup are used as they are.
         temperature = get_optional_setting(settings, "temperature", None)

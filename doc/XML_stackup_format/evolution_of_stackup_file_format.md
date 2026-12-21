@@ -388,8 +388,9 @@ Three more items arrive with 4.0:
   function of temperature. Now a material carries `TC1`, `TC2`, `TNom` and the valid range `TMin`..`TMax` in °C, as
   in a SPICE resistor model, and `settings['temperature']` sets the temperature of a model. See
   [Temperature coefficients](XML_stackup_format.md#temperature-coefficients).
-- **Simulators.** `<Stackup Simulators="palace elmer openems">` names the simulators a stackup is made for. Before,
-  only the file name said it (FEM, FDTD). A model for another simulator gives a warning.
+- **Simulators.** `<Stackup Simulators="FDTD FEM_EM FEM_thermal">` names the kinds of simulation a stackup is made
+  for: FDTD, FEM for EM models, FEM for thermal models. Before, only the file name said it (FEM, FDTD). A model of
+  another kind gives a warning.
 - **Temperature unit of tables.** The points of a thermal conductivity table were always in kelvin, while designers
   and PDKs think in °C. `<Table TemperatureUnit="C">` now gives them in °C. A table without the attribute stays in
   kelvin, so no older table changes its meaning, also when it is copied into a newer file. See
