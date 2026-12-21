@@ -42,6 +42,18 @@ on it) — but `read_substrate()` does print a warning if a file declares a `sch
 newer than `util_stackup_reader.SUPPORTED_SCHEMA_VERSION` (currently `"3.3"`), since such a
 file may use attributes this version of the reader doesn't know about yet.
 
+**Simulators.** `<Stackup Simulators="palace elmer openems">` names the simulators a stackup is made for
+(schemaVersion 3.3, stackup reader 1.12.0): `palace`, `elmer` (Elmer EM) and `openems`, separated by spaces or
+commas, in any case. A model for another simulator is still built, with a warning, because the designer chooses the
+stackup:
+
+```
+WARNING: the stackup is made for openems, not for palace: results may be wrong or the model may not mesh
+```
+
+Without the attribute, nothing is checked. Thermal models are not named: whether a stackup suits them follows from
+the thermal conductivities of its materials. The attribute is in `metals_list.simulators` (a list, or None).
+
 **Header comments.** A file saved with the Stackup Editor (setupEM, gds2openEMS) starts with comments: a generator
 stamp and, between two separator lines, the file description followed by `Last changed: YYYY-MM-DD`, the date of the
 last save. `read_file_description()` returns the description with the date, and setupEM shows both. They are
@@ -76,6 +88,8 @@ elements later in the file.
 | `DielectricLossTangent`     | no       | `0`     | Loss tangent. |
 | `Conductivity`               | no       | `0`     | Conductivity in S/m. Used for `Conductor`/`Semiconductor` materials. |
 | `Rs`                        | no       | `0`     | Sheet resistance in Ω/square. Used for `Resistor` materials (paired with a zero-thickness `Type="sheet"` layer). |
+| `TC1`, `TC2`                | no       | `0`     | Temperature coefficients of the resistance, in 1/K and 1/K², for `Conductor` and `Resistor` materials (schemaVersion 3.3). See [Temperature coefficients](#temperature-coefficients). |
+| `TNom`, `TMin`, `TMax`      | with `TC1`/`TC2` | — | In °C: the temperature at which `Conductivity` or `Rs` is given, and the valid range of the coefficients. |
 | `Density`                   | no       | `1`     | Mass density, used by thermal simulation setup. |
 | `ThermalConductivity`        | no       | `0`     | Constant thermal conductivity, used by thermal simulation setup. |
 | `ThermalConductivityTable`   | no       | —       | Name of a `<Table>` (see [Tables](#tables-thermal-conductivity) below) to use instead of a constant value, for temperature-dependent conductivity. |
@@ -792,6 +806,32 @@ supported.
 **Integer attributes:** GDSII layer numbers (`<Layer Layer="...">`, `<DerivedLayer Layer="...">`,
 `<Operand Layer="...">`, `<Dielectric Boundary="...">`) are integers — an expression resolving
 to a non-integer value used in one of these attributes is an error, not a silent truncation.
+
+## Temperature coefficients
+
+The resistance of metals and resistors changes with temperature. A `Conductor` or `Resistor` material can give its
+temperature coefficients as in a SPICE resistor model (schemaVersion 3.3, stackup reader 1.12.0):
+
+R(T) = R(TNom) · (1 + TC1 · (T − TNom) + TC2 · (T − TNom)²)
+
+`Rs` changes with this factor, `Conductivity` with its inverse. `Conductivity` and `Rs` are the values at `TNom`.
+
+```xml
+<Material Name="Metal1" Type="Conductor" Conductivity="21640000" TC1="3.4e-3" TNom="26.85" TMin="-40" TMax="125" />
+<Material Name="TFR"    Type="Resistor"  Rs="25" TC1="..." TC2="..." TNom="25" TMin="-40" TMax="125" />
+```
+
+- Temperatures are in °C, as in SPICE and in PDK data. The points of the [thermal conductivity tables](#tables-thermal-conductivity) are in Kelvin.
+- With `TC1` or `TC2`, `TNom`, `TMin` and `TMax` are required: `TMin` and `TMax` are the range where the data is
+  valid, with `TNom` in it. Without coefficients, the values don't depend on temperature.
+- Vias are materials like the metals, so their materials can have coefficients too.
+- The model temperature is `settings['temperature']` in °C. Without it, the values of the stackup are used as they
+  are, so existing models don't change. With it, the log names the materials that changed. A temperature outside
+  `TMin`..`TMax` of a material gives a warning, and the value is extrapolated.
+- Thermal models don't use the coefficients.
+
+In Python, `material.sigma_at(T)` and `material.Rs_at(T)` give the values at a temperature, and
+`materials_list.at_temperature(T)` a copy of the materials list at that temperature.
 
 ## What `read_substrate()` returns
 

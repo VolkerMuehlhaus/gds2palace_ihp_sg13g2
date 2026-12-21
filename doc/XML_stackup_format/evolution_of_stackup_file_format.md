@@ -381,6 +381,16 @@ layer with an EM layer, so one drawn resistor is a sheet for EM and a body for h
 A thermal-only layer needs a thickness and a material with a thermal conductivity. The rules are in
 [Thermal-only layers](XML_stackup_format.md#thermal-only-layers).
 
+Two more items arrive with 3.3:
+
+- **Temperature coefficients.** The resistance of metals and resistors rises with temperature. Before, a file could
+  only write that as an expression with a temperature variable in each `Conductivity`, which gives a value, not a
+  function of temperature. Now a material carries `TC1`, `TC2`, `TNom` and the valid range `TMin`..`TMax` in °C, as
+  in a SPICE resistor model, and `settings['temperature']` sets the temperature of a model. See
+  [Temperature coefficients](XML_stackup_format.md#temperature-coefficients).
+- **Simulators.** `<Stackup Simulators="palace elmer openems">` names the simulators a stackup is made for. Before,
+  only the file name said it (FEM, FDTD). A model for another simulator gives a warning.
+
 ## Trying it yourself
 
 The example files in

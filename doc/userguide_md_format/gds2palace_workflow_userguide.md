@@ -589,6 +589,8 @@ Scripts from gds2palace before 0.9.0 use **settings['filled_metals']** instead. 
 
 **settings['fill_factor_correction']:** Only with merge_polygon_size > 0, or for vias merged before that store their fill factor (gds_prepare_for_EM 1.10.0 and newer). Merging a via array fills the gaps between the vias with via material, which overstates the via conductance. True scales the conductivity of each merged via by its fill factor (via area / merged area), so it conducts like the original array. Applies to EM and thermal models. Default is False  
 
+**settings['temperature']:** Temperature of the model in °C, for materials with temperature coefficients in the stackup (`TC1`, `TC2`, stackup format 3.3): their conductivity and sheet resistance are taken at this temperature. Outside the valid range given in the stackup, the log shows a warning. Without the setting, the values of the stackup are used as they are. EM models only  
+
 #### Script control and output files
 
 **settings['no_gui']:** Run script without showing gmsh user interface, useful for automated processing, default is False. On Linux without a display (no DISPLAY or WAYLAND_DISPLAY, e.g. over ssh or in a container), the gmsh user interface is always skipped.  
