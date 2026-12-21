@@ -3,7 +3,7 @@
 Volker Mühlhaus, volker@muehlhaus.com
 
 ---
-Document version: 2026-11-25
+Document version: 2026-12-21
 
 ## Contents
 [About this document](#about-this-document)  
@@ -17,6 +17,7 @@ Document version: 2026-11-25
 [Also arriving with schemaVersion "3.2": Thermal conductivity per direction](#also-arriving-with-schemaversion-32-thermal-conductivity-per-direction)  
 [Also arriving with schemaVersion "3.2": Allowed values of Variables](#also-arriving-with-schemaversion-32-allowed-values-of-variables)  
 [Also arriving with schemaVersion "3.2": Datatype per layer](#also-arriving-with-schemaversion-32-datatype-per-layer)  
+[Generation 5: Thermal-only layers (schemaVersion "3.3")](#generation-5-thermal-only-layers-schemaversion-33)  
 [Trying it yourself](#trying-it-yourself)  
 
 ## About this document
@@ -359,6 +360,26 @@ is read from that datatype, whatever the script passes, and two layers can share
 The Layers tab has a new **Datatype (optional)** column; an empty cell means "as set for the
 model", as before. The operands of a derived layer are written as `68/20`. The rules are in
 [Datatype](XML_stackup_format.md#datatype-which-gds-datatype-a-layer-is-read-from).
+
+## Generation 5: Thermal-only layers (schemaVersion "3.3")
+
+Until now, every drawn layer was in every model: EM and thermal. That fails where the two need different things from
+the same shape. A thin film resistor is best a resistive sheet in an EM model: its resistance then comes from the
+sheet resistance, and the mesh doesn't have to resolve a film of 80 nm. But a sheet has no volume, so a thermal model
+can't put a heat source into it. The same goes for layers that only hold heat sources, such as `HEAT_TRANSISTOR` and
+`HEAT_RESISTOR`: in an EM model, a shape drawn there would be a conductor that doesn't exist.
+
+`schemaVersion="3.3"` adds a fifth layer type, `thermal`. Such a layer exists only in Elmer thermal models, as a body
+like a conductor that can take a heat source. Palace, Elmer EM and openEMS models leave it out. It may share its GDS
+layer with an EM layer, so one drawn resistor is a sheet for EM and a body for heat:
+
+```xml
+<Layer Name="TFR"      Type="sheet"   Reference="Metal4" ReferenceEdge="Top" Material="TFR"         Layer="146" Zmin="0.1" Zmax="0.1" />
+<Layer Name="HEAT_TFR" Type="thermal" Reference="Metal4" ReferenceEdge="Top" Material="TFR_thermal" Layer="146" Zmin="0.1" Zmax="0.18" />
+```
+
+A thermal-only layer needs a thickness and a material with a thermal conductivity. The rules are in
+[Thermal-only layers](XML_stackup_format.md#thermal-only-layers).
 
 ## Trying it yourself
 

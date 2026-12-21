@@ -39,7 +39,7 @@ derived-layer examples using `AND`/`OR`/`NOT`).
 
 `schemaVersion` doesn't change how the reader parses a file (no attribute's meaning branches
 on it) — but `read_substrate()` does print a warning if a file declares a `schemaVersion`
-newer than `util_stackup_reader.SUPPORTED_SCHEMA_VERSION` (currently `"3.2"`), since such a
+newer than `util_stackup_reader.SUPPORTED_SCHEMA_VERSION` (currently `"3.3"`), since such a
 file may use attributes this version of the reader doesn't know about yet.
 
 **Header comments.** A file saved with the Stackup Editor (setupEM, gds2openEMS) starts with comments: a generator
@@ -187,8 +187,9 @@ dielectric an explicit `Reference` instead of relying on file order.
 
 ### `<Layers>`
 
-Drawn layers: metals, vias, sheet resistors, and dielectric "bricks" that are read from
-specific GDSII layer numbers instead of being implied by the dielectric stack.
+Drawn layers: metals, vias, sheet resistors, dielectric "bricks" that are read from
+specific GDSII layer numbers instead of being implied by the dielectric stack, and layers that only thermal
+models have.
 
 An optional `<Substrate Offset="..."/>` element shifts the z-position of every `<Layer>` by
 a fixed amount (used e.g. to place the drawn stack on top of a backside/substrate region
@@ -198,10 +199,10 @@ that is itself modeled with negative z). A negative `Offset` shifts the layers d
 | Attribute | Required | Default | Description |
 |-----------|----------|---------|--------------|
 | `Name`    | yes      | —       | Layer name, used for lookups (`getbylayername`) and in port definitions (`from_layername`/`to_layername` etc. elsewhere in the pipeline). Must be unique across `<Layers>`, and must not collide with a `<Dielectric>` name (see `Reference` below). |
-| `Type`    | yes      | —       | `conductor`, `via`, `dielectric`, or `sheet` (see below). |
+| `Type`    | yes      | —       | `conductor`, `via`, `dielectric`, `sheet`, or `thermal` (see below). |
 | `Material`| yes      | —       | References a `<Material>` by name, or the reserved keyword `"PEC"` (see below). |
 | `Zmin`    | yes      | —       | Bottom z-position — absolute, or an offset from `Reference`'s edge if `Reference` is set (see below). |
-| `Zmax`    | yes      | —       | Top z-position, same absolute-vs-offset rule as `Zmin`. A layer with `Zmax` equal to `Zmin` is a sheet, whatever its `Type`; the numbers are compared, so `Zmin="0.4" Zmax="0.40"` is a sheet too (stackup reader 1.10.0 and newer). |
+| `Zmax`    | yes      | —       | Top z-position, same absolute-vs-offset rule as `Zmin`. A layer with `Zmax` equal to `Zmin` is a sheet, whatever its `Type`; the numbers are compared, so `Zmin="0.4" Zmax="0.40"` is a sheet too (stackup reader 1.10.0 and newer). A `thermal` layer is the exception: it stops with an error. |
 | `Layer`   | yes      | —       | GDSII layer number. Also used as the target layer number for a [derived layer](#derivedlayers-boolean-operations-on-layers), in which case its geometry does not need to exist directly in the GDSII file. |
 | `Datatype` | no      | —       | GDS datatype this layer is read from. Without it: the datatypes given to `read_gds()`. See [Datatype](#datatype-which-gds-datatype-a-layer-is-read-from). |
 | `Reference` | no     | —       | Name of another `<Dielectric>` or `<Layer>` to position this layer relative to. When set, `Zmin`/`Zmax` are reinterpreted as offsets from the resolved reference edge instead of absolute z (positive = up). Dielectric and Layer names share one namespace for this lookup, so a name must not exist as both. |
@@ -218,6 +219,8 @@ Layer `Type` meanings:
   resistors) or `PEC` (ideal sheets such as `SUBGND`/`BACKSIDEGND`). With a `Conductor`
   material, the model setup stops with `Invalid material assignment: sheet layer ... must use a
   resistor material!`; a `Resistor` material on a layer with thickness stops it too.
+- **`thermal`** — a layer that only thermal models have (schemaVersion 3.3, stackup reader 1.12.0). See
+  [Thermal-only layers](#thermal-only-layers).
 
 > **Reserved keyword `Material="PEC"`:** valid on a `conductor`, `via`, or `sheet` layer with no
 > matching `<Material>` entry at all — it bypasses the `<Materials>` list entirely and is
@@ -242,6 +245,34 @@ Layer `Type` meanings:
   <Layer Name="RSIL"   Type="sheet"     Zmin="0.4"     Zmax="0.4"   Material="RSIL"   Layer="314"/>
 </Layers>
 ```
+
+#### Thermal-only layers
+
+A layer with `Type="thermal"` exists only in Elmer thermal models (schemaVersion 3.3, stackup reader 1.12.0 and
+newer). There it is a body like a conductor: the heat flows through it with the thermal conductivity of its material,
+and it can be the target layer of a heat source. Palace, Elmer EM and openEMS models leave it out, also where shapes
+are drawn on its GDS layer.
+
+- It is a volume: `Zmax` must be above `Zmin`.
+- Its material needs a thermal conductivity (`ThermalConductivity` or `ThermalConductivityTable`), or is `PEC`.
+- It may share its GDS layer with a layer for EM models. Every shape drawn there is then both: for example a thin
+  film resistor that is a resistive sheet in EM models and a body in thermal models.
+- It is no neighbor above or below of another layer. Where it touches or overlaps another body in a thermal model,
+  the heat simply flows across, as for a contact that passes through poly.
+
+```xml
+<Material Name="TFR" Type="Resistor" Rs="25" />
+<Material Name="TFR_thermal" Type="Conductor" ThermalConductivity="100" />
+...
+<Layer Name="TFR"      Type="sheet"   Reference="Metal4" ReferenceEdge="Top" Material="TFR"         Layer="146" Zmin="0.1" Zmax="0.1" />
+<Layer Name="HEAT_TFR" Type="thermal" Reference="Metal4" ReferenceEdge="Top" Material="TFR_thermal" Layer="146" Zmin="0.1" Zmax="0.18" />
+```
+
+Layers that only hold heat sources, such as `HEAT_TRANSISTOR` and `HEAT_RESISTOR` in the SG13G2 stackups, can be
+thermal-only too: nothing drawn on their GDS layer can then reach an EM model.
+
+An older reader (before 1.12.0) warns that the file is newer than it is, and doesn't know what such a layer is: it
+is then neither a conductor nor a via, sheet or dielectric.
 
 #### Reference-relative positioning (Layers)
 
@@ -775,7 +806,8 @@ materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate(XM
   (`dielectric_layers_list`).
 - `metals_list` — all `<Layer>` entries, sorted by z with above/below neighbors resolved
   (`metal_layers_list`). `metals_list.getlayernumbers()` is the layer list normally passed to
-  `gds_reader.read_gds()`.
+  `gds_reader.read_gds()`. It has the thermal-only layers too; `metals_list.without_thermal_layers()` is the list
+  of an EM model, without them, and the model setup uses it by itself.
 - `metals_list.derived_layers` — parsed `<DerivedLayers>` entries (empty if the XML has none).
   Not a separate return value, so this signature stays compatible with older 3-value call
   sites; `read_gds()` picks it up automatically from `metals_list` if not passed explicitly.

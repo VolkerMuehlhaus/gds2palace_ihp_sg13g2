@@ -2213,6 +2213,12 @@ def create_model (excite_ports, settings):
     materials_list = settings['materials_list']
     dielectrics_list = settings['dielectrics_list'] 
     metals_list = settings['metals_list'] 
+    # EM models leave out the thermal-only layers (Type="thermal" in the stackup), also when shapes are drawn on
+    # their GDS layer; the script's settings stay as they are
+    if not get_optional_setting(settings, "elmer_thermal", False) and hasattr(metals_list, "without_thermal_layers"):
+        metals_list = metals_list.without_thermal_layers()
+        if metals_list is not settings['metals_list']:
+            settings = dict(settings, metals_list=metals_list)
     allpolygons = settings['allpolygons'] 
     dielectrics_list, lines = dielectrics_in_layout(dielectrics_list, metals_list, allpolygons)
     for line in lines:

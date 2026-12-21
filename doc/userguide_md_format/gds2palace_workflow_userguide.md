@@ -345,7 +345,7 @@ Metals have been created as surfaces. All polygons on each layer are merged, if 
 
 You can also see two ports P1 and P2 created as surfaces. The outer simulation boundary is this example is a surface “Absorbing boundary” that is defined as absorbing boundary in the Palace config file.  
 
-When we are done with inspecting the model (which is optional, no user action is required!), the gmsh viewer window can be closed to proceed with meshing. After closing the gmsh geometry preview, the simulation model script will mesh these geometries, which can take a while and will show lots of status information on the command line. With gmsh 5 (gds2palace 0.17.2 and newer), meshing uses up to 8 processor cores.  
+When we are done with inspecting the model (which is optional, no user action is required!), the gmsh viewer window can be closed to proceed with meshing. After closing the gmsh geometry preview, the simulation model script will mesh these geometries, which can take a while and will show lots of status information on the command line. With gmsh 5 (gds2palace 0.18.0 and newer), meshing uses up to 8 processor cores.  
 
 When meshing is completed, the gmsh 3D viewer will be displayed again, showing the overall mesh.  
 
