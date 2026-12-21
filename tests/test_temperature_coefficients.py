@@ -1,4 +1,4 @@
-"""Temperature coefficients and Simulators (stackup reader 1.12.0, schemaVersion 3.3).
+"""Temperature coefficients and Simulators (stackup reader 1.12.0, schemaVersion 4.0).
 
 TC1/TC2 with TNom/TMin/TMax (degC) on a Conductor or Resistor material, as in SPICE:
 R(T) = R(TNom) * (1 + TC1*dT + TC2*dT^2), so Rs scales with that factor and Conductivity with its inverse.
@@ -18,7 +18,7 @@ import pytest
 from gds2palace import gds_reader, simulation_setup, stackup_reader
 
 STACKUP = '''<?xml version="1.0" encoding="UTF-8"?>
-<Stackup schemaVersion="3.3" {simulators}>
+<Stackup schemaVersion="4.0" {simulators}>
   <Materials>
     <Material Name="Oxide" Type="Dielectric" Permittivity="4.1" />
     <Material Name="Cu" Type="Conductor" Conductivity="5e7" {cu_tc} />

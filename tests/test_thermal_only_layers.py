@@ -1,4 +1,4 @@
-"""Thermal-only layers (stackup reader 1.12.0, schemaVersion 3.3): a <Layer Type="thermal"> is a body in thermal models
+"""Thermal-only layers (stackup reader 1.12.0, schemaVersion 4.0): a <Layer Type="thermal"> is a body in thermal models
 and is left out of EM models, also when shapes are drawn on its GDS layer. It can share its GDS layer with an EM layer
 (a resistor that is a sheet in EM models and a body in thermal models), and it can be the target of a heat source.
 Checks the physical groups of small models, stopped where meshing would start.
@@ -14,7 +14,7 @@ import pytest
 from gds2palace import gds_reader, simulation_setup, stackup_reader
 
 STACKUP = '''<?xml version="1.0" encoding="UTF-8"?>
-<Stackup schemaVersion="3.3">
+<Stackup schemaVersion="4.0">
   <Materials>
     <Material Name="Oxide" Type="Dielectric" Permittivity="4.1" ThermalConductivity="1.1" />
     <Material Name="Cu" Type="Conductor" Conductivity="5.8e7" ThermalConductivity="400" />
@@ -154,8 +154,8 @@ def test_a_stackup_without_thermal_only_layers_is_its_own_em_list(tmp_path):
     assert metals.without_thermal_layers() is metals
 
 
-def test_schema_version_3_3_is_known():
-    assert stackup_reader.SUPPORTED_SCHEMA_VERSION == "3.3"
+def test_schema_version_4_0_is_known():
+    assert stackup_reader.SUPPORTED_SCHEMA_VERSION == "4.0"
 
 
 @pytest.mark.parametrize("change", [

@@ -83,11 +83,11 @@
 #              misspelled Datatype or Priority was ignored without a message) and names the closest
 #              known one (check_unknown_names(), KNOWN_ATTRIBUTES);
 #              dielectric_layers_list.find_priority_overlap_pairs() for the Stackup Preview
-# 21 Dec 2026: 1.12.0: Type="thermal" on <Layer> (schema "3.3"): a layer that exists only in thermal models,
+# 21 Dec 2026: 1.12.0: Type="thermal" on <Layer> (schema "4.0"): a layer that exists only in thermal models,
 #              a body like a conductor there (metal_layer.is_thermal, and is_metal too); EM models leave it
 #              out (metal_layers_list.without_thermal_layers()). It is no neighbor above or below of another
 #              layer. Its Zmax must be above its Zmin, and its material needs a thermal conductivity.
-#              Also schema "3.3": temperature coefficients TC1/TC2 with TNom/TMin/TMax (degC) on Conductor and
+#              Also schema "4.0": temperature coefficients TC1/TC2 with TNom/TMin/TMax (degC) on Conductor and
 #              Resistor materials (stackup_material.sigma_at()/Rs_at(), stackup_materials_list.at_temperature());
 #              Simulators="palace elmer openems" on <Stackup> (metals_list.simulators, simulator_note()).
 
@@ -108,8 +108,8 @@ import xml.etree.ElementTree
 # change actually needs a newer reader to be interpreted correctly (e.g. Reference/
 # ReferenceEdge bumped the format to "3.0"; <Variables>/"=" expressions bumped it to "3.1";
 # direction-dependent thermal conductivity (.xy/.z attributes) bumped it to "3.2"; thermal-only layers,
-# Type="thermal", temperature coefficients and Simulators bumped it to "3.3").
-SUPPORTED_SCHEMA_VERSION = "3.3"
+# Type="thermal", temperature coefficients and Simulators bumped it to "4.0").
+SUPPORTED_SCHEMA_VERSION = "4.0"
 
 # Reserved Layer Material="..." name for an ideal conductor. Recognized case-insensitively
 # directly on metal_layer.material by util_simulation_setup.py/util_elmer.py, bypassing
@@ -226,7 +226,7 @@ def find_unknown_names (substrate_root):
   return messages
 
 
-# the simulators a stackup can name in <Stackup Simulators="..."> (schemaVersion 3.3). Thermal models are not
+# the simulators a stackup can name in <Stackup Simulators="..."> (schemaVersion 4.0). Thermal models are not
 # named: whether a stackup suits them follows from its thermal conductivities.
 KNOWN_SIMULATORS = ("palace", "elmer", "openems")
 
@@ -987,7 +987,7 @@ class stackup_material:
 
 
   def read_temperature_coefficients (self, data, variables):
-    """TC1 (1/K), TC2 (1/K^2), TNom, TMin, TMax (degC) of a Conductor or Resistor material (schemaVersion 3.3), as
+    """TC1 (1/K), TC2 (1/K^2), TNom, TMin, TMax (degC) of a Conductor or Resistor material (schemaVersion 4.0), as
        in SPICE: R(T) = R(TNom) * (1 + TC1*(T-TNom) + TC2*(T-TNom)^2), so Rs scales with that factor and
        Conductivity with its inverse. With TC1 or TC2, TNom, TMin and TMax are required: the valid range of the
        data. Without them, the values don't depend on temperature."""

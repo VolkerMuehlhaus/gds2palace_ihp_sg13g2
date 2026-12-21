@@ -64,7 +64,7 @@
 -        # Elmer interpolates between neighbouring points, so they must be in ascending temperature
 +        # a table is interpolated between neighbouring points, so they must be in ascending temperature
 @@
-+    # openEMS models never have thermal-only layers (Type="thermal", schema 3.3): they are left out here,
++    # openEMS models never have thermal-only layers (Type="thermal", schema 4.0): they are left out here,
 +    # because model scripts use metals_list directly (layer numbers for read_gds(), geometry, mesh lines).
 +    # The Stackup Editor calls parse_substrate() and still shows them.
 @@

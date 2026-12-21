@@ -2226,7 +2226,7 @@ def create_model (excite_ports, settings):
             metals_list, 'elmer' if get_optional_setting(settings, 'elmer', False) else 'palace')
         if note:
             print(note)
-        # temperature coefficients of conductivity and Rs (stackup format 3.3) at the model temperature in degC.
+        # temperature coefficients of conductivity and Rs (stackup format 4.0) at the model temperature in degC.
         # Without settings['temperature'], the values of the stackup are used as they are.
         temperature = get_optional_setting(settings, "temperature", None)
         if temperature is not None:

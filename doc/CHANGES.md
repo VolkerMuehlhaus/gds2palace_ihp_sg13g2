@@ -6,7 +6,7 @@ This is an (incomplete) list of changes and new features.
 
 The main new features of the last months, with the version that brought them:
 
-- **Stackup format 3.3**: thermal-only layers (a thin film resistor as a sheet for EM and a body with a heat source for thermal simulations), temperature coefficients of metals and resistors, and the simulators a stackup is made for (0.18.0)
+- **Stackup format 4.0**: thermal-only layers (a thin film resistor as a sheet for EM and a body with a heat source for thermal simulations), temperature coefficients of metals and resistors, and the simulators a stackup is made for (0.18.0)
 - **Stackups for IHP's default chip height of 300 µm**, with a **breaking change**: the SG13CMOS5L and IntM4TM2 stackup files have new names (0.17.0)
 - **Heat sources of the dies in an assembly**: each die's thermal export placed in the assembly and merged into one thermal map (0.16.0)
 - **Assemblies of chips**: each chip exactly as large as drawn, chips that are not in the layout left out, and a stackup of IHP's IntM4TM2 interposer (0.15.0)
@@ -28,7 +28,7 @@ Each dated section below lists the new features first, then changed behaviour, t
 ### New
 
 **Layers for thermal models only**  
-A stackup layer can now have `Type="thermal"` (stackup format 3.3). Such a layer is part of Elmer thermal models only, as a body that can take a heat source; Palace, Elmer EM and openEMS models leave it out, also where shapes are drawn. It may use the same GDS layer as an EM layer: a thin film resistor can then be a resistive sheet in EM models and a body with a heat source in thermal models. See [Thermal-only layers](XML_stackup_format/XML_stackup_format.md#thermal-only-layers). The stackups that come with gds2palace don't use it yet. Older versions of gds2palace warn when they read a stackup of format 3.3.
+A stackup layer can now have `Type="thermal"` (stackup format 4.0). Such a layer is part of Elmer thermal models only, as a body that can take a heat source; Palace, Elmer EM and openEMS models leave it out, also where shapes are drawn. It may use the same GDS layer as an EM layer: a thin film resistor can then be a resistive sheet in EM models and a body with a heat source in thermal models. See [Thermal-only layers](XML_stackup_format/XML_stackup_format.md#thermal-only-layers). The stackups that come with gds2palace don't use it yet. Older versions of gds2palace warn when they read a stackup of format 4.0.
 
 **Temperature coefficients of metals and resistors**  
 A material can give `TC1`, `TC2`, `TNom` and the valid range `TMin`..`TMax` (°C) for its conductivity or sheet resistance, as in a SPICE resistor model. `settings['temperature']` (°C) builds the model at that temperature; without it nothing changes. Outside the valid range, the log shows a warning. See [Temperature coefficients](XML_stackup_format/XML_stackup_format.md#temperature-coefficients).

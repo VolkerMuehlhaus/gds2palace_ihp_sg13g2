@@ -39,11 +39,11 @@ derived-layer examples using `AND`/`OR`/`NOT`).
 
 `schemaVersion` doesn't change how the reader parses a file (no attribute's meaning branches
 on it) — but `read_substrate()` does print a warning if a file declares a `schemaVersion`
-newer than `util_stackup_reader.SUPPORTED_SCHEMA_VERSION` (currently `"3.3"`), since such a
+newer than `util_stackup_reader.SUPPORTED_SCHEMA_VERSION` (currently `"4.0"`), since such a
 file may use attributes this version of the reader doesn't know about yet.
 
 **Simulators.** `<Stackup Simulators="palace elmer openems">` names the simulators a stackup is made for
-(schemaVersion 3.3, stackup reader 1.12.0): `palace`, `elmer` (Elmer EM) and `openems`, separated by spaces or
+(schemaVersion 4.0, stackup reader 1.12.0): `palace`, `elmer` (Elmer EM) and `openems`, separated by spaces or
 commas, in any case. A model for another simulator is still built, with a warning, because the designer chooses the
 stackup:
 
@@ -88,7 +88,7 @@ elements later in the file.
 | `DielectricLossTangent`     | no       | `0`     | Loss tangent. |
 | `Conductivity`               | no       | `0`     | Conductivity in S/m. Used for `Conductor`/`Semiconductor` materials. |
 | `Rs`                        | no       | `0`     | Sheet resistance in Ω/square. Used for `Resistor` materials (paired with a zero-thickness `Type="sheet"` layer). |
-| `TC1`, `TC2`                | no       | `0`     | Temperature coefficients of the resistance, in 1/K and 1/K², for `Conductor` and `Resistor` materials (schemaVersion 3.3). See [Temperature coefficients](#temperature-coefficients). |
+| `TC1`, `TC2`                | no       | `0`     | Temperature coefficients of the resistance, in 1/K and 1/K², for `Conductor` and `Resistor` materials (schemaVersion 4.0). See [Temperature coefficients](#temperature-coefficients). |
 | `TNom`, `TMin`, `TMax`      | with `TC1`/`TC2` | — | In °C: the temperature at which `Conductivity` or `Rs` is given, and the valid range of the coefficients. |
 | `Density`                   | no       | `1`     | Mass density, used by thermal simulation setup. |
 | `ThermalConductivity`        | no       | `0`     | Constant thermal conductivity, used by thermal simulation setup. |
@@ -233,7 +233,7 @@ Layer `Type` meanings:
   resistors) or `PEC` (ideal sheets such as `SUBGND`/`BACKSIDEGND`). With a `Conductor`
   material, the model setup stops with `Invalid material assignment: sheet layer ... must use a
   resistor material!`; a `Resistor` material on a layer with thickness stops it too.
-- **`thermal`** — a layer that only thermal models have (schemaVersion 3.3, stackup reader 1.12.0). See
+- **`thermal`** — a layer that only thermal models have (schemaVersion 4.0, stackup reader 1.12.0). See
   [Thermal-only layers](#thermal-only-layers).
 
 > **Reserved keyword `Material="PEC"`:** valid on a `conductor`, `via`, or `sheet` layer with no
@@ -262,7 +262,7 @@ Layer `Type` meanings:
 
 #### Thermal-only layers
 
-A layer with `Type="thermal"` exists only in Elmer thermal models (schemaVersion 3.3, stackup reader 1.12.0 and
+A layer with `Type="thermal"` exists only in Elmer thermal models (schemaVersion 4.0, stackup reader 1.12.0 and
 newer). There it is a body like a conductor: the heat flows through it with the thermal conductivity of its material,
 and it can be the target layer of a heat source. Palace, Elmer EM and openEMS models leave it out, also where shapes
 are drawn on its GDS layer.
@@ -810,7 +810,7 @@ to a non-integer value used in one of these attributes is an error, not a silent
 ## Temperature coefficients
 
 The resistance of metals and resistors changes with temperature. A `Conductor` or `Resistor` material can give its
-temperature coefficients as in a SPICE resistor model (schemaVersion 3.3, stackup reader 1.12.0):
+temperature coefficients as in a SPICE resistor model (schemaVersion 4.0, stackup reader 1.12.0):
 
 R(T) = R(TNom) · (1 + TC1 · (T − TNom) + TC2 · (T − TNom)²)
 
