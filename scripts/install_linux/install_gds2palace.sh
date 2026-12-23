@@ -43,7 +43,7 @@
 #                        fallback without sudo)
 #   --palace-version X   Palace container tag to pull (default: 0200)
 #   --np N               Default core count baked into run_palace (default:
-#                        number of CPU cores, minimum 4, no upper limit)
+#                        number of real CPU cores, no upper limit)
 #   --skip-palace        Only set up the Python side (venv, setupEM,
 #                        gds2palace); skip installing the Palace solver itself
 #   --with-klayout       Also download the KLayout integration helper script
@@ -131,7 +131,7 @@ Options:
                        or when its installation is declined
   --palace-version X   Palace container tag to pull (default: 0200)
   --np N               Default core count baked into run_palace (default:
-                       number of CPU cores, minimum 4, no upper limit; the pip
+                       number of real CPU cores, no upper limit; the pip
                        route caps the default at 16)
   --skip-palace        Only set up the Python side (venv, setupEM,
                        gds2palace); skip installing the Palace solver itself
@@ -343,13 +343,17 @@ else
   ok "Native Linux ($(uname -m))"
 fi
 
+# Real cores, not threads: nproc counts a core with hyper-threading twice, and the MPI in the
+# Palace container refuses to start more processes than there are real cores.
+real_cores() {
+  local cores threads
+  threads="$(nproc 2>/dev/null || echo 4)"
+  cores="$(lscpu -p=CORE,SOCKET 2>/dev/null | grep -v '^#' | sort -u | wc -l || true)"
+  if [ "${cores:-0}" -ge 1 ] && [ "$cores" -lt "$threads" ]; then echo "$cores"; else echo "$threads"; fi
+}
+
 if [ -z "$RUN_NP" ]; then
-  NPROC="$(nproc 2>/dev/null || echo 4)"
-  if [ "$NPROC" -lt 4 ]; then
-    RUN_NP=4
-  else
-    RUN_NP=$NPROC
-  fi
+  RUN_NP="$(real_cores)"
 fi
 
 info "venv directory:    $VENV_DIR"
