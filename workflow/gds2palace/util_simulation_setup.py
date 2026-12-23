@@ -2513,6 +2513,19 @@ def create_model (excite_ports, settings):
         filled_layers = util_surface_impedance.thin_layers(metals_list, materials_list, fmax, unit, thin_limit)
         print(f'Conductor layers meshed inside (thinner than {thin_limit:g} skin depths at {fmax/1e9:g} GHz):',
               ', '.join(sorted(filled_layers)) or 'none')
+    # hybrid: thick layers with a plane get skin layers, as with 'solve_inside_skin'
+    plane_layers = {}
+    if hybrid:
+        # the calibration lines of port walls are cut from the layout: they follow the decision for the whole model
+        plane_layers = settings.get('_plane_layers')
+        if plane_layers is None:
+            hollow = {m.name for m in metals_list.metals if m.is_metal and m.name not in filled_layers
+                      and not _is_pec_material(m.material)}
+            plane_layers = util_surface_impedance.plane_layers(
+                allpolygons, metals_list, hollow, get_optional_setting(settings, 'plane_ratio', util_surface_impedance.PLANE_RATIO))
+        for name, reason in plane_layers.items():
+            print(f'Conductor layer meshed inside with skin layers: {name} ({reason})')
+        filled_layers |= set(plane_layers)
     # max_cellsize = min((wavelength_air)/(math.sqrt(materials_list.eps_max)*cells_per_wavelength), meshsize_max)
     max_cellsize_air = wavelength_air/cells_per_wavelength
 
@@ -2639,9 +2652,12 @@ def create_model (excite_ports, settings):
     # add as volume
     metal_dimtags_created_3D, sheetlayer_dimtags, via_fill_factor_by_tag = add_metal_volumes (allpolygons, metals_list)
 
-    if skin_layers:
+    if skin_layers or plane_layers:
         # thin layers along all conductor faces: nested core volumes, split from the conductors by fragment() below
         depths_by_layer, notes_by_layer = skin_layer_depths(metals_list, materials_list, fmax, unit)
+        if plane_layers:
+            depths_by_layer = {name: d for name, d in depths_by_layer.items() if name in plane_layers}
+            notes_by_layer = {name: n for name, n in notes_by_layer.items() if name in plane_layers}
         metal_dimtags_created_3D.extend(add_conductor_skin_cores(allpolygons, metals_list, depths_by_layer, notes_by_layer))
 
 
@@ -4369,6 +4385,8 @@ def create_model (excite_ports, settings):
                 print(f"Writing calibration standard {record['name']}: thru line of length {record['length']:g}")
                 standard, standard_ports = util_calibration.standard_settings(settings, group, record, factor, margin, air_around,
                                                                               boundary_condition)
+                if hybrid:
+                    standard['_plane_layers'] = plane_layers
                 create_model(standard_ports.all_active_excitations(), standard)
                 util_calibration.write_key(sim_path, record)
 

@@ -39,10 +39,15 @@ import shapely
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.ops import unary_union
 
+from .util_stackup_reader import PEC_MATERIAL_NAME
+
 MU0 = 4e-7 * math.pi
 THIN_SKIN_DEPTHS = 2.5      # layers up to this many skin depths thick (at the highest frequency) are meshed inside
 WIDTH_STEP = 1.15           # widths within this factor share one impedance
 MIN_SHARE = 0.01            # a width class with less than this share of its polygon is left to its neighbours
+
+PLANE_RATIO = 3.0           # metal this many times wider than its distance to other metal above or below: a plane
+ALONG = 5.0                 # ... if they run along each other for this many widths (less: only a crossing)
 
 _table = None
 
@@ -148,16 +153,76 @@ def width_regions (polygon):
     return regions
 
 
-def layer_regions (allpolygons, layernum):
-    """(widths, shapes) of all metal on one layer; touching polygons count as one piece of metal"""
+def _pieces (shape):
+    return [p for p in getattr(shape, 'geoms', [shape]) if p.geom_type == 'Polygon' and p.area > 0]
+
+
+def _layer_shape (allpolygons, layernum):
+    """all metal on one layer as one shape"""
     shapes = []
     for poly in allpolygons.polygons:
         if str(poly.layernum) == str(layernum):
             p = Polygon(list(zip(poly.pts_x, poly.pts_y)))
             shapes.append(p if p.is_valid else p.buffer(0))
-    merged = unary_union(shapes).buffer(1e-3, join_style='mitre').buffer(-1e-3, join_style='mitre')
+    return unary_union(shapes)
+
+
+def _without_small_holes (shape, width):
+    """the shape with all holes narrower than this filled, but not the gaps between traces, e.g. the turns of a coil"""
+    return unary_union([Polygon(p.exterior, [h for h in p.interiors
+                                             if not Polygon(h).buffer(-width / 2, join_style='mitre').is_empty])
+                        for p in _pieces(shape)])
+
+
+def plane_layers (allpolygons, metals_list, names, limit=PLANE_RATIO):
+    """Layers with metal that is wide against its distance to other metal above or below: a plane, or a wide trace close
+    to one. There the current is on one face, and the impedance of a single trace is wrong.
+
+    Args:
+        names: conductor layers to look at
+        limit (float): width / distance from which metal counts as a plane
+
+    Returns: {layer name: reason}
+    """
+    found = {}
+    shapes = {m.name: _layer_shape(allpolygons, m.layernum) for m in metals_list.metals
+              if m.is_metal or (m.is_sheet and m.material == PEC_MATERIAL_NAME)}
+    for metal in metals_list.metals:
+        if metal.name not in names or shapes[metal.name].is_empty:
+            continue
+        worst = limit
+        for other in metals_list.metals:
+            if other.name == metal.name or shapes.get(other.name, Polygon()).is_empty:
+                continue
+            gap = max(other.zmin - metal.zmax, metal.zmin - other.zmax)
+            if gap <= 0:
+                continue
+            # holes narrower than about twice the distance don't matter for the field
+            own, facing = (_without_small_holes(shapes[n], 2 * gap) for n in (metal.name, other.name))
+            # the wide part of this metal, and where the other metal runs along it
+            wide = _opening(own, worst * gap)
+            for patch in _pieces(wide.intersection(facing)):
+                patch_width = max(w for w, _ in width_regions(patch))
+                if patch.area < ALONG * patch_width ** 2:
+                    continue
+                low, high = worst * gap, worst * gap * 1000         # width of the metal at this patch: bisection
+                while high / low > 1.02:
+                    middle = math.sqrt(low * high)
+                    if _opening(own, middle).intersection(patch).area > 0.5 * patch.area:
+                        low = middle
+                    else:
+                        high = middle
+                if low / gap > worst:
+                    worst = low / gap
+                    found[metal.name] = f'{low:.3g} wide, {gap:.3g} from {other.name}'
+    return found
+
+
+def layer_regions (allpolygons, layernum):
+    """(widths, shapes) of all metal on one layer; touching polygons count as one piece of metal"""
+    merged = _layer_shape(allpolygons, layernum).buffer(1e-3, join_style='mitre').buffer(-1e-3, join_style='mitre')
     widths, regions = [], []
-    for piece in (merged.geoms if isinstance(merged, MultiPolygon) else [merged]):
+    for piece in _pieces(merged):
         for width, region in width_regions(piece):
             widths.append(width)
             regions.append(region)
