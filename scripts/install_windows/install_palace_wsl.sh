@@ -46,7 +46,7 @@ Options:
                          (default: ~/venv/palace)
   --palace-version X    Palace container tag to pull (default: 0200)
   --np N                Default core count baked into run_palace
-                         (default: number of CPU cores, minimum 4)
+                         (default: number of real CPU cores)
   --yes                 Non-interactive: never prompt, accept all defaults
   -h, --help             Show this help and exit
 EOF
@@ -131,13 +131,17 @@ else
   ok "Running on native Linux ($(uname -m))"
 fi
 
+# Real cores, not threads: nproc counts a core with hyper-threading twice, and the MPI in the
+# Palace container refuses to start more processes than there are real cores.
+real_cores() {
+  local cores threads
+  threads="$(nproc 2>/dev/null || echo 4)"
+  cores="$(lscpu -p=CORE,SOCKET 2>/dev/null | grep -v '^#' | sort -u | wc -l || true)"
+  if [ "${cores:-0}" -ge 1 ] && [ "$cores" -lt "$threads" ]; then echo "$cores"; else echo "$threads"; fi
+}
+
 if [ -z "$RUN_NP" ]; then
-  NPROC="$(nproc 2>/dev/null || echo 4)"
-  if [ "$NPROC" -lt 4 ]; then
-    RUN_NP=4
-  else
-    RUN_NP=$NPROC
-  fi
+  RUN_NP="$(real_cores)"
 fi
 info "helper venv directory: $VENV_DIR"
 info "Palace container tag:  $PALACE_VERSION"

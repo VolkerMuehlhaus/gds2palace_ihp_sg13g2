@@ -22,6 +22,13 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 23 December 2026 (installers only, no new version)
+
+### Fixes
+
+**Palace installed by the install scripts did not start: "not enough slots available"**  
+On computers with hyper-threading, the install scripts for Windows and Linux wrote twice the number of cores into `run_palace`, and Palace from the container refused to start. They now take the real cores. If you have this problem, run the install script again, or change the number in `run_palace`. For one run: `PALACE_NP=8 ./run_sim`, with the number of real cores.
+
 ## From 19 December 2026 (0.17.2)
 
 ### Changed

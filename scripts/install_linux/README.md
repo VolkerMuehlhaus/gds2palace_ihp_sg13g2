@@ -148,6 +148,8 @@ Your shell is tcsh or csh (common on RHEL servers; `echo $SHELL` tells). Use `so
 | This terminal | `export PALACE_NP=8` | `setenv PALACE_NP 8` |
 | Always | the `export` line in `~/.profile` | the `setenv` line in `~/.tcshrc` or `~/.cshrc` |
 
+The default is the number of real cores. With more processes than real cores, Palace from the container stops with "not enough slots available": hyper-threading doesn't count.
+
 To change the default itself: `bash install_gds2palace.sh --np 8`. A container `run_palace` written before December 2026 ignores `PALACE_NP`: run the script again once to get a new one.
 
 **Can I switch from the pip package to the container later, or back?**

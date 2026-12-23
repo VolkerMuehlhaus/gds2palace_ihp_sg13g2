@@ -152,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Palace container tag to pull inside WSL (default: 0200)")
     p.add_argument("--np", default=None,
                     help="Default core count baked into run_palace inside WSL "
-                         "(default: number of CPU cores in WSL, minimum 4)")
+                         "(default: number of real CPU cores in WSL)")
     p.add_argument("--skip-palace", action="store_true",
                     help="Only set up the Windows-native side; skip WSL/Palace")
     p.add_argument("--with-klayout", action="store_true",
