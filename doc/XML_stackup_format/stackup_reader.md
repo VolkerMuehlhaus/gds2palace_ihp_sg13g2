@@ -82,7 +82,7 @@ absolute `float`. You never need to call `.resolve()` yourself.
 **`metals_list`** (`metal_layers_list`)
 - `.metals` — list of `metal_layer`, each with `.name`, `.layernum`
   (**a string** — see gotchas), `.type`, `.material`, `.zmin`/`.zmax`/`.thickness`,
-  `.is_via`/`.is_metal`/`.is_dielectric`/`.is_sheet`, `.above`/`.below`
+  `.is_via`/`.is_metal`/`.is_dielectric`/`.is_sheet`/`.is_thermal` (a thermal-only layer is `.is_metal` too), `.above`/`.below`
   (lists of neighboring `metal_layer`).
 - `.getbylayernumber(134)` / `.getallbylayernumber(134)` — takes a plain
   `int`, handles the string comparison for you.

@@ -345,7 +345,7 @@ Metals have been created as surfaces. All polygons on each layer are merged, if 
 
 You can also see two ports P1 and P2 created as surfaces. The outer simulation boundary is this example is a surface “Absorbing boundary” that is defined as absorbing boundary in the Palace config file.  
 
-When we are done with inspecting the model (which is optional, no user action is required!), the gmsh viewer window can be closed to proceed with meshing. After closing the gmsh geometry preview, the simulation model script will mesh these geometries, which can take a while and will show lots of status information on the command line. With gmsh 5 (gds2palace 0.17.2 and newer), meshing uses up to 8 processor cores.  
+When we are done with inspecting the model (which is optional, no user action is required!), the gmsh viewer window can be closed to proceed with meshing. After closing the gmsh geometry preview, the simulation model script will mesh these geometries, which can take a while and will show lots of status information on the command line. With gmsh 5 (gds2palace 0.18.0 and newer), meshing uses up to 8 processor cores.  
 
 When meshing is completed, the gmsh 3D viewer will be displayed again, showing the overall mesh.  
 
@@ -588,6 +588,8 @@ There is nothing to set for the skin layers: gds2palace chooses their depths fro
 Scripts from gds2palace before 0.9.0 use **settings['filled_metals']** instead. It still works: `True` is the same as `'solve_inside'`, `False` the same as `'surface'`, and the model script prints a note. If both settings are given with different meanings, the script stops with an error.
 
 **settings['fill_factor_correction']:** Only with merge_polygon_size > 0, or for vias merged before that store their fill factor (gds_prepare_for_EM 1.10.0 and newer). Merging a via array fills the gaps between the vias with via material, which overstates the via conductance. True scales the conductivity of each merged via by its fill factor (via area / merged area), so it conducts like the original array. Applies to EM and thermal models. Default is False  
+
+**settings['temperature']:** Temperature of the model in °C, for materials with temperature coefficients in the stackup (`TC1`, `TC2`, stackup format 4.0): their conductivity and sheet resistance are taken at this temperature. Outside the valid range given in the stackup, the log shows a warning. Without the setting, the values of the stackup are used as they are. EM models only  
 
 #### Script control and output files
 
@@ -1404,6 +1406,8 @@ For a thermal run, every `<Material>` needs a thermal conductivity. Only steady-
   </Table>
 </Tables>
 ```
+
+The point temperatures of this table are in kelvin. With `<Table TemperatureUnit="C">` (stackup format 4.0, gds2palace 0.18.0) they are in °C; a table without `TemperatureUnit` is always in kelvin.
 
 - `ThermalConductivity.xy` and `ThermalConductivity.z` give one value for the lateral directions (x and y) and one for the vertical direction (z), for materials that conduct heat better along the wafer than through it, e.g. a laminate (gds2palace 0.13.0 and newer). `ThermalConductivityTable.xy` and `.z` do the same with tables. The plain `ThermalConductivity` stays the value for all directions and is used for a direction without its own value. Elmer gets them as a diagonal tensor, `Heat Conductivity(3)`.
 

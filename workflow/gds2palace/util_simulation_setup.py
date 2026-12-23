@@ -71,6 +71,7 @@ from . import util_thermal_devices
 from . import util_gds_reader
 from . import util_mesh_repair
 from .util_stackup_reader import PEC_MATERIAL_NAME, layer_text, thermal_conductivity_spec
+from . import util_stackup_reader
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the
 # mesh size grows by this much per unit of distance, up to the maximum size. A fixed transition of 30 x the refined
@@ -2251,6 +2252,30 @@ def create_model (excite_ports, settings):
     materials_list = settings['materials_list']
     dielectrics_list = settings['dielectrics_list'] 
     metals_list = settings['metals_list'] 
+    # EM models leave out the thermal-only layers (Type="thermal" in the stackup), also when shapes are drawn on
+    # their GDS layer; the script's settings stay as they are
+    if not get_optional_setting(settings, "elmer_thermal", False) and hasattr(metals_list, "without_thermal_layers"):
+        metals_list = metals_list.without_thermal_layers()
+        if metals_list is not settings['metals_list']:
+            settings = dict(settings, metals_list=metals_list)
+    # the kinds of simulation the stackup names (Simulators="FDTD FEM_EM FEM_thermal"): a warning only, the
+    # designer chooses the stackup
+    note = util_stackup_reader.simulator_note(
+        metals_list, 'FEM_thermal' if get_optional_setting(settings, "elmer_thermal", False) else 'FEM_EM')
+    if note:
+        print(note)
+    if not get_optional_setting(settings, "elmer_thermal", False):
+        # temperature coefficients of conductivity and Rs (stackup format 4.0) at the model temperature in degC.
+        # Without settings['temperature'], the values of the stackup are used as they are.
+        temperature = get_optional_setting(settings, "temperature", None)
+        if temperature is not None:
+            if not isinstance(temperature, numbers.Real) or isinstance(temperature, bool):
+                print(f"ERROR: settings['temperature'] = {temperature!r} must be a number (degC)")
+                exit(1)
+            if hasattr(materials_list, "at_temperature"):
+                materials_list = materials_list.at_temperature(temperature)
+                if materials_list is not settings['materials_list']:
+                    settings = dict(settings, materials_list=materials_list)
     allpolygons = settings['allpolygons'] 
     dielectrics_list, lines = dielectrics_in_layout(dielectrics_list, metals_list, allpolygons)
     for line in lines:

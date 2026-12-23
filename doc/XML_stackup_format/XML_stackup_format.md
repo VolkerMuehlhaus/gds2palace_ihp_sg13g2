@@ -39,8 +39,27 @@ derived-layer examples using `AND`/`OR`/`NOT`).
 
 `schemaVersion` doesn't change how the reader parses a file (no attribute's meaning branches
 on it) — but `read_substrate()` does print a warning if a file declares a `schemaVersion`
-newer than `util_stackup_reader.SUPPORTED_SCHEMA_VERSION` (currently `"3.2"`), since such a
+newer than `util_stackup_reader.SUPPORTED_SCHEMA_VERSION` (currently `"4.0"`), since such a
 file may use attributes this version of the reader doesn't know about yet.
+
+**Simulators.** `<Stackup Simulators="FDTD FEM_EM FEM_thermal">` names the kinds of simulation a stackup is made
+for (schemaVersion 4.0, stackup reader 1.12.0), separated by spaces or commas, in any case:
+
+| Value | Kind of simulation | Used by |
+|---|---|---|
+| `FDTD` | FDTD, EM models | openEMS (gds2openEMS) |
+| `FEM_EM` | FEM, EM models | Palace, Elmer as EM solver |
+| `FEM_thermal` | FEM, thermal models | Elmer thermal models |
+
+The kind, not the simulator, decides what a stackup must look like: an FDTD stackup models some layers differently
+from a FEM stackup (MIM dielectric, conductors), and a thermal model needs the thermal conductivities. A model of
+another kind is still built, with a warning, because the designer chooses the stackup:
+
+```
+WARNING: the stackup is made for FDTD, not for FEM (EM) models: results may be wrong or the model may not mesh
+```
+
+Without the attribute, nothing is checked. The attribute is in `metals_list.simulators` (a list, or None).
 
 **Header comments.** A file saved with the Stackup Editor (setupEM, gds2openEMS) starts with comments: a generator
 stamp and, between two separator lines, the file description followed by `Last changed: YYYY-MM-DD`, the date of the
@@ -76,6 +95,8 @@ elements later in the file.
 | `DielectricLossTangent`     | no       | `0`     | Loss tangent. |
 | `Conductivity`               | no       | `0`     | Conductivity in S/m. Used for `Conductor`/`Semiconductor` materials. |
 | `Rs`                        | no       | `0`     | Sheet resistance in Ω/square. Used for `Resistor` materials (paired with a zero-thickness `Type="sheet"` layer). |
+| `TC1`, `TC2`                | no       | `0`     | Temperature coefficients of the resistance, in 1/K and 1/K², for `Conductor` and `Resistor` materials (schemaVersion 4.0). See [Temperature coefficients](#temperature-coefficients). |
+| `TNom`, `TMin`, `TMax`      | with `TC1`/`TC2` | — | In °C: the temperature at which `Conductivity` or `Rs` is given, and the valid range of the coefficients. |
 | `Density`                   | no       | `1`     | Mass density, used by thermal simulation setup. |
 | `ThermalConductivity`        | no       | `0`     | Constant thermal conductivity, used by thermal simulation setup. |
 | `ThermalConductivityTable`   | no       | —       | Name of a `<Table>` (see [Tables](#tables-thermal-conductivity) below) to use instead of a constant value, for temperature-dependent conductivity. |
@@ -187,8 +208,9 @@ dielectric an explicit `Reference` instead of relying on file order.
 
 ### `<Layers>`
 
-Drawn layers: metals, vias, sheet resistors, and dielectric "bricks" that are read from
-specific GDSII layer numbers instead of being implied by the dielectric stack.
+Drawn layers: metals, vias, sheet resistors, dielectric "bricks" that are read from
+specific GDSII layer numbers instead of being implied by the dielectric stack, and layers that only thermal
+models have.
 
 An optional `<Substrate Offset="..."/>` element shifts the z-position of every `<Layer>` by
 a fixed amount (used e.g. to place the drawn stack on top of a backside/substrate region
@@ -198,10 +220,10 @@ that is itself modeled with negative z). A negative `Offset` shifts the layers d
 | Attribute | Required | Default | Description |
 |-----------|----------|---------|--------------|
 | `Name`    | yes      | —       | Layer name, used for lookups (`getbylayername`) and in port definitions (`from_layername`/`to_layername` etc. elsewhere in the pipeline). Must be unique across `<Layers>`, and must not collide with a `<Dielectric>` name (see `Reference` below). |
-| `Type`    | yes      | —       | `conductor`, `via`, `dielectric`, or `sheet` (see below). |
+| `Type`    | yes      | —       | `conductor`, `via`, `dielectric`, `sheet`, or `thermal` (see below). |
 | `Material`| yes      | —       | References a `<Material>` by name, or the reserved keyword `"PEC"` (see below). |
 | `Zmin`    | yes      | —       | Bottom z-position — absolute, or an offset from `Reference`'s edge if `Reference` is set (see below). |
-| `Zmax`    | yes      | —       | Top z-position, same absolute-vs-offset rule as `Zmin`. A layer with `Zmax` equal to `Zmin` is a sheet, whatever its `Type`; the numbers are compared, so `Zmin="0.4" Zmax="0.40"` is a sheet too (stackup reader 1.10.0 and newer). |
+| `Zmax`    | yes      | —       | Top z-position, same absolute-vs-offset rule as `Zmin`. A layer with `Zmax` equal to `Zmin` is a sheet, whatever its `Type`; the numbers are compared, so `Zmin="0.4" Zmax="0.40"` is a sheet too (stackup reader 1.10.0 and newer). A `thermal` layer is the exception: it stops with an error. |
 | `Layer`   | yes      | —       | GDSII layer number. Also used as the target layer number for a [derived layer](#derivedlayers-boolean-operations-on-layers), in which case its geometry does not need to exist directly in the GDSII file. |
 | `Datatype` | no      | —       | GDS datatype this layer is read from. Without it: the datatypes given to `read_gds()`. See [Datatype](#datatype-which-gds-datatype-a-layer-is-read-from). |
 | `Reference` | no     | —       | Name of another `<Dielectric>` or `<Layer>` to position this layer relative to. When set, `Zmin`/`Zmax` are reinterpreted as offsets from the resolved reference edge instead of absolute z (positive = up). Dielectric and Layer names share one namespace for this lookup, so a name must not exist as both. |
@@ -218,6 +240,8 @@ Layer `Type` meanings:
   resistors) or `PEC` (ideal sheets such as `SUBGND`/`BACKSIDEGND`). With a `Conductor`
   material, the model setup stops with `Invalid material assignment: sheet layer ... must use a
   resistor material!`; a `Resistor` material on a layer with thickness stops it too.
+- **`thermal`** — a layer that only thermal models have (schemaVersion 4.0, stackup reader 1.12.0). See
+  [Thermal-only layers](#thermal-only-layers).
 
 > **Reserved keyword `Material="PEC"`:** valid on a `conductor`, `via`, or `sheet` layer with no
 > matching `<Material>` entry at all — it bypasses the `<Materials>` list entirely and is
@@ -242,6 +266,34 @@ Layer `Type` meanings:
   <Layer Name="RSIL"   Type="sheet"     Zmin="0.4"     Zmax="0.4"   Material="RSIL"   Layer="314"/>
 </Layers>
 ```
+
+#### Thermal-only layers
+
+A layer with `Type="thermal"` exists only in Elmer thermal models (schemaVersion 4.0, stackup reader 1.12.0 and
+newer). There it is a body like a conductor: the heat flows through it with the thermal conductivity of its material,
+and it can be the target layer of a heat source. Palace, Elmer EM and openEMS models leave it out, also where shapes
+are drawn on its GDS layer.
+
+- It is a volume: `Zmax` must be above `Zmin`.
+- Its material needs a thermal conductivity (`ThermalConductivity` or `ThermalConductivityTable`), or is `PEC`.
+- It may share its GDS layer with a layer for EM models. Every shape drawn there is then both: for example a thin
+  film resistor that is a resistive sheet in EM models and a body in thermal models.
+- It is no neighbor above or below of another layer. Where it touches or overlaps another body in a thermal model,
+  the heat simply flows across, as for a contact that passes through poly.
+
+```xml
+<Material Name="TFR" Type="Resistor" Rs="25" />
+<Material Name="TFR_thermal" Type="Conductor" ThermalConductivity="100" />
+...
+<Layer Name="TFR"      Type="sheet"   Reference="Metal4" ReferenceEdge="Top" Material="TFR"         Layer="146" Zmin="0.1" Zmax="0.1" />
+<Layer Name="HEAT_TFR" Type="thermal" Reference="Metal4" ReferenceEdge="Top" Material="TFR_thermal" Layer="146" Zmin="0.1" Zmax="0.18" />
+```
+
+Layers that only hold heat sources, such as `HEAT_TRANSISTOR` and `HEAT_RESISTOR` in the SG13G2 stackups, can be
+thermal-only too: nothing drawn on their GDS layer can then reach an EM model.
+
+An older reader (before 1.12.0) warns that the file is newer than it is, and doesn't know what such a layer is: it
+is then neither a conductor nor a via, sheet or dielectric.
 
 #### Reference-relative positioning (Layers)
 
@@ -577,6 +629,29 @@ constant `ThermalConductivity`).
 </Tables>
 ```
 
+| Attribute | Element | Required | Default | Meaning |
+|---|---|---|---|---|
+| `Name` | `<Table>` | yes | — | Name that `ThermalConductivityTable` refers to. |
+| `TemperatureUnit` | `<Table>` | no | `K` | Unit of the table's `Temperature` values: `C` for °C or `K` for kelvin (`schemaVersion="4.0"`, stackup reader 1.12.0). |
+| `Temperature` | `<Point>` | yes | — | Temperature, in the table's `TemperatureUnit`. |
+| `Value` | `<Point>` | yes | — | Thermal conductivity in W/(m·K) at that temperature. |
+
+A table without `TemperatureUnit` is in kelvin, as all tables were before format 4.0, so existing files keep their
+meaning. The unit belongs to the table, not to the file: a table copied from an older file into a 4.0 file, or by
+chiplet_xml_composer, still says what its numbers are. The same table in °C:
+
+```xml
+<Table Name="Si_k_vs_T" TemperatureUnit="C">
+  <Point Temperature="-23.15" Value="170"/>
+  <Point Temperature="26.85" Value="148"/>
+  <Point Temperature="76.85" Value="130"/>
+</Table>
+```
+
+The reader converts the points to kelvin (`thermal_table.points`), so Elmer gets the same input for either unit.
+gds2palace 0.17 and older don't know `TemperatureUnit`: they warn that the attribute is unknown and that the file is
+newer than they are, and read the numbers as kelvin.
+
 ```xml
 <Material Name="Substrate" Type="Semiconductor" Permittivity="11.9" Conductivity="2.0"
           ThermalConductivityTable="Si_k_vs_T" Color="01e0ff"/>
@@ -641,10 +716,10 @@ outside them, so this gives the same values as the separate tables. With
 `fill_factor_correction`, the conductivity of a merged via array is scaled by its fill factor in
 every direction. The reader gives the values per direction as `material.thermal_xyz`.
 
-**Stackup Editor.** In the Materials tab, the Thermal Cond. and Thermal Table cells have a
-**…** button. It opens a dialog with the values per direction ("Same in all directions" or
-"Lateral and vertical"). A direction-dependent material shows a summary in these
-cells, e.g. `0.9 · z 0.3`; double-click it or use **…** to edit it.
+**Stackup Editor.** In the Materials tab, the Thermal Cond. cell has a **…** button. It opens a
+dialog with the values per direction ("Same in all directions" or "Lateral and vertical"), each a
+constant or a table. A direction-dependent material shows a summary in the cell, e.g.
+`0.9 · z 0.3`; double-click it or use **…** to edit it.
 
 ## `<Variables>`
 
@@ -762,6 +837,32 @@ supported.
 `<Operand Layer="...">`, `<Dielectric Boundary="...">`) are integers — an expression resolving
 to a non-integer value used in one of these attributes is an error, not a silent truncation.
 
+## Temperature coefficients
+
+The resistance of metals and resistors changes with temperature. A `Conductor` or `Resistor` material can give its
+temperature coefficients as in a SPICE resistor model (schemaVersion 4.0, stackup reader 1.12.0):
+
+R(T) = R(TNom) · (1 + TC1 · (T − TNom) + TC2 · (T − TNom)²)
+
+`Rs` changes with this factor, `Conductivity` with its inverse. `Conductivity` and `Rs` are the values at `TNom`.
+
+```xml
+<Material Name="Metal1" Type="Conductor" Conductivity="21640000" TC1="3.4e-3" TNom="26.85" TMin="-40" TMax="125" />
+<Material Name="TFR"    Type="Resistor"  Rs="25" TC1="..." TC2="..." TNom="25" TMin="-40" TMax="125" />
+```
+
+- Temperatures are in °C, as in SPICE and in PDK data. [Thermal conductivity tables](#tables-thermal-conductivity) state their unit with `TemperatureUnit`.
+- With `TC1` or `TC2`, `TNom`, `TMin` and `TMax` are required: `TMin` and `TMax` are the range where the data is
+  valid, with `TNom` in it. Without coefficients, the values don't depend on temperature.
+- Vias are materials like the metals, so their materials can have coefficients too.
+- The model temperature is `settings['temperature']` in °C. Without it, the values of the stackup are used as they
+  are, so existing models don't change. With it, the log names the materials that changed. A temperature outside
+  `TMin`..`TMax` of a material gives a warning, and the value is extrapolated.
+- Thermal models don't use the coefficients.
+
+In Python, `material.sigma_at(T)` and `material.Rs_at(T)` give the values at a temperature, and
+`materials_list.at_temperature(T)` a copy of the materials list at that temperature.
+
 ## What `read_substrate()` returns
 
 ```python
@@ -775,7 +876,8 @@ materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate(XM
   (`dielectric_layers_list`).
 - `metals_list` — all `<Layer>` entries, sorted by z with above/below neighbors resolved
   (`metal_layers_list`). `metals_list.getlayernumbers()` is the layer list normally passed to
-  `gds_reader.read_gds()`.
+  `gds_reader.read_gds()`. It has the thermal-only layers too; `metals_list.without_thermal_layers()` is the list
+  of an EM model, without them, and the model setup uses it by itself.
 - `metals_list.derived_layers` — parsed `<DerivedLayers>` entries (empty if the XML has none).
   Not a separate return value, so this signature stays compatible with older 3-value call
   sites; `read_gds()` picks it up automatically from `metals_list` if not passed explicitly.
