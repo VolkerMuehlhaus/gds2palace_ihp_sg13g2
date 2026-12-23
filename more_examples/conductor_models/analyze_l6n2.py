@@ -15,7 +15,7 @@ V3 = os.path.join(D.HERE, '..', 'measured_vs_simulated', 'more_accurate_models_L
 MEAS = os.path.join(V3, 'meas_L5_6n2_THRU_deemb.S2P')
 V3_RUNS = [("v5 study: 'solve_inside', 2 um", 'L6n2_with_ports_2um_passi3D.s2p'),
            ("v5 study: 'solve_inside', 1 um", 'L6n2_with_ports_1um_passi3D.s2p')]
-MODELS = [('surface', 'l6n2_surface_mesh2'), ('solve_inside', 'l6n2_solve_inside_mesh2')]
+MODELS = [('surface', 'l6n2_surface_mesh2'), ('hybrid', 'l6n2_hybrid_mesh2'), ('solve_inside', 'l6n2_solve_inside_mesh2')]
 
 
 def merits(ntw):

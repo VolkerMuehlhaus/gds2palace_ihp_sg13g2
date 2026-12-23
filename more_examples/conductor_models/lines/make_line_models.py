@@ -9,6 +9,7 @@ line loss. The skin layers of 'solve_inside_skin' are sized for the highest of t
 
 Models (conductor model, refined_cellsize):
   surface_mesh2            'surface', 2 um
+  hybrid_mesh2             'hybrid', 2 um
   solve_inside_mesh2       'solve_inside', 2 um
   solve_inside_skin_mesh2  'solve_inside_skin', 2 um
   solve_inside_skin_mesh5  'solve_inside_skin', 5 um (widths of 10 and 20 um only: the cell must not exceed the trace)
@@ -29,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STACKUP = os.path.join(HERE, 'SG13G2_FEM_200um_passi3D.xml')
 WIDTHS = (2.01, 4.5, 10, 20)
 LENGTHS = (100, 300)
-MODELS = {'surface_mesh2': ('surface', 2.0), 'solve_inside_mesh2': ('solve_inside', 2.0),
+MODELS = {'surface_mesh2': ('surface', 2.0), 'hybrid_mesh2': ('hybrid', 2.0), 'solve_inside_mesh2': ('solve_inside', 2.0),
           'solve_inside_skin_mesh2': ('solve_inside_skin', 2.0), 'solve_inside_skin_mesh5': ('solve_inside_skin', 5.0)}
 FREQS_GHZ = [0.01, 1, 5, 10, 20, 30, 50, 75, 100, 150]
 GROUND_WIDTH = 300

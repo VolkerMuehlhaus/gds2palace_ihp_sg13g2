@@ -1,0 +1,161 @@
+{
+    "ports": [
+        {
+            "portnumber": 1,
+            "Z0": 50,
+            "direction": "X",
+            "length": 1.0,
+            "width": 10.0,
+            "xmin": 0.0,
+            "xmax": 1.0,
+            "ymin": -5.0,
+            "ymax": 5.0,
+            "zmin": 195.1003,
+            "zmax": 195.1003,
+            "element": 1
+        },
+        {
+            "portnumber": 2,
+            "Z0": 50,
+            "direction": "-X",
+            "length": 1.0,
+            "width": 10.0,
+            "xmin": 199.0,
+            "xmax": 200.0,
+            "ymin": -5.0,
+            "ymax": 5.0,
+            "zmin": 195.1003,
+            "zmax": 195.1003,
+            "element": 1
+        }
+    ],
+    "unit": 1e-06,
+    "name": "syn_walls_ground_hybrid_mesh2",
+    "port_walls": [
+        {
+            "side": "xmin",
+            "ports": [
+                1
+            ],
+            "port_details": [
+                {
+                    "portnumber": 1,
+                    "target_layer": "TopMetal2",
+                    "gap": 1.0,
+                    "gap_origin": "drawing",
+                    "line": [
+                        -5.0,
+                        5.0
+                    ],
+                    "converted": null,
+                    "line_start": 0.0,
+                    "stack": [
+                        [
+                            "TopMetal2",
+                            -5.0,
+                            5.0
+                        ]
+                    ]
+                }
+            ],
+            "D": 32.4606,
+            "span": 10.0,
+            "distance_to_ground": 11.2303,
+            "ground_layers": [
+                "SUBGND"
+            ],
+            "eps_max": 11.9,
+            "n_eff_estimate": 2.5397,
+            "extension": 0.0,
+            "L": 129.842,
+            "L_rule": "4 D",
+            "valid_to_GHz": 150.0,
+            "fmax_GHz": 150.0,
+            "uniform_from_wall": null,
+            "device_size": null,
+            "shift": 0.0,
+            "standards": [
+                {
+                    "name": "cal_xmin_L",
+                    "length": 129.842,
+                    "config": "config_cal_xmin_L.json",
+                    "model": "syn_walls_ground_hybrid_mesh2_cal_xmin_L",
+                    "output": "output/syn_walls_ground_hybrid_mesh2_cal_xmin_L",
+                    "key": "cal_xmin_L.key"
+                },
+                {
+                    "name": "cal_xmin_2L",
+                    "length": 259.684,
+                    "config": "config_cal_xmin_2L.json",
+                    "model": "syn_walls_ground_hybrid_mesh2_cal_xmin_2L",
+                    "output": "output/syn_walls_ground_hybrid_mesh2_cal_xmin_2L",
+                    "key": "cal_xmin_2L.key"
+                }
+            ],
+            "warnings": []
+        },
+        {
+            "side": "xmax",
+            "ports": [
+                2
+            ],
+            "port_details": [
+                {
+                    "portnumber": 2,
+                    "target_layer": "TopMetal2",
+                    "gap": 1.0,
+                    "gap_origin": "drawing",
+                    "line": [
+                        -5.0,
+                        5.0
+                    ],
+                    "converted": null,
+                    "line_start": 0.0,
+                    "stack": [
+                        [
+                            "TopMetal2",
+                            -5.0,
+                            5.0
+                        ]
+                    ]
+                }
+            ],
+            "D": 32.4606,
+            "span": 10.0,
+            "distance_to_ground": 11.2303,
+            "ground_layers": [
+                "SUBGND"
+            ],
+            "eps_max": 11.9,
+            "n_eff_estimate": 2.5397,
+            "shared_with": "xmin",
+            "extension": 0.0,
+            "L": 129.842,
+            "L_rule": "4 D",
+            "valid_to_GHz": 150.0,
+            "fmax_GHz": 150.0,
+            "uniform_from_wall": null,
+            "device_size": null,
+            "shift": 0.0,
+            "standards": [
+                {
+                    "name": "cal_xmin_L",
+                    "length": 129.842,
+                    "config": "config_cal_xmin_L.json",
+                    "model": "syn_walls_ground_hybrid_mesh2_cal_xmin_L",
+                    "output": "output/syn_walls_ground_hybrid_mesh2_cal_xmin_L",
+                    "key": "cal_xmin_L.key"
+                },
+                {
+                    "name": "cal_xmin_2L",
+                    "length": 259.684,
+                    "config": "config_cal_xmin_2L.json",
+                    "model": "syn_walls_ground_hybrid_mesh2_cal_xmin_2L",
+                    "output": "output/syn_walls_ground_hybrid_mesh2_cal_xmin_2L",
+                    "key": "cal_xmin_2L.key"
+                }
+            ],
+            "warnings": []
+        }
+    ]
+}

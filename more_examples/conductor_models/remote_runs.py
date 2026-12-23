@@ -8,7 +8,7 @@
   python remote_runs.py status    show progress.log
   python remote_runs.py collect   copy run.log, palace.json, port-S.csv and config.json of finished runs to results/
 
-The run order is fixed: one structure after another, and within a structure surface, solve_inside,
+The run order is fixed: one structure after another, and within a structure surface, hybrid, solve_inside,
 solve_inside_skin, coarse solve_inside_skin, so that the models of one structure run back to back under the same
 thermal conditions. collect replaces the results of an earlier run of the same model.
 
@@ -30,9 +30,9 @@ HOST = 'hpz2'
 REMOTE = 'palace_runs/conductor_models_palace020'
 SIF = '~/palace_0200_x86_64_v3.sif'
 NP = 16
-ORDER = ['surface', 'solve_inside_mesh', 'solve_inside_skin_mesh2', 'solve_inside_skin_mesh3', 'solve_inside_skin_mesh5',
+ORDER = ['surface', 'hybrid_mesh2', 'hybrid_mesh1', 'solve_inside_mesh', 'solve_inside_skin_mesh2', 'solve_inside_skin_mesh3', 'solve_inside_skin_mesh5',
          'solve_inside_skin_mesh1']
-FOLDERS = ['inductor', 'lines', 'l6n2', 'transformer', 'balun2x1', 'mim_balun', 'dband_balun']
+FOLDERS = ['inductor', 'lines', 'l6n2', 'transformer', 'balun2x1', 'mim_balun', 'dband_balun', 'synthetic']
 
 
 def model_rank(name):
@@ -48,8 +48,10 @@ def lane_entries(folders):
     for folder in folders:
         pm = os.path.join(HERE, folder, 'palace_model')
         names = [d[:-5] for d in os.listdir(pm) if d.endswith('_data') and os.path.exists(os.path.join(pm, d, 'config.json'))]
-        if folder != 'lines':   # only models that still have a script (not leftovers of removed variants)
+        if folder not in ('lines', 'synthetic'):   # only models that still have a script (not leftovers of removed variants)
             names = [n for n in names if os.path.exists(os.path.join(HERE, folder, n + '.py'))]
+        # port walls: also needs the calibration lines, run them with the script run_sim in the model folder
+        names = [n for n in names if '_walls_' not in n]
         if folder == 'lines':   # by width, then model, then length
             key = lambda n: (float(n.split('_')[1][1:].replace('p', '.')), model_rank(n), n)
         else:

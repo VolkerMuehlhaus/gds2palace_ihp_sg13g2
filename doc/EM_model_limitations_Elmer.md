@@ -8,6 +8,7 @@ gds2palace builds EM models for two solvers from the same layout, stackup and mo
 |---|---|---|
 | Direct linear solver on Windows | not applicable (Palace runs on Linux) | **fails** with the Elmer Windows build: MUMPS is missing, see section 1 |
 | Conductor model `'surface'` | surface impedance that includes the metal thickness | impedance of a thick conductor, metal thickness not used, see section 2 |
+| Conductor model `'hybrid'` | yes (Palace 0.18 and newer) | no, the model script stops with an error |
 | Conductor models `'solve_inside'`, `'solve_inside_skin'` | yes | yes |
 | Sheet resistors (`Type="sheet"`, Resistor material) | yes | yes, with gds2palace 0.17.1 and newer (section 3) |
 | PEC layers (`Material="PEC"`) | yes | yes |

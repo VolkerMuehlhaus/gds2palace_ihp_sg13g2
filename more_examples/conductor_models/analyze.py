@@ -16,7 +16,7 @@ import skrf as rf
 import study_data as D
 
 HERE = D.HERE
-MODELS = [('surface', 'surface_mesh2'), ('solve_inside', 'solve_inside_mesh2'),
+MODELS = [('surface', 'surface_mesh2'), ('hybrid', 'hybrid_mesh2'), ('hybrid, 1 um', 'hybrid_mesh1'), ('solve_inside', 'solve_inside_mesh2'),
           ('solve_inside_skin', 'solve_inside_skin_mesh2'), ('solve_inside_skin, 3 um', 'solve_inside_skin_mesh3'),
           ('solve_inside_skin, 5 um', 'solve_inside_skin_mesh5')]
 
@@ -177,10 +177,13 @@ def main():
             lines += table(folder, data)
     import analyze_lines
     import analyze_l6n2
+    import analyze_synthetic
     summary['lines'] = analyze_lines.analyze()
     lines += analyze_lines.table(summary['lines'])
     summary['l6n2'] = analyze_l6n2.analyze()
     lines += analyze_l6n2.table(summary['l6n2'])
+    summary['synthetic'] = analyze_synthetic.analyze()
+    lines += analyze_synthetic.table(summary['synthetic'])
     json.dump(summary, open(os.path.join(D.RESULTS, 'summary.json'), 'w'), indent=1, default=float)
     open(os.path.join(D.RESULTS, 'tables.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     print('\n'.join(lines))

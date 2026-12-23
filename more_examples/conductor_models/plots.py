@@ -1,7 +1,7 @@
 """Figures of the conductor model study README (results/plots/*.png). Run after analyze.py (palace venv):
     python plots.py
-Colors: categorical slots 1-4 of the reference palette in fixed order (surface blue, solve_inside orange,
-solve_inside_skin aqua), each with its own line style and marker; the reference is ink.
+Colors: one per conductor model in all figures (surface blue, hybrid purple, solve_inside orange, solve_inside_skin
+aqua), checked for color vision deficiency, each with its own line style and marker; the reference is ink.
 """
 import json
 import os
@@ -22,6 +22,7 @@ OUT = os.path.join(D.RESULTS, 'plots')
 INK, INK2, GRID = '#0b0b0b', '#52514e', '#e4e3de'
 STYLE = {   # model label: (color, line style, marker)
     'surface': ('#2a78d6', '-', 'o'),
+    'hybrid': ('#b03a8c', '-.', '^'),
     'solve_inside': ('#eb6834', '--', 's'),
     'solve_inside_skin': ('#1baf7a', '-', 'D'),
     'solve_inside_skin, 3 um': ('#1baf7a', ':', 'D'),
@@ -57,41 +58,52 @@ def surface_minutes(runs):
     return next(r['minutes'] for r in runs if r['model'] == 'surface')
 
 
-# ------------------------------------------------------------------ figure 1: accuracy against cost
+# ------------------------------------------------------------------ figure 1: accuracy and cost at a glance
 
-def fig_accuracy_vs_cost(S):
-    """loss error of each model against its run time relative to the surface model of the same structure"""
-    panels = [('Coil Q error at its peak', [('inductor', 'd peak Q (%)'), ('transformer', 'd peak Qp (%)'),
-                                            ('balun2x1', 'd peak Qp (%)'), ('l6n2', 'd peak Q vs. measured (%)')], '%'),
-              ('Insertion loss error of the baluns', [('dband_balun', 'largest IL difference (dB)'),
-                                                     ('mim_balun', 'largest IL difference (dB)')], 'dB')]
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.3))
-    marker_struct = {'inductor': 'o', 'transformer': 's', 'balun2x1': '^', 'l6n2': 'P', 'dband_balun': 'o', 'mim_balun': 's'}
-    for ax, (title, items, unit) in zip(axes, panels):
-        for folder, key in items:
-            runs = S[folder]['runs'] if folder != 'l6n2' else [r for r in S['l6n2']['runs'] if 'minutes' in r]
-            t0 = surface_minutes(runs)
-            for r in runs:
-                if r['model'] not in STYLE or key not in r:
+MODELS4 = ('surface', 'hybrid', 'solve_inside', 'solve_inside_skin')
+
+
+def fig_overview(S):
+    """loss error and run time of each model on every structure, all at a 2 um mesh"""
+    coils = [('inductor', 'd peak Q (%)'), ('transformer', 'd peak Qp (%)'), ('balun2x1', 'd peak Qp (%)'),
+             ('l6n2', 'd peak Q vs. measured (%)')]
+    baluns = [(k, 'largest IL difference (dB)') for k in ('dband_balun', 'mim_balun')]
+    runs = {k: {r['model']: r for r in S[k]['runs'] if 'minutes' in r} for k, _ in coils + baluns}
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4.6), gridspec_kw=dict(width_ratios=[1.25, 1, 1.35]))
+
+    def rows(ax, items, value, text):
+        for i, (folder, key) in enumerate(items):
+            ax.axhspan(i - 0.42, i + 0.42, color=GRID, alpha=0.35, linewidth=0)
+            for k, m in enumerate(MODELS4):
+                r = runs[folder].get(m)
+                if r is None:
                     continue
-                c = STYLE[r['model']][0]
-                filled = ',' not in r['model']
-                ax.scatter(r['minutes'] / t0, r[key], s=60, marker=marker_struct[folder],
-                           facecolor=c if filled else 'white', edgecolor=c if not filled else 'white', linewidth=1.6,
-                           zorder=3)
-            ax.scatter([], [], marker=marker_struct[folder], color=INK2, label=TITLES[folder])
-        ax.axhline(0, color=INK, linewidth=1)
-        ax.set_xlabel('Run time relative to the surface model of the same structure', color=INK2)
-        ax.set_ylabel(f'Error ({unit}), reference = 0', color=INK2)
+                x, y = value(folder, key, r), i + (k - 1.5) * 0.2
+                ax.plot([ax.base, x], [y, y], color=STYLE[m][0], linewidth=2, solid_capstyle='butt', zorder=2)
+                ax.scatter(x, y, s=42, color=STYLE[m][0], marker=STYLE[m][2], edgecolor='white', linewidth=0.8, zorder=3)
+                ax.annotate(text(x), (x, y), xytext=(7 if x >= ax.base else -7, 0), textcoords='offset points',
+                            ha='left' if x >= ax.base else 'right', va='center', fontsize=7.5, color=INK2)
+        ax.axvline(ax.base, color=INK, linewidth=1)
+        ax.set_yticks(range(len(items)), [TITLES[f] for f, _ in items])
+        ax.set_ylim(len(items) - 0.5, -0.5)
+
+    for ax in axes:
+        ax.base = 0
+    rows(axes[0], coils, lambda f, k, r: r[k], lambda x: f'{x:+.0f}')
+    rows(axes[1], baluns, lambda f, k, r: r[k], lambda x: f'{x:+.2f}')
+    rows(axes[2], coils + baluns, lambda f, k, r: r['minutes'] / runs[f]['surface']['minutes'], lambda x: f'{x:.1f}x')
+    axes[0].set_xlim(-14, 36)
+    axes[1].set_xlim(-0.14, 0.24)
+    axes[2].set_xlim(0, 5)
+    for ax, title, label in zip(axes, ('Error of the peak Q', 'Error of the insertion loss', 'Run time'),
+                                ('% (0 = reference)', 'dB, largest in the band (0 = reference)', "relative to 'surface'")):
         style(ax, title)
-        ax.legend(fontsize=8, frameon=False, loc='best')
-    handles = [plt.Line2D([], [], color=STYLE[m][0], marker='o', linestyle='', markersize=8, label=m)
-               for m in ('surface', 'solve_inside', 'solve_inside_skin')]
-    handles.append(plt.Line2D([], [], color=STYLE['solve_inside_skin'][0], marker='o', markerfacecolor='white',
-                              linestyle='', markersize=8, label='solve_inside_skin, coarser mesh'))
-    fig.legend(handles=handles, loc='upper center', ncol=5, frameon=False, fontsize=9)
-    fig.tight_layout(rect=(0, 0, 1, 0.9))
-    save(fig, 'accuracy_vs_cost.png')
+        ax.grid(False, axis='y')
+        ax.set_xlabel(label, color=INK2)
+    fig.legend(handles=[plt.Line2D([], [], color=STYLE[m][0], marker=STYLE[m][2], linewidth=2, markersize=7, label=m)
+                        for m in MODELS4], loc='upper center', ncol=4, frameon=False, fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    save(fig, 'overview.png')
 
 
 # ------------------------------------------------------------------ figure 2: Q of the coils against frequency
@@ -115,7 +127,7 @@ def fig_coil_q():
             ntw = A.run_network(name, deembed)
             sel = ntw.f <= fmax
             c, ls, _ = STYLE[label]
-            ax.plot(ntw.f[sel] / 1e9, get(ntw)[key][sel], color=c, linestyle=ls, linewidth=2, label=label)
+            ax.plot(ntw.f[sel] / 1e9, get(ntw)[key][sel], color=c, linestyle=ls, linewidth=2, label=label, zorder=3 if label == 'hybrid' else 2)
         ax.set_xlabel('Frequency (GHz)', color=INK2)
         ax.set_ylim(bottom=0)
         style(ax, title)
@@ -145,7 +157,7 @@ def fig_balun_il():
             ntw = A.run_network(name, deembed)
             sel = (ntw.f >= band[0]) & (ntw.f <= band[1])
             c, ls, _ = STYLE[label]
-            ax.plot(ntw.f[sel] / 1e9, mod.merits(ntw)['IL'][sel], color=c, linestyle=ls, linewidth=2, label=label)
+            ax.plot(ntw.f[sel] / 1e9, mod.merits(ntw)['IL'][sel], color=c, linestyle=ls, linewidth=2, label=label, zorder=3 if label == 'hybrid' else 2)
         ax.set_xlabel('Frequency (GHz)', color=INK2)
         ax.set_ylabel('Insertion loss (dB)', color=INK2)
         style(ax, title)
@@ -176,7 +188,7 @@ def fig_lines(S):
         style(ax, f'w = {w:g} um')
     axes[0].set_ylabel("Line resistance R' / 2D calculation", color=INK2)
     h, l = axes[-1].get_legend_handles_labels()
-    fig.legend(h, l, loc='upper center', ncol=4, frameon=False, fontsize=9)
+    fig.legend(h, l, loc='upper center', ncol=5, frameon=False, fontsize=9)
     fig.tight_layout(rect=(0, 0, 1, 0.88))
     save(fig, 'lines_R.png')
 
@@ -198,7 +210,7 @@ def fig_l6n2():
         ntw = D.palace_network(name)
         sel = ntw.f <= 12e9
         c, ls, _ = STYLE[label]
-        ax.plot(ntw.f[sel] / 1e9, zq(ntw)[sel], color=c, linestyle=ls, linewidth=2, label=label)
+        ax.plot(ntw.f[sel] / 1e9, zq(ntw)[sel], color=c, linestyle=ls, linewidth=2, label=label, zorder=3 if label == 'hybrid' else 2)
     ax.set_ylim(bottom=0)
     ax.set_xlabel('Frequency (GHz)', color=INK2)
     ax.set_ylabel('Differential Q', color=INK2)
@@ -208,10 +220,41 @@ def fig_l6n2():
     save(fig, 'l6n2_q.png')
 
 
+# ------------------------------------------------------------------ figure 6: made-up cases
+
+def fig_synthetic(S):
+    """error of the line or coil resistance against frequency, one panel per case"""
+    cases = {}
+    for r in S['synthetic']:
+        cases.setdefault(r['title'], {})[r['model']] = r
+    cols = 4
+    fig, axes = plt.subplots(-(-len(cases) // cols), cols, figsize=(14, 3 * -(-len(cases) // cols) + 0.4), sharey=True, squeeze=False)
+    for ax in axes.flat[len(cases):]:
+        ax.set_visible(False)
+    for ax, (title, runs) in zip(axes.flat, cases.items()):
+        ax.axhspan(-5, 5, color=GRID, alpha=0.6, linewidth=0)
+        ax.axhline(0, color=INK, linewidth=1)
+        for model, r in runs.items():
+            c, ls, mk = STYLE[model]
+            ax.plot(r['f (GHz)'], r['d R (%)'], color=c, linestyle=ls, marker=mk, markersize=4, linewidth=1.8, label=model)
+        ax.set_xscale('log')
+        style(ax, title)
+        ax.title.set_fontsize(9.5)
+    for ax in axes[:, 0]:
+        ax.set_ylabel('Error of R (%)', color=INK2)
+    for ax in axes.flat[max(0, len(cases) - cols):len(cases)]:
+        ax.set_xlabel('Frequency (GHz)', color=INK2)
+    h, l = axes.flat[0].get_legend_handles_labels()
+    fig.legend(h, l, loc='upper center', ncol=2, frameon=False, fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    save(fig, 'synthetic_R.png')
+
+
 if __name__ == '__main__':
     S = summary()
-    fig_accuracy_vs_cost(S)
+    fig_overview(S)
     fig_coil_q()
     fig_balun_il()
     fig_lines(S)
     fig_l6n2()
+    fig_synthetic(S)

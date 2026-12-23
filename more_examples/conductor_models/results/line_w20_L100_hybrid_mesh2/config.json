@@ -1,0 +1,206 @@
+{
+    "Problem": {
+        "Type": "Driven",
+        "Verbose": 2,
+        "Output": "output/line_w20_L100_hybrid_mesh2"
+    },
+    "Model": {
+        "Mesh": "line_w20_L100_hybrid_mesh2.msh",
+        "L0": 1e-06,
+        "Refinement": {
+            "UniformLevels": 0,
+            "Tol": 0.01,
+            "MaxIts": 0,
+            "MaxSize": 2000000.0,
+            "Nonconformal": true,
+            "UpdateFraction": 0.7,
+            "SaveAdaptMesh": false
+        }
+    },
+    "Solver": {
+        "Linear": {
+            "Type": "Default",
+            "KSPType": "GMRES",
+            "Tol": 1e-06,
+            "MaxIts": 400,
+            "ComplexCoarseSolve": true,
+            "EstimatorTol": 0.01
+        },
+        "Order": 2,
+        "Device": "CPU",
+        "Driven": {
+            "Samples": [
+                {
+                    "Type": "Point",
+                    "Freq": [
+                        0.01,
+                        1,
+                        5,
+                        10,
+                        20,
+                        30,
+                        50,
+                        75,
+                        100,
+                        150
+                    ],
+                    "SaveStep": 0
+                }
+            ],
+            "AdaptiveTol": 0.0
+        }
+    },
+    "Domains": {
+        "Materials": [
+            {
+                "Attributes": [
+                    2
+                ],
+                "Permittivity": 4.1,
+                "Conductivity": 0.0
+            },
+            {
+                "Attributes": [
+                    3
+                ],
+                "Permittivity": 4.1,
+                "Conductivity": 0.0
+            },
+            {
+                "Attributes": [
+                    4
+                ],
+                "Permittivity": 1.0,
+                "Conductivity": 0.0
+            },
+            {
+                "Attributes": [
+                    5
+                ],
+                "Permittivity": 6.6,
+                "Conductivity": 0.0
+            },
+            {
+                "Attributes": [
+                    6
+                ],
+                "Permittivity": 4.1,
+                "Conductivity": 0.0
+            },
+            {
+                "Attributes": [
+                    7
+                ],
+                "Permittivity": 11.9,
+                "Conductivity": 5.0
+            },
+            {
+                "Attributes": [
+                    8
+                ],
+                "Permittivity": 11.9,
+                "Conductivity": 2.0
+            },
+            {
+                "Attributes": [
+                    9
+                ],
+                "Permittivity": 1.0
+            }
+        ],
+        "Postprocessing": {
+            "Energy": [],
+            "Probe": []
+        }
+    },
+    "Boundaries": {
+        "LumpedPort": [
+            {
+                "Index": 1,
+                "R": 50,
+                "Direction": "Z",
+                "Excitation": 1,
+                "Attributes": [
+                    11
+                ]
+            },
+            {
+                "Index": 2,
+                "R": 50,
+                "Direction": "Z",
+                "Excitation": 2,
+                "Attributes": [
+                    12
+                ]
+            }
+        ],
+        "Absorbing": {
+            "Attributes": [
+                13
+            ],
+            "Order": 2
+        },
+        "PEC": {
+            "Attributes": [
+                14,
+                10
+            ]
+        },
+        "RationalImpedance": [
+            {
+                "Attributes": [
+                    16
+                ],
+                "Numerator": [
+                    8.783667479490661e-248,
+                    1.2913870204246345e-232,
+                    3.1362188467031756e-218,
+                    2.883419513906827e-204,
+                    1.137975276620632e-190,
+                    2.016432065215808e-177,
+                    1.6411477805390797e-164,
+                    6.186298660336969e-152,
+                    1.0860245336834553e-139,
+                    8.915261789743599e-128,
+                    3.422795423592981e-116,
+                    6.182566221067718e-105,
+                    5.222811370934965e-94,
+                    2.13603301991736e-83,
+                    4.339723226215729e-73,
+                    4.393977469502377e-63,
+                    2.21882362127493e-53,
+                    5.493883724191095e-44,
+                    6.445242169575341e-35,
+                    3.4869317042358946e-26,
+                    8.3518142985428e-18,
+                    8.153481314291231e-10,
+                    0.025353427503177196
+                ],
+                "Denominator": [
+                    2.33743766503823e-233,
+                    1.073552705609292e-218,
+                    1.5684551391424219e-204,
+                    9.308422302634496e-191,
+                    2.4305536665571836e-177,
+                    2.8841079677978864e-164,
+                    1.577463401378627e-151,
+                    4.0026183419774974e-139,
+                    4.725540359549524e-127,
+                    2.5993957695748015e-115,
+                    6.666098658988738e-104,
+                    7.971696995488534e-93,
+                    4.445386694149922e-82,
+                    1.1557042378118887e-71,
+                    1.3999015741642212e-61,
+                    7.889885566485596e-52,
+                    2.0629135016468544e-42,
+                    2.4861813844916455e-33,
+                    1.3616383205800737e-24,
+                    3.281072904475811e-16,
+                    3.211628042069287e-08,
+                    1.0
+                ]
+            }
+        ]
+    }
+}
