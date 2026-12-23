@@ -24,6 +24,14 @@ def test_agents_guide_is_in_the_wheel():
     assert setuptools["package-data"]["gds2palace.guide"] == ["AGENTS.md"]
 
 
+def test_surface_impedance_table_is_in_the_wheel():
+    tomllib = pytest.importorskip("tomllib")
+    with open(os.path.join(ROOT, "pyproject.toml"), "rb") as f:
+        setuptools = tomllib.load(f)["tool"]["setuptools"]
+    # util_surface_impedance.py reads it for conductor_model = 'hybrid'
+    assert "surface_data/*.json" in setuptools["package-data"]["gds2palace"]
+
+
 def test_smoke_model_is_found():
     path = utilities.get_testdata_dir()
     assert path is not None

@@ -1,4 +1,4 @@
-"""Table of the surface impedance for settings['conductor_model'] = 'hybrid' (gds2palace prototype).
+"""Table of the surface impedance for settings['conductor_model'] = 'hybrid'.
 
 For one straight trace, far from everything else, this finds the one impedance Zs on all faces of the hollow conductor
 that gives the resistance and inductance of the solid conductor. It depends on two ratios only: width / thickness and

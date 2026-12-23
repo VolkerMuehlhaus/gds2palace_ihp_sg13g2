@@ -17,15 +17,18 @@
 ########################################################################
 
 # -*- coding: utf-8 -*-
-"""PROTOTYPE for settings['conductor_model'] = 'hybrid' (Palace EM models).
+"""settings['conductor_model'] = 'hybrid' (Palace EM models).
 
 Thick conductors are hollow, as with 'surface', but their faces get an impedance that depends on the local width of the
-metal. It includes what a flat metal formula misses: the side walls, and the current crowding at the edges. Layers that
-are thin against the skin depth are meshed inside, because there the two faces of the metal act together (ground planes,
-MIM plates).
+metal. It includes what a flat metal formula misses: the side walls, and the current crowding at the edges.
+
+Two kinds of layers are meshed inside instead, because the impedance of a single trace is wrong for them:
+  - layers that are thin against the skin depth, where the two faces of the metal act together (thin_layers())
+  - thick layers with a plane, or a wide trace, close to other metal: its current is on one face (plane_layers())
 
 The impedance comes from a table over width / thickness, in units that make it valid for every non-magnetic metal and
-thickness: see surface_data/surface_impedance.json and the program that makes it.
+thickness: surface_data/surface_impedance.json, made by more_examples/conductor_models/lines/make_impedance_table.py.
+Palace needs version 0.18 or newer for it (boundary RationalImpedance).
 """
 
 __version__ = "0.1.0"
@@ -57,7 +60,7 @@ def skin_depth (sigma, f):
     return 1 / math.sqrt(math.pi * f * MU0 * sigma)
 
 
-def thin_layers (metals_list, materials_list, fmax, unit, limit=THIN_SKIN_DEPTHS):
+def thin_layers (metals_list, materials_list, fmax, unit):
     """names of the conductor layers that are meshed inside: thin against the skin depth at fmax"""
     names = set()
     for metal in metals_list.metals:
@@ -66,7 +69,7 @@ def thin_layers (metals_list, materials_list, fmax, unit, limit=THIN_SKIN_DEPTHS
         material = materials_list.get_by_name(metal.material)
         if material is None or not 0 < material.sigma <= 1e8:       # ideal conductor, or a stand-in for one
             continue
-        if metal.thickness * unit < limit * skin_depth(material.sigma, fmax):
+        if metal.thickness * unit < THIN_SKIN_DEPTHS * skin_depth(material.sigma, fmax):
             names.add(metal.name)
     return names
 
@@ -174,13 +177,12 @@ def _without_small_holes (shape, width):
                         for p in _pieces(shape)])
 
 
-def plane_layers (allpolygons, metals_list, names, limit=PLANE_RATIO):
+def plane_layers (allpolygons, metals_list, names):
     """Layers with metal that is wide against its distance to other metal above or below: a plane, or a wide trace close
     to one. There the current is on one face, and the impedance of a single trace is wrong.
 
     Args:
         names: conductor layers to look at
-        limit (float): width / distance from which metal counts as a plane
 
     Returns: {layer name: reason}
     """
@@ -190,7 +192,7 @@ def plane_layers (allpolygons, metals_list, names, limit=PLANE_RATIO):
     for metal in metals_list.metals:
         if metal.name not in names or shapes[metal.name].is_empty:
             continue
-        worst = limit
+        worst = PLANE_RATIO
         for other in metals_list.metals:
             if other.name == metal.name or shapes.get(other.name, Polygon()).is_empty:
                 continue

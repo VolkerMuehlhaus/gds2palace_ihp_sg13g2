@@ -2336,7 +2336,8 @@ def create_model (excite_ports, settings):
     #   'solve_inside_skin' volumes with thin layers along all faces (skin effect): about half the error of 'solve_inside',
     #                       at 1.4-2x its unknowns
     # (filled, skin layers) for each of CONDUCTOR_MODELS
-    #   'hybrid'            (prototype) thick layers hollow with an impedance by local width, thin layers as volumes, see util_surface_impedance
+    #   'hybrid'            hollow like 'surface', but with an impedance by local trace width, which includes edges and side walls;
+    #                       thin layers and layers with a plane close to other metal are volumes. Palace only, see util_surface_impedance
     conductor_presets = {'surface': (False, False), 'hybrid': (False, False), 'solve_inside': (True, False), 'solve_inside_skin': (True, True)}
     conductor_model = get_optional_setting(settings, 'conductor_model', None)
     if conductor_model is not None and conductor_model not in conductor_presets:
@@ -2501,30 +2502,28 @@ def create_model (excite_ports, settings):
 
     wavelength_air = 3e8/fmax / unit
 
-    # prototype: conductor layers thinner than this number of skin depths at the highest frequency are meshed inside
-    # (hollow metal has the current of a ground plane on one face only, and no way through a MIM plate)
+    # hybrid: which layers are volumes. Thin ones, because the two faces of a thin layer act together (the current of a
+    # ground plane is on one face, that of a MIM plate goes through), and thick ones with a plane, with skin layers
     hybrid = conductor_model == 'hybrid' and not elmer_thermal
-    thin_limit = get_optional_setting(settings, 'thin_metal_skin_depths',
-                                      util_surface_impedance.THIN_SKIN_DEPTHS if hybrid else 0)
-    if hybrid and elmer:
-        print("ERROR: settings['conductor_model'] = 'hybrid' is for Palace models only")
-        exit(1)
-    if thin_limit and not elmer_thermal and not filled_metals_em:
-        filled_layers = util_surface_impedance.thin_layers(metals_list, materials_list, fmax, unit, thin_limit)
-        print(f'Conductor layers meshed inside (thinner than {thin_limit:g} skin depths at {fmax/1e9:g} GHz):',
-              ', '.join(sorted(filled_layers)) or 'none')
-    # hybrid: thick layers with a plane get skin layers, as with 'solve_inside_skin'
     plane_layers = {}
+    if hybrid and elmer:
+        print("ERROR: settings['conductor_model'] = 'hybrid' is for Palace models only, use 'solve_inside' or 'solve_inside_skin'")
+        exit(1)
     if hybrid:
+        filled_layers = util_surface_impedance.thin_layers(metals_list, materials_list, fmax, unit)
+        drawn = {str(poly.layernum) for poly in allpolygons.polygons}
+        print(f'Hybrid conductor model: layers meshed inside, thinner than {util_surface_impedance.THIN_SKIN_DEPTHS:g} '
+              f'skin depths at {fmax/1e9:g} GHz:',
+              ', '.join(m.name for m in metals_list.metals if m.name in filled_layers and str(m.layernum) in drawn) or 'none')
         # the calibration lines of port walls are cut from the layout: they follow the decision for the whole model
         plane_layers = settings.get('_plane_layers')
         if plane_layers is None:
             hollow = {m.name for m in metals_list.metals if m.is_metal and m.name not in filled_layers
                       and not _is_pec_material(m.material)}
             plane_layers = util_surface_impedance.plane_layers(
-                allpolygons, metals_list, hollow, get_optional_setting(settings, 'plane_ratio', util_surface_impedance.PLANE_RATIO))
+                allpolygons, metals_list, hollow)
         for name, reason in plane_layers.items():
-            print(f'Conductor layer meshed inside with skin layers: {name} ({reason})')
+            print(f'Hybrid conductor model: {name} meshed inside with skin layers, because it has a plane ({reason})')
         filled_layers |= set(plane_layers)
     # max_cellsize = min((wavelength_air)/(math.sqrt(materials_list.eps_max)*cells_per_wavelength), meshsize_max)
     max_cellsize_air = wavelength_air/cells_per_wavelength
@@ -4325,7 +4324,7 @@ def create_model (excite_ports, settings):
         # write meshed geometry
         gmsh.write(msh_name)
         if hybrid:
-            print('Surface impedance by local width:')
+            print('Hybrid conductor model: surface impedance by local width')
             util_surface_impedance.apply(
                 msh_name, config_name,
                 {g['grouptag']: g['layername'] for g in physical_groups_2D if metals_list.getbylayername(g['layername']) is not None},
