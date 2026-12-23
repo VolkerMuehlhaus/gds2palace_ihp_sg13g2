@@ -1065,6 +1065,13 @@ def _fracture_valid_pieces (points, max_points_candidates=(8, 6)):
         return pieces
     return None
 
+  # an outline that only touches itself (parts that meet in a corner or are linked by a line), without crossing itself:
+  # with the area right (above), its parts are the shape
+  parts = [g for g in _shapely_polygons(fixed) if g.area > 0]
+  if len(parts) > 1 and not any(g.interiors for g in parts) \
+     and explain_validity(raw).startswith("Ring Self-intersection"):
+    return [list(g.exterior.coords)[:-1] for g in parts]
+
   if fixed.geom_type == "GeometryCollection":
     # a repaired "bridge" polygon typically comes back as the resolved
     # Polygon-with-hole alongside a degenerate LineString/MultiLineString for

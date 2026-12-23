@@ -23,6 +23,13 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 23 December 2026 (installers only, no new version)
+
+### Fixes
+
+**Palace installed by the install scripts did not start: "not enough slots available"**  
+On computers with hyper-threading, the install scripts for Windows and Linux wrote twice the number of cores into `run_palace`, and Palace from the container refused to start. They now take the real cores. If you have this problem, run the install script again, or change the number in `run_palace`. For one run: `PALACE_NP=8 ./run_sim`, with the number of real cores.
+
 ## From 21 December 2026 (0.18.0)
 
 ### New
@@ -45,6 +52,14 @@ A material can give `TC1`, `TC2`, `TNom` and the valid range `TMin`..`TMax` (°C
 
 **Faster meshing with gmsh 5**  
 With gmsh 5, gds2palace now meshes on several processor cores, up to 8. The butler matrix example is created in half the time. Small models and thermal models of a whole chip gain less. The mesh is the same as with one core. There is nothing to set. New installations get gmsh 5 by themselves; `pip install --upgrade gmsh` updates an older one. With gmsh 4, meshing stays on one core, because several cores gave a slightly different mesh on each run there.
+
+### Fixes
+
+**Conformal passivation: "touches another conductor layer" without a reason**  
+With the `_passi3D` stackups, a layout with holes and slanted edges on TopMetal2, e.g. a butler matrix, stopped with the message "Polygon on conductor layer TopMetal2 touches another conductor layer". TopMetal2 and the oxide made around it now have exactly the same outline. Models without the message could have air gaps of less than 1 nm there, and get a simpler mesh now.
+
+**No more warning "could not auto-repair" for a shape that only touches itself**  
+Such a shape is taken apart into its pieces, and stays the same.
 
 ## From 18 December 2026 (0.17.1)
 
