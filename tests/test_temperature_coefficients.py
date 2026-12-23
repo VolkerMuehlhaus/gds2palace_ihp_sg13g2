@@ -8,7 +8,6 @@ gives a warning.
 
     python -m pytest tests/test_temperature_coefficients.py
 """
-import glob
 import json
 import os
 import xml.etree.ElementTree as ET
@@ -154,7 +153,7 @@ def palace_model(tmp_path, settings_extra, simulators=""):
                 "sim_path": sim_path, "conductor_model": "solve_inside"}
     settings.update(settings_extra)
     simulation_setup.create_palace(ports.all_active_excitations(), settings)
-    config = json.load(open(glob.glob(os.path.join(sim_path, "*.json"))[0], encoding="utf-8"))
+    config = json.load(open(os.path.join(sim_path, "config.json"), encoding="utf-8"))
     conductivities = [m.get("Conductivity") for m in config["Domains"]["Materials"] if m.get("Conductivity")]
     return conductivities
 
