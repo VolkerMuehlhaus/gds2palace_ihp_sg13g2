@@ -36,6 +36,14 @@ On computers with hyper-threading, the install scripts for Windows and Linux wro
 **Faster meshing with gmsh 5**  
 With gmsh 5, gds2palace now meshes on several processor cores, up to 8. The butler matrix example is created in half the time. Small models and thermal models of a whole chip gain less. The mesh is the same as with one core. There is nothing to set. New installations get gmsh 5 by themselves; `pip install --upgrade gmsh` updates an older one. With gmsh 4, meshing stays on one core, because several cores gave a slightly different mesh on each run there.
 
+### Fixes
+
+**Conformal passivation: "touches another conductor layer" without a reason**  
+With the `_passi3D` stackups, a layout with holes and slanted edges on TopMetal2, e.g. a butler matrix, stopped with the message "Polygon on conductor layer TopMetal2 touches another conductor layer". TopMetal2 and the oxide made around it now have exactly the same outline. Models without the message could have air gaps of less than 1 nm there, and get a simpler mesh now.
+
+**No more warning "could not auto-repair" for a shape that only touches itself**  
+Such a shape is taken apart into its pieces, and stays the same.
+
 ## From 18 December 2026 (0.17.1)
 
 ### New

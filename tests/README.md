@@ -32,6 +32,7 @@ or PATH) and is skipped without it.
 | `test_stackup_reader.py` | Stackup reader edge cases: sheets by numeric Zmin/Zmax, negative Substrate Offset, sorted table points, unique layer names |
 | `test_elmer_order.py` | Elmer EM models: FEM order 3 runs as order 2, with a warning |
 | `test_palace_runs.py` | Stored reference meshes solved with the installed Palace, compared with stored results (marker `palace`) |
+| `test_shared_outlines.py` | Conformal passivation: TopMetal2 and the oxide made around it keep the same outline, without gaps and overlaps, also with holes and slanted edges; shapes that only touch themselves are repaired |
 | `test_package_data.py` | Files that ship in the wheel: AGENTS.md, the smoke test models |
 | `test_elmer_smoke.py` | The Elmer smoke test `check_elmer`: its result readers on the stored results, finding Elmer, the message without Elmer; with marker `elmer` the whole check with the installed Elmer. The models are built by `tests/golden/elmer/make_models.py` (`--store` solves them and stores the results) |
 | `test_sibling_copies.py` | Files copied by hand between the sibling repositories (stackup reader, Stackup Editor, run scripts, bundled stackups, PDF build) have not drifted apart, and the functions that the GDS readers of gds2palace and gds2openEMS share still have the same code. Intended differences are recorded in `tests/sibling_copies/`; `UPDATE_SIBLING_COPIES=1` rewrites them. Skipped when the sibling repositories are not next to this one |

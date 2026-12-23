@@ -710,6 +710,8 @@ def add_metal_volumes (allpolygons, metals_list, meshseed=0):
                 # conductors: only the blocks of coarse devices in thermal models
                 via_fill_factor_by_tag[tag] = fill_factor
 
+    shared_outlines = _layers_with_shared_outlines([m for m in metals_list.metals if id(m) in polygons_by_layer])
+
     for metal_layer in metals_list.metals:
         polygons = polygons_by_layer.get(id(metal_layer), [])
         if not polygons:
@@ -742,6 +744,8 @@ def add_metal_volumes (allpolygons, metals_list, meshseed=0):
                 # two bodies of one layer would share a face
                 grid = gmsh.option.getNumber("Geometry.Tolerance")
                 merged = unary_union([set_precision(util_gds_reader.polygon_shape(poly), grid) for poly in solid])
+                if metal_layer.name in shared_outlines:
+                    merged = unary_union(_without_cut_points(merged, 1.5 * grid))
                 for part in _shapely_polygons(merged):
                     surfacetag = _plane_surface_with_holes(part, metal_layer.zmin, meshseed)
                     if surfacetag is not None:
@@ -769,6 +773,40 @@ def _shapely_polygons (shape):
             return _shapely_polygons(simple)
         return [simple] if simple.area > 0 else []
     return [part for geom in getattr(shape, 'geoms', []) for part in _shapely_polygons(geom)]
+
+
+def _layers_with_shared_outlines (metal_layers):
+    """Names of the drawn dielectric layers that lie beside, on or under a conductor, and of these conductors: the
+    conformal passivation around TopMetal2 is made from the outline of TopMetal2, and both must stay the same line."""
+    solids = [m for m in metal_layers if not m.is_sheet and not m.is_via and m.thickness > 0]
+    names = set()
+    for drawn in (m for m in solids if m.is_dielectric):
+        for conductor in (m for m in solids if not m.is_dielectric):
+            if drawn.zmin <= conductor.zmax and conductor.zmin <= drawn.zmax:
+                names |= {drawn.name, conductor.name}
+    return names
+
+
+def _without_cut_points (shape, tolerance):
+    """The shape without the points that cutting it into pieces has left on its edges. The GDSII reader cuts shapes
+    with holes, and the cut points are rounded to the GDSII grid: on a slanted edge they lie up to 0.7 nm beside it.
+    Two layers with the same outline are cut at different places, so the outlines overlapped and left gaps in places.
+    Every ring starts at its lowest left point, a real corner: so the same ring gives the same result in both layers."""
+    from shapely import get_parts
+    from shapely.geometry import LinearRing, Polygon
+
+    def clean (ring):
+        coords = list(ring.coords)[:-1]
+        first = coords.index(min(coords))
+        # not preserve_topology: that one keeps every point of a ring with few corners
+        return LinearRing(coords[first:] + coords[:first]).simplify(tolerance, preserve_topology=False)
+
+    cleaned = []
+    for part in get_parts(shape):
+        if part.geom_type == 'Polygon':
+            polygon = Polygon(clean(part.exterior), [clean(ring) for ring in part.interiors])
+            cleaned.append(polygon if polygon.is_valid else part)
+    return cleaned
 
 
 def _plane_surface_with_holes (polygon, zposition, meshseed):
