@@ -53,7 +53,7 @@ def low_frequency_point (smallest_cellsize, unit):
     return f_MHz * 1e6
 
 # values of settings['conductor_model'] this version understands (checked by setupEM)
-CONDUCTOR_MODELS = ("surface", "surface_corrected", "solve_inside", "solve_inside_skin")
+CONDUCTOR_MODELS = ("surface", "hybrid", "solve_inside", "solve_inside_skin")
 
 import os
 import sys
@@ -2336,11 +2336,11 @@ def create_model (excite_ports, settings):
     #   'solve_inside_skin' volumes with thin layers along all faces (skin effect): about half the error of 'solve_inside',
     #                       at 1.4-2x its unknowns
     # (filled, skin layers) for each of CONDUCTOR_MODELS
-    # 'surface_corrected' (prototype): impedance by local width, thin layers as volumes, see util_surface_impedance
-    conductor_presets = {'surface': (False, False), 'surface_corrected': (False, False), 'solve_inside': (True, False), 'solve_inside_skin': (True, True)}
+    #   'hybrid'            (prototype) thick layers hollow with an impedance by local width, thin layers as volumes, see util_surface_impedance
+    conductor_presets = {'surface': (False, False), 'hybrid': (False, False), 'solve_inside': (True, False), 'solve_inside_skin': (True, True)}
     conductor_model = get_optional_setting(settings, 'conductor_model', None)
     if conductor_model is not None and conductor_model not in conductor_presets:
-        print(f"ERROR: settings['conductor_model'] must be 'surface', 'surface_corrected', 'solve_inside' or 'solve_inside_skin', not {conductor_model!r}")
+        print(f"ERROR: settings['conductor_model'] must be 'surface', 'hybrid', 'solve_inside' or 'solve_inside_skin', not {conductor_model!r}")
         exit(1)
     if 'skin_layers' in settings:
         print("ERROR: settings['skin_layers'] was replaced by settings['conductor_model'] = 'solve_inside_skin'")
@@ -2503,11 +2503,11 @@ def create_model (excite_ports, settings):
 
     # prototype: conductor layers thinner than this number of skin depths at the highest frequency are meshed inside
     # (hollow metal has the current of a ground plane on one face only, and no way through a MIM plate)
-    corrected_surface = conductor_model == 'surface_corrected' and not elmer_thermal
+    hybrid = conductor_model == 'hybrid' and not elmer_thermal
     thin_limit = get_optional_setting(settings, 'thin_metal_skin_depths',
-                                      util_surface_impedance.THIN_SKIN_DEPTHS if corrected_surface else 0)
-    if corrected_surface and elmer:
-        print("ERROR: settings['conductor_model'] = 'surface_corrected' is for Palace models only")
+                                      util_surface_impedance.THIN_SKIN_DEPTHS if hybrid else 0)
+    if hybrid and elmer:
+        print("ERROR: settings['conductor_model'] = 'hybrid' is for Palace models only")
         exit(1)
     if thin_limit and not elmer_thermal and not filled_metals_em:
         filled_layers = util_surface_impedance.thin_layers(metals_list, materials_list, fmax, unit, thin_limit)
@@ -4308,7 +4308,7 @@ def create_model (excite_ports, settings):
 
         # write meshed geometry
         gmsh.write(msh_name)
-        if corrected_surface:
+        if hybrid:
             print('Surface impedance by local width:')
             util_surface_impedance.apply(
                 msh_name, config_name,

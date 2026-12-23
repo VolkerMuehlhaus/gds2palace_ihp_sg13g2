@@ -17,7 +17,7 @@
 ########################################################################
 
 # -*- coding: utf-8 -*-
-"""PROTOTYPE for settings['conductor_model'] = 'surface_corrected' (Palace EM models).
+"""PROTOTYPE for settings['conductor_model'] = 'hybrid' (Palace EM models).
 
 Thick conductors are hollow, as with 'surface', but their faces get an impedance that depends on the local width of the
 metal. It includes what a flat metal formula misses: the side walls, and the current crowding at the edges. Layers that
