@@ -22,16 +22,17 @@
 Thick conductors are hollow, as with 'surface', but their faces get an impedance that depends on the local width of the
 metal. It includes what a flat metal formula misses: the side walls, and the current crowding at the edges.
 
-Two kinds of layers are meshed inside instead, because the impedance of a single trace is wrong for them:
+Three kinds of layers are meshed inside instead, because the impedance of a single trace is wrong for them:
   - layers that are thin against the skin depth, where the two faces of the metal act together (thin_layers())
   - thick layers with a plane, or a wide trace, close to other metal: its current is on one face (plane_layers())
+  - layers thicker than the table covers, MAX_SKIN_DEPTHS skin depths at the highest frequency (thick_layers())
 
 The impedance comes from a table over width / thickness, in units that make it valid for every non-magnetic metal and
 thickness: surface_data/surface_impedance.json, made by more_examples/conductor_models/lines/make_impedance_table.py.
 Palace needs version 0.18 or newer for it (boundary RationalImpedance).
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 import json
 import math
@@ -46,8 +47,9 @@ from .util_stackup_reader import PEC_MATERIAL_NAME
 
 MU0 = 4e-7 * math.pi
 THIN_SKIN_DEPTHS = 2.5      # layers up to this many skin depths thick (at the highest frequency) are meshed inside
+MAX_SKIN_DEPTHS = 100       # the table ends here: thicker layers are meshed inside with skin layers
 WIDTH_STEP = 1.15           # widths within this factor share one impedance
-MIN_SHARE = 0.01            # a width class with less than this share of its polygon is left to its neighbours
+MIN_SQUARES = 0.5           # a width class needs this much metal, in squares (length / width); less goes to the next class
 
 PLANE_RATIO = 3.0           # metal this many times wider than its distance to other metal above or below: a plane
 ALONG = 5.0                 # ... if they run along each other for this many widths (less: only a crossing)
@@ -74,6 +76,22 @@ def thin_layers (metals_list, materials_list, fmax, unit):
     return names
 
 
+def thick_layers (metals_list, materials_list, fmax, unit):
+    """{layer name: thickness in skin depths at fmax} of the conductor layers that are thicker than the table covers.
+    Above MAX_SKIN_DEPTHS the impedance leaves the values of thick metal (more than 10 % from 160 skin depths)."""
+    found = {}
+    for metal in metals_list.metals:
+        if not metal.is_metal or metal.thickness <= 0:
+            continue
+        material = materials_list.get_by_name(metal.material)
+        if material is None or not 0 < material.sigma <= 1e8:       # ideal conductor, or a stand-in for one
+            continue
+        depths = metal.thickness * unit / skin_depth(material.sigma, fmax)
+        if depths > MAX_SKIN_DEPTHS:
+            found[metal.name] = depths
+    return found
+
+
 def impedance (width, thickness, sigma, unit, fmax):
     """Surface impedance on all faces of a hollow trace as N(s)/D(s), s = j w, in SI units, highest power first.
 
@@ -89,6 +107,10 @@ def impedance (width, thickness, sigma, unit, fmax):
             _table = json.load(f)
     ratios = np.log(_table['width_to_thickness'])
     coefficients = np.array(_table['coefficients'])
+    if width < _table['width_to_thickness'][0] * thickness:
+        # narrower than the table goes: a trace on its own, turned by 90 degrees, is the same trace, and all its faces
+        # have the same impedance. So width and thickness can change places, which is inside the table
+        width, thickness = thickness, width
     x = np.clip(math.log(width / thickness), ratios[0], ratios[-1])
     k = min(max(int(np.searchsorted(ratios, x)) - 1, 0), len(ratios) - 2)
     share = (x - ratios[k]) / (ratios[k + 1] - ratios[k])
@@ -116,43 +138,61 @@ def impedance (width, thickness, sigma, unit, fmax):
 def _opening (shape, width):
     """the part of the shape in which a square of this width still fits"""
     r = width / 2
-    return shape.buffer(-r, join_style='mitre', mitre_limit=2).buffer(r, join_style='mitre', mitre_limit=2).intersection(shape)
+    with np.errstate(divide='ignore', invalid='ignore'):        # shapely warns for some shapes; the result is valid
+        return shape.buffer(-r, join_style='mitre', mitre_limit=2).buffer(r, join_style='mitre', mitre_limit=2).intersection(shape)
 
 
 def width_regions (polygon):
-    """Split a polygon by its local width: list of (width, shape), together the whole polygon but small rests."""
-    regions, low, rest = [], 0.0, polygon
+    """Split a polygon by its local width: list of (width, shape), together the whole polygon but small rests.
+
+    What makes a width a class of its own is the length of the metal in widths (its squares), not its share of the
+    polygon: a long narrow trace keeps its width next to a large pad or ground plane that it is connected to."""
     # largest width that can fit: no more than the short side of the smallest rectangle around it
     corners = np.array(polygon.minimum_rotated_rectangle.exterior.coords)
     longest = min(np.linalg.norm(np.diff(corners[:3], axis=0), axis=1))
-    # start just below the narrowest place: half the perimeter is at least as long as the shape divided by its width
+
+    def gone (shape, width):
+        """area of the parts in which a square of this width doesn't fit"""
+        return shape.area - _opening(shape, width).area
+
+    # start below the narrowest place: where nothing is gone yet, however small. A trace can be very narrow against
+    # the size of the metal it is connected to
     low = 0.02 * longest
-    while rest.area > MIN_SHARE * polygon.area and low < longest:
-        # the widest class limit that still leaves the whole rest: bisection
-        a, b = low, longest * 1.001
+    while low > 1e-6 * longest and gone(polygon, low) > 1e-9 * polygon.area:
+        low /= 4
+    regions, rest = [], polygon
+    while low < longest and rest.area > 0:
+        # Go up in coarse steps to the next width with enough metal for a class. Less stays in the rest and adds up
+        # (along a taper, every step has little). A part that is gone as a whole always has enough: a circle of this
+        # width has 0.79 squares
+        enough = MIN_SQUARES * low ** 2
+        high = min(low * 1.5, longest * 1.001)
         full = rest.area
+        if gone(rest, high) < enough:
+            low = high
+            continue
+        a, b = low, high                                # the narrowest such width: bisection
         while b / a > 1.01:
             m = math.sqrt(a * b)
-            if _opening(rest, m).area >= (1 - MIN_SHARE / 2) * full:
+            if gone(rest, m) < enough:
                 a = m
             else:
                 b = m
         limit = a * WIDTH_STEP
         wider = _opening(rest, limit)
         region = rest.difference(wider)
-        if region.area > MIN_SHARE * polygon.area:
-            # the width of this class: where half of it is gone
-            c, d = a, limit
-            while d / c > 1.005:
-                m = (c + d) / 2
-                if full - _opening(rest, m).area < region.area / 2:
-                    c = m
-                else:
-                    d = m
-            regions.append(((c + d) / 2, region))
+        # the width of this class: where half of it is gone
+        c, d = a, limit
+        while d / c > 1.005:
+            m = (c + d) / 2
+            if full - _opening(rest, m).area < region.area / 2:
+                c = m
+            else:
+                d = m
+        regions.append(((c + d) / 2, region))
         rest, low = wider, limit
-    if rest.area > MIN_SHARE * polygon.area or not regions:
-        regions.append((max(low, 1e-6) if regions else longest, rest if rest.area > 0 else polygon))
+    if not regions:
+        regions.append((longest, polygon))
     return regions
 
 
@@ -220,6 +260,25 @@ def plane_layers (allpolygons, metals_list, names):
     return found
 
 
+def inside_layers (allpolygons, metals_list, materials_list, names, fmax, unit):
+    """Thick layers that are meshed inside with skin layers, because the impedance of a single trace doesn't fit them:
+    layers with a plane (plane_layers()), and layers thicker than the table covers (thick_layers()).
+
+    Args:
+        names: conductor layers to look at
+
+    Returns: {layer name: reason, to follow 'because'}
+    """
+    found = {name: f'it has a plane ({reason})' for name, reason in plane_layers(allpolygons, metals_list, names).items()}
+    drawn = {str(poly.layernum) for poly in allpolygons.polygons}
+    thick = thick_layers(metals_list, materials_list, fmax, unit)
+    for metal in metals_list.metals:
+        if metal.name in names and metal.name in thick and metal.name not in found and str(metal.layernum) in drawn:
+            found[metal.name] = (f'it is {thick[metal.name]:.0f} skin depths thick at {fmax / 1e9:g} GHz '
+                                 f'(the impedance table ends at {MAX_SKIN_DEPTHS:g})')
+    return found
+
+
 def layer_regions (allpolygons, layernum):
     """(widths, shapes) of all metal on one layer; touching polygons count as one piece of metal"""
     merged = _layer_shape(allpolygons, layernum).buffer(1e-3, join_style='mitre').buffer(-1e-3, join_style='mitre')
@@ -232,7 +291,8 @@ def layer_regions (allpolygons, layernum):
 
 
 def _classes (widths):
-    """common class width for each width: widths within WIDTH_STEP of the smallest one of a class share it"""
+    """common class width for each width: widths within WIDTH_STEP of the smallest one of a class share it. It is the
+    mean of the narrowest and the widest one, so no member is more than half a step off, however little metal it has"""
     result, order = np.zeros(len(widths)), np.argsort(widths)
     start = 0
     while start < len(order):

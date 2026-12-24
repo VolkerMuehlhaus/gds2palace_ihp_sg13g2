@@ -1094,7 +1094,7 @@ The two errors have opposite signs. On a given structure, they can add up or can
 
 **What it does not see.** The impedance is that of a single trace, without neighbours. Where current is pulled to one side by metal next to it on the same layer, the loss is too low: for a coplanar line with a 3 µm gap in the conductor model study, by up to 19 % at low frequency. The turns of the coils in the conductor model study, 2-5 µm apart, were fine. For coplanar lines with a narrow gap, use `'solve_inside_skin'`.
 
-**Range.** The table covers widths from 0.25 to 500 times the thickness, so it also fits thick copper on a board (35 µm: up to 17 mm wide). The metal is taken as smooth: the extra loss of rough copper is not included, as with the other conductor models.
+**Range.** The table covers widths up to 500 times the thickness, so it also fits thick copper on a board (35 µm: up to 17 mm wide). It ends at 100 skin depths: a layer that is thicker than that at the highest simulation frequency (35 µm copper above 36 GHz) is meshed inside with skin layers, and the model script says so. The metal is taken as smooth: the extra loss of rough copper is not included, as with the other conductor models.
 
 `'hybrid'` needs Palace 0.18 or newer. Elmer has no such boundary condition: the model script stops with an error.
 

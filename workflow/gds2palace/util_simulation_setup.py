@@ -2510,7 +2510,8 @@ def create_model (excite_ports, settings):
     wavelength_air = 3e8/fmax / unit
 
     # hybrid: which layers are volumes. Thin ones, because the two faces of a thin layer act together (the current of a
-    # ground plane is on one face, that of a MIM plate goes through), and thick ones with a plane, with skin layers
+    # ground plane is on one face, that of a MIM plate goes through), and thick ones with a plane or beyond the range
+    # of the impedance table, with skin layers (plane_layers has both)
     hybrid = conductor_model == 'hybrid' and not elmer_thermal
     plane_layers = {}
     if hybrid and elmer:
@@ -2527,10 +2528,10 @@ def create_model (excite_ports, settings):
         if plane_layers is None:
             hollow = {m.name for m in metals_list.metals if m.is_metal and m.name not in filled_layers
                       and not _is_pec_material(m.material)}
-            plane_layers = util_surface_impedance.plane_layers(
-                allpolygons, metals_list, hollow)
+            plane_layers = util_surface_impedance.inside_layers(
+                allpolygons, metals_list, materials_list, hollow, fmax, unit)
         for name, reason in plane_layers.items():
-            print(f'Hybrid conductor model: {name} meshed inside with skin layers, because it has a plane ({reason})')
+            print(f'Hybrid conductor model: {name} meshed inside with skin layers, because {reason}')
         filled_layers |= set(plane_layers)
     # max_cellsize = min((wavelength_air)/(math.sqrt(materials_list.eps_max)*cells_per_wavelength), meshsize_max)
     max_cellsize_air = wavelength_air/cells_per_wavelength

@@ -62,7 +62,7 @@ So the surface model can be too optimistic or too pessimistic, and on a complete
 
 **2. Thin layers are meshed inside.** For layers thinner than 2.5 skin depths at the highest frequency, no impedance on hollow faces is right for every current. Meshing them inside is, and with few cells across the thickness it costs little.
 
-**3. Thick planes are meshed inside, too.** A thick layer can also be a ground plane with its current on one face. gds2palace looks for metal that is more than 3 times wider than its distance to the metal above or below that it runs along. Such a layer gets the mesh of `'solve_inside_skin'`.
+**3. Thick planes are meshed inside, too.** A thick layer can also be a ground plane with its current on one face. gds2palace looks for metal that is more than 3 times wider than its distance to the metal above or below that it runs along. Such a layer gets the mesh of `'solve_inside_skin'`. So does a layer that is more than 100 skin depths thick at the highest frequency, where the table ends.
 
 There is nothing to set. The model script prints what it found, here for the MIM-loaded balun:
 
@@ -132,7 +132,7 @@ The last two panels of the figure above check this, with the 200 µm line after 
 
 **Wide metal just below the plane limit.** The rule for planes switches at a width of 3 times the distance. Metal a little narrower than that stays hollow. In the 2D calculations made for this rule, its loss is then up to about 11 % off.
 
-**Range of the table.** It was calculated for widths from 0.25 to 500 times the thickness, and for metal up to 20 skin depths thick. Up to 100 skin depths it follows the trend of the calculated values. For 35 µm copper on a board, this means 9 µm to 17 mm wide, and calculated values up to 1.4 GHz. Wider or narrower metal gets the values of the nearest width in the table.
+**Range of the table.** It was calculated for widths from 0.25 to 500 times the thickness, and for metal up to 20 skin depths thick. Up to 100 skin depths it follows the trend of the calculated values, and there it ends: a layer that is thicker at the highest frequency is meshed inside with skin layers, like a plane. For 35 µm copper on a board, this means calculated values up to 1.4 GHz, the trend up to 36 GHz, and widths up to 17 mm. A trace narrower than 0.25 times its thickness is taken turned by 90 degrees, which is the same trace. Metal wider than 500 times its thickness gets the values of the widest entry.
 
 **Surface roughness and magnetic metals.** The table is for smooth, non-magnetic metal. The extra loss of rough copper on a board, or of a nickel plating, is not included.
 
