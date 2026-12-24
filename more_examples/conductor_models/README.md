@@ -25,11 +25,13 @@ This page starts with the recommendation. The next sections explain where the di
 | loss of coplanar lines with a narrow gap | `'solve_inside_skin'` (see [section 5](#5-where-hybrid-reaches-its-limits)) |
 | Q and loss with Elmer as the solver | `'solve_inside'` or `'solve_inside_skin'`: `'hybrid'` is for Palace only (0.18 and newer) |
 
-![Error of the peak Q, error of the insertion loss and run time of the four models on each structure](results/plots/overview.png)
+![Error of the coil Q, error of the insertion loss and run time, one row per model](results/plots/overview.png)
 
-Every row is one structure, and every marker one simulation with the same 2 µm mesh. Left: the error of the coils' peak Q. Middle: the error of the baluns' insertion loss. Right: the run time compared with `'surface'`. The reference is `'solve_inside_skin'` with a 1 µm mesh, for L6n2 the measurement.
+Every row is one model, and every dot one structure: four coils (left), two baluns (middle), and all six (right). The numbers give the range. All runs use a 2 µm mesh. The reference is `'solve_inside_skin'` with a 1 µm mesh, for one of the coils (L6n2) the measurement.
 
 The surface model is fast, but its coil Q is 22-30 % too high. `'hybrid'` is 1-3 % too low instead, for 0.6-1.6x the run time.
+
+For the insertion loss of the two baluns, the surface model looks good, too. On one of them this is luck: two errors with opposite signs cancel ([step 4](#step-4-baluns-with-both-errors-at-once)).
 
 ## 1. The four models
 

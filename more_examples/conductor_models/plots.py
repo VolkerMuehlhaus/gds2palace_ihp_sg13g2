@@ -28,8 +28,6 @@ STYLE = {   # model label: (color, line style, marker)
     'solve_inside_skin, 3 um': ('#1baf7a', ':', 'D'),
     'solve_inside_skin, 5 um': ('#1baf7a', ':', 'D'),
 }
-TITLES = {'inductor': 'Spiral inductor', 'transformer': 'Transformer (30 GHz)', 'balun2x1': '2:1 balun',
-          'dband_balun': 'D-band balun', 'mim_balun': 'MIM-loaded balun', 'l6n2': 'L6n2 (vs. measurement)'}
 
 
 def style(ax, title=None):
@@ -64,45 +62,45 @@ MODELS4 = ('surface', 'hybrid', 'solve_inside', 'solve_inside_skin')
 
 
 def fig_overview(S):
-    """loss error and run time of each model on every structure, all at a 2 um mesh"""
+    """loss error and run time, all at a 2 um mesh: one row per model, one dot per structure"""
     coils = [('inductor', 'd peak Q (%)'), ('transformer', 'd peak Qp (%)'), ('balun2x1', 'd peak Qp (%)'),
              ('l6n2', 'd peak Q vs. measured (%)')]
     baluns = [(k, 'largest IL difference (dB)') for k in ('dband_balun', 'mim_balun')]
     runs = {k: {r['model']: r for r in S[k]['runs'] if 'minutes' in r} for k, _ in coils + baluns}
-    fig, axes = plt.subplots(1, 3, figsize=(14, 4.6), gridspec_kw=dict(width_ratios=[1.25, 1, 1.35]))
 
-    def rows(ax, items, value, text):
-        for i, (folder, key) in enumerate(items):
-            ax.axhspan(i - 0.42, i + 0.42, color=GRID, alpha=0.35, linewidth=0)
-            for k, m in enumerate(MODELS4):
-                r = runs[folder].get(m)
-                if r is None:
-                    continue
-                x, y = value(folder, key, r), i + (k - 1.5) * 0.2
-                ax.plot([ax.base, x], [y, y], color=STYLE[m][0], linewidth=2, solid_capstyle='butt', zorder=2)
-                ax.scatter(x, y, s=42, color=STYLE[m][0], marker=STYLE[m][2], edgecolor='white', linewidth=0.8, zorder=3)
-                ax.annotate(text(x), (x, y), xytext=(7 if x >= ax.base else -7, 0), textcoords='offset points',
-                            ha='left' if x >= ax.base else 'right', va='center', fontsize=7.5, color=INK2)
-        ax.axvline(ax.base, color=INK, linewidth=1)
-        ax.set_yticks(range(len(items)), [TITLES[f] for f, _ in items])
-        ax.set_ylim(len(items) - 0.5, -0.5)
+    def values(items, m):
+        return [runs[f][m][key] for f, key in items if m in runs[f]]
 
-    for ax in axes:
-        ax.base = 0
-    rows(axes[0], coils, lambda f, k, r: r[k], lambda x: f'{x:+.0f}')
-    rows(axes[1], baluns, lambda f, k, r: r[k], lambda x: f'{x:+.2f}')
-    rows(axes[2], coils + baluns, lambda f, k, r: r['minutes'] / runs[f]['surface']['minutes'], lambda x: f'{x:.1f}x')
-    axes[0].set_xlim(-14, 36)
-    axes[1].set_xlim(-0.14, 0.24)
-    axes[2].set_xlim(0, 5)
-    for ax, title, label in zip(axes, ('Error of the peak Q', 'Error of the insertion loss', 'Run time'),
-                                ('% (0 = reference)', 'dB, largest in the band (0 = reference)', "relative to 'surface'")):
+    def times(m):
+        return [runs[f][m]['minutes'] / runs[f]['surface']['minutes'] for f, _ in coils + baluns if m in runs[f]]
+
+    # title, axis label, values, number format, unit, position of 'no error', axis limits, ticks
+    panels = [
+        ('Error of the coil Q', '%, 0 = reference', lambda m: values(coils, m), '{:+.1f}', ' %', 0,
+         (-13, 68), (-10, 0, 10, 20, 30)),
+        ('Error of the insertion loss', 'dB, 0 = reference', lambda m: values(baluns, m), '{:+.2f}', ' dB', 0,
+         (-0.1, 0.42), (-0.1, 0, 0.1)),
+        ('Run time', "1 = 'surface'", times, '{:.1f}', 'x', 1, (0, 6.6), (0, 1, 2, 3, 4)),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.1), sharey=True)
+    for ax, (title, label, get, form, unit, base, limits, ticks) in zip(axes, panels):
         style(ax, title)
         ax.grid(False, axis='y')
+        ax.axvline(base, color=INK, linewidth=1.2)
+        for i, m in enumerate(MODELS4):
+            v, color = get(m), STYLE[m][0]
+            ax.plot([min(v), max(v)], [i, i], color=color, linewidth=7, alpha=0.25, solid_capstyle='round', zorder=2)
+            ax.scatter(v, [i] * len(v), s=60, color=color, edgecolor='white', linewidth=1, zorder=3)
+            low, high = (form.format(x).replace('-', '\u2212') for x in (min(v), max(v)))
+            ax.text(limits[1], i, (low if low == high else f'{low} \u2026 {high}') + unit, ha='right', va='center',
+                    fontsize=10, color=INK)
+        ax.set_xlim(*limits)
+        ax.set_xticks(ticks)
+        ax.set_ylim(len(MODELS4) - 0.5, -0.5)
         ax.set_xlabel(label, color=INK2)
-    fig.legend(handles=[plt.Line2D([], [], color=STYLE[m][0], marker=STYLE[m][2], linewidth=2, markersize=7, label=m)
-                        for m in MODELS4], loc='upper center', ncol=4, frameon=False, fontsize=10)
-    fig.tight_layout(rect=(0, 0, 1, 0.92))
+        ax.tick_params(axis='y', length=0)
+    axes[0].set_yticks(range(len(MODELS4)), MODELS4, fontsize=11, color=INK)
+    fig.tight_layout(w_pad=2)
     save(fig, 'overview.png')
 
 
