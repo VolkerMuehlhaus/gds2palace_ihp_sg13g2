@@ -22,7 +22,7 @@ This page starts with the recommendation. The next sections explain where the di
 | you need | `settings['conductor_model']` |
 |---|---|
 | inductance, coupling, resonance, match and balance | `'surface'` (the default), the fastest |
-| Q and insertion loss while designing | `'hybrid'`: close to the volume models, mostly 1.1-1.6x the run time of `'surface'` |
+| Q and insertion loss while designing | `'hybrid'`: close to the volume models, mostly 1.0-1.4x the run time of `'surface'` |
 | Q and insertion loss, final numbers | `'solve_inside_skin'`: the most accurate, and the most expensive |
 | loss of coplanar lines with a narrow gap | `'solve_inside_skin'` (see [section 5](#5-where-hybrid-reaches-its-limits)) |
 | Q and loss with Elmer as the solver | `'solve_inside'` or `'solve_inside_skin'`: `'hybrid'` is for Palace only (0.18 and newer) |
@@ -31,7 +31,7 @@ This page starts with the recommendation. The next sections explain where the di
 
 Every row is one model, and every dot one structure: four coils (left), two baluns (middle), and all six (right). The numbers give the range. All runs use a 2 µm mesh. The reference is `'solve_inside_skin'` with a 1 µm mesh, for one of the coils (L6n2) the measurement.
 
-The surface model is fast, but its coil Q is 22-30 % too high. `'hybrid'` is 1-3 % too low instead, for 0.6-1.6x the run time.
+The surface model is fast, but its coil Q is 22-30 % too high. `'hybrid'` is 1-3 % too low instead, for 0.7-1.4x the run time.
 
 For the insertion loss of the two baluns, the surface model looks good, too. On one of them this is luck: two errors with opposite signs cancel ([step 4](#step-4-baluns-with-both-errors-at-once)).
 
@@ -148,15 +148,15 @@ Run time and peak memory compared with the surface model of the same structure, 
 
 | structure | `'surface'` | `'hybrid'` | `'solve_inside'` | `'solve_inside_skin'` |
 |---|---|---|---|---|
-| spiral inductor | 0.4 min, 4.1 GB | 1.1x, 1.0x | 1.3x, 1.2x | 3.6x, 2.4x |
-| transformer | 0.7 min, 3.3 GB | 1.3x, 1.1x | 1.6x, 1.2x | 3.9x, 2.2x |
+| spiral inductor | 0.4 min, 4.1 GB | 1.0x, 1.0x | 1.3x, 1.2x | 3.6x, 2.4x |
+| transformer | 0.7 min, 3.3 GB | 1.4x, 1.1x | 1.6x, 1.2x | 3.9x, 2.2x |
 | 2:1 balun | 1.4 min, 7.4 GB | 1.3x, 1.2x | 1.8x, 1.4x | 3.5x, 2.2x |
-| D-band balun | 0.3 min, 2.9 GB | 1.6x, 1.2x | 1.6x, 1.3x | 4.2x, 2.4x |
+| D-band balun | 0.3 min, 2.9 GB | 1.4x, 1.2x | 1.6x, 1.3x | 4.2x, 2.4x |
 | MIM-loaded balun | 2.3 min, 8.2 GB | 0.7x, 1.1x | 0.9x, 1.3x | 1.2x, 1.8x |
-| L6n2 | 2.9 min, 12.6 GB | 0.6x, 1.0x | 1.4x, 1.2x | (same model) |
+| L6n2 | 2.9 min, 12.6 GB | 0.9x, 1.0x | 1.4x, 1.2x | (same model) |
 | lines, 2-20 µm | 0.4-0.5 min, 2.9-3.1 GB | 0.9-1.3x, 1.0x | 1.1x, 1.0-1.1x | 1.6-2.0x, 1.3-1.5x |
 
-`'hybrid'` has about as many unknowns as `'surface'`, because only the thin layers get cells inside. It needs a few more solver iterations, which gives 1.1-1.6x the run time on most structures. On the MIM-loaded balun and L6n2 it was even faster than the surface model. For L6n2 that is partly chance: the frequency sweep needed 10 solves instead of 16 here, but 27 (and 4.9 minutes) in an earlier run of the same model. So take these factors as a rough guide.
+`'hybrid'` has about as many unknowns as `'surface'`, because only the thin layers get cells inside. It needs a few more solver iterations, which gives 1.0-1.4x the run time on most structures. On the MIM-loaded balun and L6n2 it was even faster than the surface model. For L6n2 that is partly chance: the frequency sweep needed 14 solves instead of 16 here, but 10 (1.9 minutes) and 27 (4.9 minutes) in two earlier runs of the same model. So take these factors as a rough guide.
 
 These factors are for structures where the thick metal is traces. A thick layer that is meshed inside (point 3 in section 3: a plane, or metal beyond the table) gets the cells of `'solve_inside_skin'`, and the model costs accordingly. Example: the board filter `workflow/palace_pcb_lowpass.py`, copper on both sides of a board, has about 3 times the mesh cells of its surface model with `'hybrid'`. It was not run in this study.
 
@@ -191,7 +191,7 @@ Six SG13G2 structures from earlier studies, straight lines, and the made-up case
 
 **Models.** The structures and their setups, including the size of the simulation box, are those of the [mesh convergence studies](../mesh_convergence/README.md) and of the L6n2 v5 study. Only the conductor model and, for a few runs, the mesh size change. All runs except the references use a 2 µm mesh (`refined_cellsize`).
 
-**Solver.** All runs, references included, used Palace 0.20.0 on the same machine (hpz2, AMD Ryzen AI Max+ 395) with 16 MPI processes, one run at a time. So their run times can be compared. The `'hybrid'` models and the made-up cases come from gds2palace 0.18.0, the other models from 0.10.6 and 0.10.7. The version made no difference to the results where we checked it.
+**Solver.** All runs, references included, used Palace 0.20.0 on the same machine (hpz2, AMD Ryzen AI Max+ 395) with 16 MPI processes, one run at a time. So their run times can be compared. The `'hybrid'` models and the made-up cases come from gds2palace 0.18.0, the other models from 0.10.6 and 0.10.7. The version made no difference to the results where we checked it. The `'hybrid'` models were built and run once more with the released code of 0.18.0, after a correction of the width search: no result changed by more than the last digit shown.
 
 **Palace 0.18.** `'hybrid'` needs the `RationalImpedance` boundary, which Palace has from 0.18.0. As a check, the 500 pH coil of `workflow/inductor_500pH_2port.py` was run with `'hybrid'` and with `'surface'` on Palace 0.18.0 and 0.20.0. The two versions differ a little, in the same way for both models (Q at 40 GHz 2.8 % and 3.2 % lower with 0.18.0), so this is not from the new boundary. `'hybrid'` lowers the Q of the surface model at 40 GHz by 15 % in both versions.
 

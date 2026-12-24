@@ -1,7 +1,7 @@
 {
- "unknowns": 1385490,
- "minutes": 1.8536,
+ "unknowns": 1385508,
+ "minutes": 2.4634833333333335,
  "peak_gb": 12.4,
- "its_per_solve": 33.2,
- "solves": 10
+ "its_per_solve": 30.214285714285715,
+ "solves": 14
 }

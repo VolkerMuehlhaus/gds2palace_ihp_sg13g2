@@ -322,7 +322,7 @@ settings['conductor_model'] = 'solve_inside_skin'  # volumes + thin layers along
 | Peak Q of coils on TopMetal1/2 | 18–30 % too high | 1–3 % too low | 4–8 % too low | 2–3 % too low |
 | Insertion loss (baluns) | 0.02–0.15 dB too low | 0.07–0.09 dB too high | 0.03–0.15 dB too high | up to 0.05 dB too high |
 | Unknowns at the same mesh | 1× | up to 1.1× | about 1.2× | 1.75–2.5× |
-| Run time at the same mesh | 1× | 0.6–1.6× | 1.15–1.9× | 1.8–4.2× |
+| Run time at the same mesh | 1× | 0.7–1.4× | 1.15–1.9× | 1.8–4.2× |
 
 The Q errors are for the peak Q of coils with 2–8 µm traces. Below the peak, the surface model is even more optimistic: 24–37 % at half the peak frequency. Coils with wider traces were not tested. Their error is probably smaller, because the side walls and edges carry a smaller part of the current.
 
