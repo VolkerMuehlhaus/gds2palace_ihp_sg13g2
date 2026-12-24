@@ -38,11 +38,24 @@ def test_dc_resistance_is_that_of_the_solid_trace(width, thickness, sigma):
     assert per_length == pytest.approx(1 / (sigma * width * thickness * 1e-12), rel=0.01)
 
 
-def test_very_wide_metal_is_the_flat_formula():
+def test_very_wide_metal_is_close_to_the_flat_formula():
     f = np.array([1e9, 10e9, 100e9])
     delta = 1 / np.sqrt(np.pi * f * hybrid.MU0 * COPPER)
     flat = (1 + 1j) / (COPPER * delta) / np.tanh((1 + 1j) * 3e-6 / (2 * delta))      # current on both faces
-    assert np.allclose(value(3000, 3, COPPER, f, 100e9), flat, rtol=0.03)
+    ratio = value(3000, 3, COPPER, f, 100e9).real / flat.real
+    # the edges still add loss: in the 2D calculation 5 to 10 %, and up to 21 % where the metal is 2 to 4 skin depths thick
+    assert np.all(ratio > 1.03) and np.all(ratio < 1.23)
+
+
+def test_wide_thick_copper_agrees_with_the_2d_calculation():
+    """35 um copper, 5 mm wide (width / thickness 143, not an entry of the table). Zs sigma t from fem2d.py at four
+    values of thickness / skin depth; the last one is the extrapolation of make_impedance_table.py"""
+    reference = {1.435: 2.332 + 1.003j, 4.116: 4.697 + 4.427j, 20.0: 21.69 + 20.96j, 100.0: 105.2 + 102.7j}
+    for ratio, expected in reference.items():
+        f = ratio ** 2 / (math.pi * hybrid.MU0 * COPPER * 35e-6 ** 2)
+        z = value(143 * 35, 35, COPPER, f, 36e9) * COPPER * 35e-6
+        assert z.real == pytest.approx(expected.real, rel=0.015)
+        assert z.imag == pytest.approx(expected.imag, rel=0.04)
 
 
 def test_narrow_trace_has_more_loss_than_the_flat_formula():
@@ -58,7 +71,7 @@ def test_one_table_for_every_metal():
             == pytest.approx(value(12, 3, ALUMINIUM, f) * ALUMINIUM * 3, rel=1e-6))
 
 
-@pytest.mark.parametrize('ratio', [0.1, 0.25, 0.7, 1.7, 3, 10, 45, 200, 5000])
+@pytest.mark.parametrize('ratio', [0.1, 0.25, 0.7, 1.7, 3, 10, 45, 143, 200, 500, 5000])
 def test_impedance_is_passive_and_finite(ratio):
     for thickness, sigma, fmax in ((3, ALUMINIUM, 350e9), (35, COPPER, 5e9), (0.5, COPPER, 700e9), (2, 1e6, 10e9)):
         N, D = hybrid.impedance(ratio * thickness, thickness, sigma, 1e-6, fmax)

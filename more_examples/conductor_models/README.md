@@ -132,6 +132,10 @@ The last two panels of the figure above check this, with the 200 µm line after 
 
 **Wide metal just below the plane limit.** The rule for planes switches at a width of 3 times the distance. Metal a little narrower than that stays hollow. In the 2D calculations made for this rule, its loss is then up to about 11 % off.
 
+**Range of the table.** It was calculated for widths from 0.25 to 500 times the thickness, and for metal up to 20 skin depths thick. Up to 100 skin depths it follows the trend of the calculated values. For 35 µm copper on a board, this means 9 µm to 17 mm wide, and calculated values up to 1.4 GHz. Wider or narrower metal gets the values of the nearest width in the table.
+
+**Surface roughness and magnetic metals.** The table is for smooth, non-magnetic metal. The extra loss of rough copper on a board, or of a nickel plating, is not included.
+
 **A fine mesh is still needed.** `'hybrid'` corrects the impedance, not the mesh. The cells must not be larger than the smallest gap or trace width, as for all models.
 
 **Palace only.** The boundary condition needs Palace 0.18 or newer. For Elmer models, the script stops with an error.

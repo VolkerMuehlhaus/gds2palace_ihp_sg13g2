@@ -7,9 +7,10 @@ metal and thickness. Both models are solved with fem2d.py (2D finite elements; t
 
 Stored per width / thickness: the coefficients (all >= 0, so the impedance is passive) of
     Zs * sigma * t = R0 + L0 p + sum_k Rk p / (p + pk) + sum_k Gk pk / (p + pk),   p = j w mu0 sigma t^2
-with the same poles pk for all widths, so that values between two widths can be interpolated.
+with the same poles pk for all widths, so that values between two widths can be interpolated. Every
+width is calculated, also the widest one: even there, the edges still add several percent to the resistance of flat metal.
 
-    python make_impedance_table.py <width/thickness>     one width: writes table_parts/<ratio>.json (about a minute)
+    python make_impedance_table.py <width/thickness>     one width: writes table_parts/<ratio>.json (a minute; wide: longer)
     python make_impedance_table.py --collect             writes ../../../workflow/gds2palace/surface_data/...json
 Needs numpy, scipy and gmsh.
 """
@@ -29,7 +30,6 @@ SIGMA, T = 1e7, 1.0
 X = np.geomspace(0.03, 20, 26)                 # thickness / skin depth, calculated
 XFAR = np.geomspace(25, 100, 6)                # extrapolated: the effect of the corners falls with x^(-1/3)
 POLES = np.geomspace(2 * 0.1 ** 2, 2 * 300 ** 2, 22)
-FLAT = 200.0                                   # from this width / thickness on: flat metal, no correction
 
 
 def freq(x):
@@ -46,10 +46,6 @@ def fit(x, z):
     c, _ = nnls(np.vstack([A.real * w[:, None], A.imag * w[:, None]]), np.concatenate([z.real * w, z.imag * w]), maxiter=100000)
     e = basis(x) @ c / z - 1
     return c, float(np.abs(e).max())
-
-
-def flat(x):
-    return np.array([F.slab(freq(v), SIGMA, T) for v in x]) * SIGMA * T * F.UM
 
 
 def one(ratio):
@@ -96,10 +92,7 @@ def one(ratio):
 
 def collect():
     parts = sorted((json.load(open(f)) for f in glob.glob(os.path.join(HERE, 'table_parts', '*.json'))), key=lambda p: p['ratio'])
-    x = np.r_[X, XFAR]
-    c, err = fit(x, flat(x))
-    print(f'flat metal: fit error {100 * err:.2f} %')
-    rows = [(p['ratio'], p['coefficients']) for p in parts if p['ratio'] < FLAT] + [(FLAT, c.tolist())]
+    rows = [(p['ratio'], p['coefficients']) for p in parts]
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump({'about': "Surface impedance of hollow conductors, made by more_examples/conductor_models/lines/make_impedance_table.py",
                'poles': POLES.tolist(), 'width_to_thickness': [r for r, _ in rows], 'coefficients': [q for _, q in rows]},
