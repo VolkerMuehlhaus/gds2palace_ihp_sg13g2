@@ -268,6 +268,16 @@ fi
 step "Verifying the Palace container"
 apptainer exec "$PALACE_SIF" palace --version || fail "Palace container did not run correctly."
 
+# images of other Palace versions from earlier runs: run_palace no longer uses them
+OTHER_SIF=""
+for sif in "$HOME"/palace_[0-9]*.sif; do
+  [ -f "$sif" ] && [ "$sif" != "$PALACE_SIF" ] && OTHER_SIF="$OTHER_SIF $sif"
+done
+if [ -n "$OTHER_SIF" ]; then
+  info "Other Palace images are still in your home folder:$OTHER_SIF"
+  info "run_palace uses $PALACE_SIF from now on. Delete the others if you don't need them (rm <file>)."
+fi
+
 # ---------------------------------------------------------------------------
 # Step 4: helper scripts, with real paths already filled in
 # ---------------------------------------------------------------------------

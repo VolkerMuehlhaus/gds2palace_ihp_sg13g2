@@ -63,7 +63,7 @@ It creates the Windows venv and installs setupEM/gds2palace into it; generates t
 ## AWS Palace solver
 By default, this installation script also installs the Palace solver into WSL using an Apptainer container image.  
 
-The script installs [Apptainer](https://apptainer.org/) via the Apptainer PPA (`sudo add-apt-repository ppa:apptainer/ppa`, on apt-based distros), then runs `apptainer pull` on a **prebuilt container image published by this repo's maintainer** at `oras://ghcr.io/volkermuehlhaus/palace_0200:latest` (Palace 0.20.0; `--palace-version 0181` pulls the previous image, Palace 0.18.1)  
+The script installs [Apptainer](https://apptainer.org/) via the Apptainer PPA (`sudo add-apt-repository ppa:apptainer/ppa`, on apt-based distros), then runs `apptainer pull` on a **prebuilt container image published by this repo's maintainer** at `oras://ghcr.io/volkermuehlhaus/palace_0200:latest` (Palace 0.20.0)  
 
 This container image is saved to `~/palace_0200.sif` (exact name depends on Palace version) and reused on every re-run. It is not an official AWS Palace release artifact, since Palace's own CI doesn't publish a pullable image. 
 

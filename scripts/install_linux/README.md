@@ -91,11 +91,10 @@ With the default venv `~/venv/palace`:
 
 ## Updating
 
-Run the script again. It updates setupEM, gds2palace when the new setupEM needs a newer one, and, without sudo, the pip package palace-solver. A container image that is already there is kept. To get the newest gds2palace in any case, or another container image:
+Run the script again. It updates setupEM, gds2palace when the new setupEM needs a newer one, and, without sudo, the pip package palace-solver. A container image of the same Palace version that is already there is kept. When the script brings a newer Palace version, `run_palace` uses the new image, and the script names the older images that are still in your home folder, so that you can delete them. To get the newest gds2palace in any case:
 
 ```bash
 pip install -U gds2palace                             # in the venv
-bash install_gds2palace.sh --palace-version 0181      # the previous image, Palace 0.18.1
 ```
 
 ## Uninstalling
