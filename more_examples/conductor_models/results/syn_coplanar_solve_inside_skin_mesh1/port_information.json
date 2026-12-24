@@ -1,0 +1,34 @@
+{
+    "ports": [
+        {
+            "portnumber": 1,
+            "Z0": 50,
+            "direction": "Y",
+            "length": 3.0,
+            "width": 2.0,
+            "xmin": 0.0,
+            "xmax": 2.0,
+            "ymin": 5.0,
+            "ymax": 8.0,
+            "zmin": 195.1003,
+            "zmax": 195.1003,
+            "element": 1
+        },
+        {
+            "portnumber": 2,
+            "Z0": 50,
+            "direction": "Y",
+            "length": 3.0,
+            "width": 2.0,
+            "xmin": 198.0,
+            "xmax": 200.0,
+            "ymin": 5.0,
+            "ymax": 8.0,
+            "zmin": 195.1003,
+            "zmax": 195.1003,
+            "element": 1
+        }
+    ],
+    "unit": 1e-06,
+    "name": "syn_coplanar_solve_inside_skin_mesh1"
+}

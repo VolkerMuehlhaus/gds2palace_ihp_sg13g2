@@ -1,6 +1,6 @@
 # EM model limitations with Elmer FEM output
 
-gds2palace builds EM models for two solvers from the same layout, stackup and model script: AWS Palace (`create_palace()`) and Elmer FEM (`create_elmer()`). Palace is the main target. The Elmer output supports fewer features, and some settings behave differently. This document lists the differences, for gds2palace 0.17.1. How to create and run an Elmer EM model is described in the user's guide, chapter "Using gds2palace with Elmer FEM for EM simulation".
+gds2palace builds EM models for two solvers from the same layout, stackup and model script: AWS Palace (`create_palace()`) and Elmer FEM (`create_elmer()`). Palace is the main target. The Elmer output supports fewer features, and some settings behave differently. This document lists the differences, for gds2palace 0.18.0. How to create and run an Elmer EM model is described in the user's guide, chapter "Using gds2palace with Elmer FEM for EM simulation".
 
 ## Overview
 
@@ -8,9 +8,12 @@ gds2palace builds EM models for two solvers from the same layout, stackup and mo
 |---|---|---|
 | Direct linear solver on Windows | not applicable (Palace runs on Linux) | **fails** with the Elmer Windows build: MUMPS is missing, see section 1 |
 | Conductor model `'surface'` | surface impedance that includes the metal thickness | impedance of a thick conductor, metal thickness not used, see section 2 |
+| Conductor model `'hybrid'` | yes (Palace 0.18 and newer) | no, the model script stops with an error |
 | Conductor models `'solve_inside'`, `'solve_inside_skin'` | yes | yes |
 | Sheet resistors (`Type="sheet"`, Resistor material) | yes | yes, with gds2palace 0.17.1 and newer (section 3) |
 | PEC layers (`Material="PEC"`) | yes | yes |
+| Dielectric loss tangent (`DielectricLossTangent`) | yes | **no**: left out, with a warning (section 9) |
+| Conductivity of vias | sideways a tenth of the vertical value | the same in all directions (section 10) |
 | Via ports and in-plane ports | yes | yes |
 | Multielement ports (several shapes on one port layer) | yes | **no**: the model stops with an error |
 | Tube ports (via port shape with an area) | yes | **no**: the model stops with an error |
@@ -22,6 +25,7 @@ gds2palace builds EM models for two solvers from the same layout, stackup and mo
 | Adaptive mesh refinement (AMR) | yes | no |
 | Absorbing boundary (`'ABC'`) | second order | first order (section 6) |
 | PEC and PMC boundaries | yes | yes |
+| Frequency values | as given | rounded to four digits (section 7) |
 | Field dumps (`fdump`) | at the `fdump` frequencies | at every solved frequency |
 | Mesh elements with zero volume | the model stops with an error | the model stops with an error |
 | Parallel solving | `run_palace` (MPI processes) | `settings['ELMER_MPI_THREADS']` |
@@ -96,7 +100,7 @@ Use the Touchstone file of `combine_snp` (gds2palace 0.17.1 and newer), not Elme
 
 The reason: Elmer takes the field amplitude at each port, averaged over that port, and not the power wave. The two differ by the square root of k = Z0 × width / length of the port. `combine_snp` multiplies each S-parameter by the square root of the ratio of the two ports' k, with the port sizes from `port_information.json` of the model. Without that file it prints a warning and leaves the values as Elmer wrote them.
 
-This is known to the Elmer developers ([Elmer issue 1044](https://github.com/ElmerCSC/elmerfem/issues/1044)). `combine_snp` looks at the result before it corrects: a gds2palace model is passive, so S21 and S12 must be equal, and it converts only a result where the conversion makes them equal. A result of a later Elmer version that is right already stays as it is. The log of `combine_snp` says which of the two it found.
+The Elmer developers fixed this in their development version in December 2026 ([Elmer issue 1044](https://github.com/ElmerCSC/elmerfem/issues/1044)); Elmer 26.2 doesn't have the fix. `combine_snp` looks at the result before it corrects: a gds2palace model is passive, so S21 and S12 must be equal, and it converts only a result where the conversion makes them equal. So it leaves a result that is right already as it is, which is meant for later Elmer versions; this was not tested with the fixed version yet. The log of `combine_snp` says which of the two it found.
 
 Example: the MIM capacitor of [`workflow/palace_rfcmim.py`](../workflow/palace_rfcmim.py) has a via port of 4.97 µm length at one side and of 3.63 µm at the other, both 10 µm wide. Elmer's own matrix is off by +17 % in one direction and -15 % in the other, at all frequencies. The series capacitance at 1 GHz then reads 829 fF from one of the two and 605 fF from the other. With the correction, Elmer and Palace give the same S-parameters: 708 fF both (stackup `SG13G2_FEM_300um.xml`, `conductor_model = 'solve_inside'`).
 
@@ -112,8 +116,22 @@ Elmer has recipes for order 1 and order 2. `order = 3`, which is valid for Palac
 
 ## 7. Frequencies and field dumps
 
-Palace's adaptive frequency sweep solves a few frequencies and interpolates the rest. Elmer solves every frequency in `frequencies.dat`, so the run time grows with the number of points: choose `fstep` and `fpoint` accordingly. Field dumps are written at every solved frequency as soon as `fdump` is set, not only at the `fdump` frequencies.
+Palace's adaptive frequency sweep solves a few frequencies and interpolates the rest. Elmer solves every frequency in `frequencies.dat`, so the run time grows with the number of points: choose `fstep` and `fpoint` accordingly.
+
+The frequencies are written with four digits. Above 100 GHz, that is a grid of 0.1 GHz: with `fstep = 0.05e9`, some points fall together and the others are slightly shifted. Use steps that fit into four digits.
+
+Field dumps are written at every solved frequency as soon as `fdump` is set, not only at the `fdump` frequencies.
 
 ## 8. Mesh quality
 
 Mesh elements with zero volume (flat tetrahedra, e.g. in a thin dielectric between two close metals) make Elmer stop with "Degenerate 3D element" and a NaN result. gds2palace checks for them before the mesh is written. When it finds some, it meshes again with another random seed of gmsh (`Mesh.RandomSeed` 2, then 3), since they often depend on chance; when they remain, it stops with an error and lists where they are, for Palace and Elmer models alike. A smaller `refined_cellsize` or `meshsize_max` there usually helps.
+
+## 9. Dielectric loss
+
+`DielectricLossTangent` of a material is left out of Elmer models, so all dielectrics are lossless there, and the loss of the model is too low. gds2palace prints a warning with the names of the materials (0.18.0 and newer; before, there was no message). Palace uses the loss tangent.
+
+The IHP stackups that come with gds2palace have no loss tangent, so nothing is missing with them. The loss of the silicon substrate comes from its conductivity, which both solvers use.
+
+## 10. Vias
+
+In Palace models, vias conduct ten times better vertically than sideways. The reason is merged via arrays: a merged array is one block of metal in the model, but the real, separate vias carry hardly any current from one to the next. Elmer models use the full conductivity in all directions, so a large merged array can carry some lateral current that the real one doesn't.

@@ -6,9 +6,9 @@ This is an (incomplete) list of changes and new features.
 
 The main new features of the last months, with the version that brought them:
 
-- **Stackup format 4.0**: thermal-only layers (a thin film resistor as a sheet for EM and a body with a heat source for thermal simulations), temperature coefficients of metals and resistors, the kinds of simulation a stackup is made for (FDTD, FEM for EM, FEM for thermal), and thermal conductivity tables in °C (0.18.0)
 - **Stackups for IHP's default chip height of 300 µm**, with a **breaking change**: the SG13CMOS5L and IntM4TM2 stackup files have new names (0.17.0)
-- **Heat sources of the dies in an assembly**: each die's thermal export placed in the assembly and merged into one thermal map (0.16.0)
+- **Conductor model `'hybrid'`** for Palace (experimental): Q and loss of coils and baluns close to that of the volume models, for somewhat more run time than the surface model (0.18.0)
+- **Stackup format 4.0**: thermal-only layers (a thin film resistor as a sheet for EM and a body with a heat source for thermal simulations), temperature coefficients of metals and resistors, the kinds of simulation a stackup is made for (FDTD, FEM for EM, FEM for thermal), and thermal conductivity tables in °C (0.18.0)
 - **Assemblies of chips**: each chip exactly as large as drawn, chips that are not in the layout left out, and a stackup of IHP's IntM4TM2 interposer (0.15.0)
 - **Coarse device models in thermal simulations**: a whole chip meshed coarsely, with the temperature of each transistor (0.14.0)
 - **Fill factor correction for vias merged by gds_prepare_for_EM**, which now stores each merged via's fill factor (0.13.3)
@@ -22,6 +22,18 @@ The main new features of the last months, with the version that brought them:
 - **Port walls**: calibrated de-embedding of ports at the layout edge (0.10.0)
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
+
+## From 23 December 2026 (0.18.0)
+
+### New
+
+**Conductor model `'hybrid'` (experimental): realistic Q and loss for somewhat more run time than the surface model**  
+`settings['conductor_model'] = 'hybrid'` keeps thick conductors hollow, as the default `'surface'` does, but gives each trace a surface impedance that fits its width and thickness, for any metal. Thin layers (ground planes, MIM plates) and thick planes close to other metal are meshed inside. The model script prints which layers and widths it found. For coplanar lines with a narrow gap, `'solve_inside_skin'` remains the right choice: the model script prints a note where it finds such a trace, or metal just below the limit for a plane. Needs Palace 0.18 or newer; not for Elmer. The default is still `'surface'`. `'hybrid'` is experimental: it was checked on the lines, coils, transformers and baluns of the study, and its rules may still change. See [Surface impedance by trace width](userguide_md_format/gds2palace_workflow_userguide.md#surface-impedance-by-trace-width-hybrid) and the study [`more_examples/conductor_models`](../more_examples/conductor_models/README.md).
+
+### Changed
+
+**Elmer EM models: warning for dielectrics with a loss tangent**  
+Elmer EM models leave out `DielectricLossTangent`, until now without a message. The model script now prints a warning with the names of the materials. The IHP stackups have no loss tangent. All differences between the two solvers are listed in [EM model limitations with Elmer](EM_model_limitations_Elmer.md).
 
 ## From 23 December 2026 (installers only, no new version)
 

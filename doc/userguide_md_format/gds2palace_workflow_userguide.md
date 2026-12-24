@@ -2,7 +2,7 @@
 
 Volker Mühlhaus,volker@muehlhaus.com
 ---
-Document version: 2026-12-16
+Document version: 2026-12-24
 
 ## Contents
 [What's New](#whats-new)  
@@ -75,7 +75,7 @@ This chapter gives a brief overview of the major features of the last months, ne
 - **Tube ports** (gds2palace 0.12.0). A via port drawn with an area becomes the four side walls of that box, for a port that stands for a conductor such as a copper pillar between two chips. See "Port configuration".
 - **Port walls** (gds2palace 0.10.0). Ports at the layout edge are removed from the result by calibration with line standards. See "Calibrated de-embedding at port walls".
 - **Multielement ports** (gds2palace 0.9.3). Several shapes on one port layer form one port, e.g. the fingers of a transistor. See "Port configuration".
-- **settings['conductor_model']** (gds2palace 0.9.0): `'surface'` (default, surface impedance), `'solve_inside'` (conductors meshed as volumes) or `'solve_inside_skin'` (volumes with skin layers), for accurate Q and conductor loss. It replaces `settings['filled_metals']`. See "Choosing the conductor model" in chapter "Conductor loss modelling".
+- **settings['conductor_model']** (gds2palace 0.9.0): `'surface'` (default, surface impedance), `'hybrid'` (surface impedance by local trace width, from gds2palace 0.18.0, experimental), `'solve_inside'` (conductors meshed as volumes) or `'solve_inside_skin'` (volumes with skin layers), for accurate Q and conductor loss. It replaces `settings['filled_metals']`. See "Choosing the conductor model" in chapter "Conductor loss modelling".
 - **Elmer FEM as an additional solver**, for EM (S-parameters) and steady-state thermal simulation from the same layout, stackup and model script; **setupThermal** in setupEM builds thermal models without Python code. See chapters "Using gds2palace with Elmer FEM for EM simulation" and "... for thermal simulation".
 - **Derived layers and reference-relative positions in the XML stackup.** A layer computed from other layers with boolean operations and resizing, e.g. SG13G2 resistors; a layer placed relative to the edge of another one. See "Extended XML stackup format" in the Appendix.
 
@@ -580,6 +580,7 @@ Discrete frequencies can be used in addition to fstart/fstop and fstep, or inste
 **settings['conductor_model']:** The conductor model. Errors, run times and what they mean for typical designs: see "Choosing the conductor model" in chapter "Conductor loss modelling". Default is 'surface'
 
 - `'surface'`: a surface impedance on all conductor faces, the conductors are hollow. The fastest model, and accurate for inductance, coupling, resonances, match and balance. Its loss is less accurate: the peak Q of coils on TopMetal1/TopMetal2 with 2-8 µm traces is 18-30 % too high, and thin layers with current on one face get up to twice their loss.
+- `'hybrid'` (Palace only, experimental): hollow conductors too, but the surface impedance fits the local width of each trace. Thin layers and planes are meshed inside. Somewhat slower than `'surface'`, with a much better Q and loss: a good choice for coils, transformers and baluns while designing. Slower where thick metal is a ground plane, because that is meshed inside. Not for coplanar lines with a narrow gap.
 - `'solve_inside'`: the conductors are meshed as volumes with their bulk conductivity. This gives the right loss at low frequency, where the skin depth is not small compared to the conductor cross section. At high frequency, the loss is a few percent too high at a 2 µm mesh. Use it for Q and loss while designing. Needs more RAM and simulation time than the surface model.
 - `'solve_inside_skin'`: like `'solve_inside'`, plus thin layers along all faces of each conductor (top, bottom and side walls). The mesh then has thin cells next to the conductor surface, where the skin effect puts the current, while the cell size along the surface stays at `refined_cellsize`. Use it for final numbers of Q and loss.
 
@@ -1030,13 +1031,14 @@ refined_cellsize=2 + AMR 2x: 1346s (3 freq), DOF 804166, 961866, 1742956
 
 ## Conductor loss modelling 
 
-gds2palace has three conductor models, chosen with `settings['conductor_model']`:
+gds2palace has four conductor models, chosen with `settings['conductor_model']`:
 
 - `'surface'`, the default: the conductors are hollow bodies with a surface impedance on all faces. Like many RF FEM solvers, this model doesn't mesh the inside of the conductors, which at high frequency would need sub-micron cells near the surface for the skin effect. It is the fastest model.
+- `'hybrid'`: hollow bodies too, but with a surface impedance that fits the local width of each trace. Thin layers and planes are meshed inside.
 - `'solve_inside'`: the conductors are meshed as volumes with their bulk conductivity.
 - `'solve_inside_skin'`: volumes, plus thin layers along all faces for the skin effect.
 
-The surface model has two errors in the conductor loss: one at low frequency, described first, and one at high frequency, described in "Accuracy at high frequency". The volume models avoid both. "Choosing the conductor model" below sums up the errors and run times of all three models.
+The surface model has two errors in the conductor loss: one at low frequency, described first, and one at high frequency, described in "Accuracy at high frequency". The other models avoid both. "Choosing the conductor model" below sums up the errors and run times of all models.
 
 
 ![Metals modelled as hollow bodies with surface impedance Zs on all sides](./images/gds2palace_workflow_userguide.pdf-0029-02.png)
@@ -1062,11 +1064,11 @@ The Palace calculation [^palace-zs] of Zs is exact when applied to top and botto
 
 [^palace-zs]: <https://github.com/awslabs/palace/blob/main/palace/models/surfaceconductivityoperator.cpp> 
 
-The volume models of `settings['conductor_model']` (`'solve_inside'`, `'solve_inside_skin'`) do not have this error, see "Choosing the conductor model" below.
+The other models of `settings['conductor_model']` (`'hybrid'`, `'solve_inside'`, `'solve_inside_skin'`) do not have this error, see "Choosing the conductor model" below.
 
 ### Accuracy at high frequency
 
-At high frequency, the current flows in a thin layer at the surface of a conductor. This is the skin effect. In TopMetal2, the skin depth is about 0.9 µm at 10 GHz and 0.3 µm at 100 GHz, much less than the 3 µm metal thickness. The three conductor models of `settings['conductor_model']` handle the skin effect in different ways, and each has its own error. This section explains these errors, so that you can choose the right model for your design.
+At high frequency, the current flows in a thin layer at the surface of a conductor. This is the skin effect. In TopMetal2, the skin depth is about 0.9 µm at 10 GHz and 0.3 µm at 100 GHz, much less than the 3 µm metal thickness. The conductor models of `settings['conductor_model']` handle the skin effect in different ways, and each has its own error. This section explains these errors, so that you can choose the right model for your design.
 
 #### Surface impedance (`'surface'`, the default)
 
@@ -1077,6 +1079,26 @@ The surface model does not mesh the inside of a conductor. Instead, each face ge
 **Too much loss in thin layers with current on one face.** A ground plane under a line carries its current only on the face toward the line. The same is true for the plates of a MIM capacitor. The surface model assumes that both faces of a conductor share the current. The face that carries all the current then gets twice the real sheet resistance. This matters for layers thinner than about two skin depths: in SG13G2, Metal1-Metal5 and the MIM plates up to 150 GHz. The loss of such a layer can double. For the line example `palace_line_viaport.py` below, the line resistance is 20-40 % too high, and the 880 µm line shows up to 0.08 dB too much insertion loss. The subsection "Palace's External option" explains the details.
 
 The two errors have opposite signs. On a given structure, they can add up or cancel. So a surface model result does not tell you whether the loss is too high or too low.
+
+#### Surface impedance by trace width (`'hybrid'`)
+
+`'hybrid'` keeps the main advantage of the surface model: the inside of a thick conductor is not meshed. It corrects both errors, each in its own way.
+
+`'hybrid'` is new in gds2palace 0.18.0 and **experimental**. It was checked on the structures of the conductor model study (`more_examples/conductor_models`): lines, coils, transformers and baluns. Its rules and limits may still change with more experience, and the default stays `'surface'`. Check a result that matters against `'solve_inside_skin'`.
+
+**Thick traces.** The surface impedance is not that of a flat sheet, but that of a trace with this width and thickness. All four faces together then have the resistance of the real trace: at low frequency that of its cross section, at high frequency with the current crowding at the edges. The values come from a table that was calculated in 2D for one single trace. The table is written in ratios (width to thickness, thickness to skin depth), so it is valid for every non-magnetic metal and every thickness, not only for the SG13G2 stackup. gds2palace finds the width from the layout, at every place: a pad and the trace that leaves it get different impedances. The model script prints the widths.
+
+![How the hybrid model treats thick traces, thin layers and planes](./images/hybrid_conductor_model.png)
+
+**Thin layers.** In a ground plane under a line, the current is on one face, and in a MIM capacitor it goes through the plate. No surface impedance of a hollow conductor can describe this. So layers thinner than 2.5 skin depths at the highest simulation frequency are meshed inside, as with `'solve_inside'`. They have few cells across their thickness, so this costs little.
+
+**Thick planes.** A thick layer can also be a plane with its current on one face, e.g. TopMetal1 as the ground of a TopMetal2 line. gds2palace looks for metal that is more than three times wider than its distance to other metal above or below it, and runs along that metal. Such a layer is meshed inside with skin layers, as with `'solve_inside_skin'`. The model script says which layer and why. This is the part of `'hybrid'` that costs: where most of the thick metal is planes, mesh and run time are close to those of `'solve_inside_skin'`.
+
+**What it does not see.** The impedance is that of a single trace, without neighbours. Where current is pulled to one side by metal next to it on the same layer, the loss is too low: for a coplanar line with a 3 µm gap in the conductor model study, by up to 19 % at low frequency. The turns of the coils in the conductor model study, 2-5 µm apart, were fine. For coplanar lines with a narrow gap, use `'solve_inside_skin'`. The model script prints a note when it finds a trace with much wider metal close beside it (at least 3 times wider, closer than the width of the trace), and when it finds metal just below the limit for a plane (2 to 3 times wider than the distance), which stays hollow with a less accurate loss.
+
+**Range.** The table covers widths up to 500 times the thickness, so it also fits thick copper on a board (35 µm: up to 17 mm wide). It ends at 100 skin depths: a layer that is thicker than that at the highest simulation frequency (35 µm copper above 36 GHz) is meshed inside with skin layers, and the model script says so. The metal is taken as smooth: the extra loss of rough copper is not included, as with the other conductor models.
+
+`'hybrid'` needs Palace 0.18 or newer. Elmer has no such boundary condition: the model script stops with an error.
 
 #### Conductors meshed as volumes (`'solve_inside'`)
 
@@ -1107,24 +1129,26 @@ For most designs, the choice is simple:
 | purpose | `settings['conductor_model']` |
 |---|---|
 | resonance frequencies, inductance, coupling, match and balance | `'surface'`, the fastest |
-| Q and insertion loss during design | `'solve_inside'`, a few percent pessimistic at a 2 µm mesh |
+| Q and insertion loss during design | `'hybrid'`, a few percent pessimistic at a 2 µm mesh |
 | Q and insertion loss, final numbers | `'solve_inside_skin'` |
+| loss of coplanar lines with a narrow gap | `'solve_inside_skin'` |
+| Q and loss with Elmer | `'solve_inside'` or `'solve_inside_skin'` |
 
-The table below sums up the three models. The errors are for a 2 µm mesh, compared with `'solve_inside_skin'` at 1 µm. They come from step 4 of the mesh convergence studies in `more_examples/mesh_convergence`, with five SG13G2 structures. The run times are for the coils and baluns, from the conductor model study in `more_examples/conductor_models`, which ran all models on one machine, one run at a time. On straight lines, the volume models cost less: 1.0-1.1x and 1.4-2.0x.
+The table below sums up the four models. The errors are for a 2 µm mesh, compared with `'solve_inside_skin'` at 1 µm. They come from step 4 of the mesh convergence studies in `more_examples/mesh_convergence`, with five SG13G2 structures. The errors of `'hybrid'` and the run times of the coils and baluns are from the conductor model study in `more_examples/conductor_models`, which ran all models on one machine, one run at a time. On straight lines, the volume models cost less: 1.0-1.1x and 1.4-2.0x.
 
-| | `'surface'` (default) | `'solve_inside'` | `'solve_inside_skin'` |
-|---|---|---|---|
-| Model | surface impedance on all conductor faces | conductors meshed as volumes | volumes with thin layers along the faces for the skin effect |
-| In HFSS | impedance boundary (Solve Inside off) | Solve Inside | Solve Inside with a skin depth based mesh operation |
-| Before gds2palace 0.9.0 | `filled_metals = False` | `filled_metals = True` | not available |
-| Peak Q of coils on TopMetal1/2 | 18-30 % too high | 4-8 % too low | 2-3 % too low |
-| Insertion loss (baluns) | 0.02-0.15 dB too low | 0.03-0.15 dB too high | up to 0.05 dB too high |
-| Unknowns at the same mesh | 1x | about 1.2x | 1.75-2.5x |
-| Run time at the same mesh | 1x | 1.15-1.9x | 1.8-4.2x |
+| | `'surface'` (default) | `'hybrid'` | `'solve_inside'` | `'solve_inside_skin'` |
+|---|---|---|---|---|
+| Model | surface impedance on all conductor faces | surface impedance by trace width, thin layers and planes as volumes | conductors meshed as volumes | volumes with thin layers along the faces for the skin effect |
+| In HFSS | impedance boundary (Solve Inside off) | – | Solve Inside | Solve Inside with a skin depth based mesh operation |
+| Before gds2palace 0.9.0 | `filled_metals = False` | not available | `filled_metals = True` | not available |
+| Peak Q of coils on TopMetal1/2 | 18-30 % too high | 1-3 % too low | 4-8 % too low | 2-3 % too low |
+| Insertion loss (baluns) | 0.02-0.15 dB too low | 0.07-0.09 dB too high | 0.03-0.15 dB too high | up to 0.05 dB too high |
+| Unknowns at the same mesh | 1x | up to 1.1x | about 1.2x | 1.75-2.5x |
+| Run time at the same mesh | 1x | 0.6-1.6x (more with thick ground planes) | 1.15-1.9x | 1.8-4.2x |
 
 The Q errors are for the peak Q of coils with 2-8 µm traces. Below the peak, the surface model is even more optimistic: 24-37 % at half the peak frequency. Coils with wider traces were not tested. Their error is probably smaller, because the side walls and edges carry a smaller part of the current.
 
-What the errors mean for typical designs, with the same mesh and reference. For the line, the line resistance R' is compared with the 2D calculation, and the attenuation in dB/mm with the most accurate run (skin layers also in the Metal1 ground plane).
+What the errors mean for typical designs, with the same mesh and reference (without `'hybrid'`, which is newer than these runs). For the line, the line resistance R' is compared with the 2D calculation, and the attenuation in dB/mm with the most accurate run (skin layers also in the Metal1 ground plane).
 
 | Design | Figure of merit | `surface` | `solve_inside` | `solve_inside_skin` |
 |---|---|---|---|---|
@@ -1132,7 +1156,7 @@ What the errors mean for typical designs, with the same mesh and reference. For 
 | LNA input match, baluns, matching networks | insertion loss, adds 1:1 to the noise figure of an LNA | 0.02-0.14 dB too optimistic | 0.03-0.15 dB pessimistic | up to 0.05 dB pessimistic |
 | MIM capacitor in a tank or matching network | series resistance, capacitor Q | series R about 2x (`palace_rfcmim.py`, 10 MHz: 1.88 instead of 0.87 Ω), capacitor Q about half | right | right |
 | TopMetal2 line over a Metal1 ground plane (`palace_line_viaport.py`) | attenuation (dB/mm), line resistance R' | up to 0.09 dB/mm too lossy (+9…+39 %); R' +21…+41 % | up to 0.03 dB/mm too lossy (+8 %); R' up to +11 % | within 0.01 dB/mm (+1 %); R' -0.5…+6.4 % |
-| any structure | inductance, coupling, SRF, match, amplitude and phase balance | all three models within about 1 % of each other | | |
+| any structure | inductance, coupling, SRF, match, amplitude and phase balance | all models within about 1 % of each other | | |
 
 Some notes on these numbers:
 
@@ -1151,7 +1175,7 @@ The option `"External": true` doubles h. Then Zs tends to 1/(σh), the full shee
 
 gds2palace models each conductor as a hollow body with all its faces in the mesh, and does not set `External`, except for a conductor at the simulation boundary (see below). This is exact when both faces carry the same current, for example a Metal1 line at low frequency. It makes no difference for conductors much thicker than the skin depth: with or without `External`, Zs is then nearly the same. For a ground plane with current on one face, it doubles the loss.
 
-Setting `External` by hand on a ground plane would fix that case. But it would halve the loss of conductors that carry current on both faces, and gds2palace puts all faces of a conductor in one group. So no setting of the surface model is right for all conductors. Meshing the thin layers as volumes is the better fix: a thin layer is only one or two cells thick, so this costs little, and the current in it is then right. The volume models `'solve_inside'` and `'solve_inside_skin'` do this.
+Setting `External` by hand on a ground plane would fix that case. But it would halve the loss of conductors that carry current on both faces, and gds2palace puts all faces of a conductor in one group. So no setting of the surface model is right for all conductors. Meshing the thin layers as volumes is the better fix: a thin layer is only one or two cells thick, so this costs little, and the current in it is then right. `'hybrid'` and the volume models `'solve_inside'` and `'solve_inside_skin'` do this.
 
 #### Conductors at the simulation boundary
 
@@ -1205,7 +1229,7 @@ With a loss tangent of 0.01 in all SiO2 layers, the simulation closes about 60 %
 
 Some dielectric loss seems to be real: a loss tangent of about 0.015 in SiO2 explains most of the measured line loss from 20 to 110 GHz. This value is fitted to one line on one wafer, measured in 2014. It is not a process value, and the measurement can't tell dielectric loss from other losses that grow with frequency. So the supplied XML stackup files stay lossless.
 
-To see how much dielectric loss matters for your design, set `DielectricLossTangent` of the SiO2 material in a copy of the XML stackup file, e.g. to 0.015, and compare the result with the lossless one. Palace uses the loss tangent; the Elmer EM output does not.
+To see how much dielectric loss matters for your design, set `DielectricLossTangent` of the SiO2 material in a copy of the XML stackup file, e.g. to 0.015, and compare the result with the lossless one. Palace uses the loss tangent; the Elmer EM output leaves it out, with a warning.
 
 ## Advanced topics 
 
@@ -1337,7 +1361,8 @@ settings['ELMER_MPI_THREADS'] = 8   # partition mesh and solve using 8 MPI proce
 
 A few other Palace features are not yet available in the Elmer EM flow:
 
-- **Sheet resistor layers** (`Type="sheet"` metal paired with a `Resistor` material, as used for on-chip resistors) are not yet supported for Elmer EM output: they are left out of the model.
+- The **dielectric loss tangent** (`DielectricLossTangent`) is left out, with a warning, so the dielectrics are lossless.
+- The conductor model **`'hybrid'`** is Palace only.
 - **Multielement ports** (several shapes on one port layer), **tube ports** (a via port shape with area) and **port walls** are Palace only.
 - The **surface conductor model** (the default) gets the impedance of a thick conductor in Elmer, without the metal thickness. Use `'solve_inside'` when the conductor loss matters.
 - **FEM order 3** runs as order 2, with a warning.
@@ -1496,7 +1521,7 @@ If `settings['ELMER_MPI_THREADS']` is set to more than 1, gds2palace also partit
 The workflow creates different types of geometry: volumes and surfaces. This depends on the mapping in the XML stackup file. 
 
 **Geometries from GDSII layers** are defined in the “Layers” section of the XML file : 
-- Type=”conductor” is used for all regular metal layers. With the default `conductor_model = 'surface'`, they are represented in the mesh by **“Surface”** objects on all boundaries (top, bottom, side walls). In other words, these metals are represented by hollow shells and not by solid volumes. With `'solve_inside'` or `'solve_inside_skin'`, they are **“Volume”** objects instead, see "Conductor loss modelling".  
+- Type=”conductor” is used for all regular metal layers. With the default `conductor_model = 'surface'`, they are represented in the mesh by **“Surface”** objects on all boundaries (top, bottom, side walls). In other words, these metals are represented by hollow shells and not by solid volumes. With `'solve_inside'` or `'solve_inside_skin'`, they are **“Volume”** objects instead, and with `'hybrid'` only the thin layers and those with a plane, see "Conductor loss modelling".  
 - Type=”sheet” is used for metal layers that have no physical height in the model, they are represented as one flat **“Surface** ” only. A sheet uses a Resistor material or the reserved material `PEC`, see "Mapping of Volumes and Surfaces to Palace materials".  
 - Type=”via” is used for via layers, these are represented in the mesh by **“Volume”** objects.  
 

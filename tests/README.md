@@ -22,6 +22,7 @@ or PATH) and is skipped without it.
 | `test_examples_geometry.py` | gmsh model of the shipped examples, without meshing |
 | `test_examples_model.py` | Model files of the shipped examples, with meshing (marker `examples`) |
 | `test_port_walls.py`, `test_deembedding.py` | Port walls and calibrated de-embedding |
+| `test_hybrid_conductor.py` | Conductor model `'hybrid'`: impedance by width and thickness (DC resistance, flat metal, passive), local width of a layout, which layers are meshed inside, the boundaries in the model files, the calibration lines of port walls |
 | `test_tube_port.py` | Via port shapes: line gives a sheet, shape with area gives a tube port; tube ports are not de-embedded |
 | `test_low_frequency_point.py` | The frequency that replaces fstart = 0: 10 MHz, higher for a very fine mesh |
 | `test_dc_point.py` | The `_dc` file of `combine_extend_snp.py`: a 0 Hz point in front of the unchanged simulated data |
@@ -30,6 +31,7 @@ or PATH) and is skipped without it.
 | `test_stacked_edges.py` | Elmer thermal: finding conductor edges of several layers on one line (axis-parallel, 45° and any angle, with rounded end points), which get a finer mesh |
 | `test_mesh_repair.py` | Repairs of the 3D mesh (`util_mesh_repair.py`): a surface node that lies exactly on a triangle edge is moved into the triangle, and the saved 1D and 2D mesh is restored unchanged for a further 3D attempt |
 | `test_stackup_reader.py` | Stackup reader edge cases: sheets by numeric Zmin/Zmax, negative Substrate Offset, sorted table points, unique layer names |
+| `test_elmer_loss_tangent.py` | Elmer EM models leave out the dielectric loss tangent, with a warning; Palace models use it |
 | `test_elmer_order.py` | Elmer EM models: FEM order 3 runs as order 2, with a warning |
 | `test_palace_runs.py` | Stored reference meshes solved with the installed Palace, compared with stored results (marker `palace`) |
 | `test_shared_outlines.py` | Conformal passivation: TopMetal2 and the oxide made around it keep the same outline, without gaps and overlaps, also with holes and slanted edges; shapes that only touch themselves are repaired |

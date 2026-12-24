@@ -137,7 +137,7 @@ solver can cause meshing errors or silently wrong results.
 Two `Type="conductor"` layers must always be separated by a `Type="via"`
 layer. With the default conductor model, `'surface'`, conductors are meshed
 as hollow surface shells, not solid volumes (`'solve_inside'` and
-`'solve_inside_skin'` mesh them as volumes; see ["Understanding volumes and surfaces created from GDSII"](userguide_md_format/gds2palace_workflow_userguide.md#understanding-volumes-and-surfaces-created-from-gdsii)),
+`'solve_inside_skin'` mesh them as volumes, `'hybrid'` only the thin layers and planes; see ["Understanding volumes and surfaces created from GDSII"](userguide_md_format/gds2palace_workflow_userguide.md#understanding-volumes-and-surfaces-created-from-gdsii)),
 so two of them touching directly leaves the mesher nothing solid to connect
 through.
 
@@ -305,35 +305,37 @@ quick sanity check of port setup or layout, not for a number you'd report;
 see the [mesh convergence studies](../more_examples/mesh_convergence/README.md)
 for real order-1-vs-2 error data on actual structures.
 
-### Which conductor model should I use: surface, solve_inside or solve_inside_skin?
+### Which conductor model should I use: surface, hybrid, solve_inside or solve_inside_skin?
 
 One setting chooses how conductors are modeled:
 
 ```python
 settings['conductor_model'] = 'surface'            # default: surface impedance on all conductor faces
+settings['conductor_model'] = 'hybrid'             # surface impedance by local trace width; thin layers and planes as volumes
 settings['conductor_model'] = 'solve_inside'       # conductors meshed as volumes
 settings['conductor_model'] = 'solve_inside_skin'  # volumes + thin layers along the faces for the skin effect
 ```
 
-| | `'surface'` | `'solve_inside'` | `'solve_inside_skin'` |
-|---|---|---|---|
-| In HFSS | impedance boundary (Solve Inside off) | Solve Inside | Solve Inside with a skin-depth-based mesh operation |
-| Peak Q of coils on TopMetal1/2 | 18–30 % too high | 4–8 % too low | 2–3 % too low |
-| Insertion loss (baluns) | 0.02–0.15 dB too low | 0.03–0.15 dB too high | up to 0.05 dB too high |
-| Unknowns at the same mesh | 1× | about 1.2× | 1.75–2.5× |
-| Run time at the same mesh | 1× | 1.15–1.9× | 1.8–4.2× |
+| | `'surface'` | `'hybrid'` | `'solve_inside'` | `'solve_inside_skin'` |
+|---|---|---|---|---|
+| In HFSS | impedance boundary (Solve Inside off) | – | Solve Inside | Solve Inside with a skin-depth-based mesh operation |
+| Peak Q of coils on TopMetal1/2 | 18–30 % too high | 1–3 % too low | 4–8 % too low | 2–3 % too low |
+| Insertion loss (baluns) | 0.02–0.15 dB too low | 0.07–0.09 dB too high | 0.03–0.15 dB too high | up to 0.05 dB too high |
+| Unknowns at the same mesh | 1× | up to 1.1× | about 1.2× | 1.75–2.5× |
+| Run time at the same mesh | 1× | 0.6–1.6× | 1.15–1.9× | 1.8–4.2× |
 
 The Q errors are for the peak Q of coils with 2–8 µm traces. Below the peak, the surface model is even more optimistic: 24–37 % at half the peak frequency. Coils with wider traces were not tested. Their error is probably smaller, because the side walls and edges carry a smaller part of the current.
 
 Errors are relative to `'solve_inside_skin'` at a 1 µm mesh, from the
 [mesh convergence studies](../more_examples/mesh_convergence/README.md)
-(five SG13G2 structures, 2 µm mesh). Run times are for coils and baluns,
+(five SG13G2 structures, 2 µm mesh); those of `'hybrid'` and the run times are for coils and baluns,
 from the [conductor model study](../more_examples/conductor_models/README.md),
 which ran all models on one machine, one run at a time; on straight lines, the
 volume models cost less (1.0–1.1× and 1.4–2.0×). `'surface'` is fine for inductance,
 coupling, match and balance, which hardly depend on the conductor model. For
-Q and loss, use `'solve_inside'` while designing and `'solve_inside_skin'` for final
-numbers. The surface model has three known errors: too little loss in thick
+Q and loss, use `'hybrid'` while designing and `'solve_inside_skin'` for final
+numbers. `'hybrid'` is new and still experimental, runs with Palace only (0.18 or newer), and is not for coplanar lines with a
+narrow gap: its impedance is that of a single trace without neighbours. The surface model has three known errors: too little loss in thick
 conductors (side walls at low frequency, edges and corners at high
 frequency), and up to twice the loss in thin layers that carry current on
 one face only (Metal1-Metal5 ground planes, MIM capacitor plates). On a
@@ -343,12 +345,12 @@ predict.
 Earlier results with the surface model stay valid for inductance, coupling,
 resonances, match and balance. Only where Q or loss sets a design decision,
 e.g. VCO phase noise or LNA noise figure, is it worth rerunning a model with
-`'solve_inside'` or `'solve_inside_skin'`.
+`'hybrid'` or one of the volume models.
 
 What the errors mean for typical designs (2 µm mesh; reference
 `'solve_inside_skin'` at 1 µm; for the line, R' against a 2D calculation and the
 attenuation against the most accurate run, with skin layers also in the Metal1
-ground plane):
+ground plane; without `'hybrid'`, which is newer than these runs):
 
 | Design | Figure of merit | `'surface'` | `'solve_inside'` | `'solve_inside_skin'` |
 |---|---|---|---|---|
@@ -356,7 +358,7 @@ ground plane):
 | LNA input match, baluns, matching networks | insertion loss, adds 1:1 to the noise figure of an LNA | 0.02–0.14 dB too optimistic | 0.03–0.15 dB pessimistic | up to 0.05 dB pessimistic |
 | MIM capacitor in a tank or matching network | series resistance, capacitor Q | series R about 2x (`palace_rfcmim.py`, 10 MHz: 1.88 instead of 0.87 Ω), capacitor Q about half | right | right |
 | TopMetal2 line over a Metal1 ground plane (`palace_line_viaport.py`) | attenuation (dB/mm), line resistance R' | up to 0.09 dB/mm too lossy (+9…+39 %); R' +21…+41 % | up to 0.03 dB/mm too lossy (+8 %); R' up to +11 % | within 0.01 dB/mm (+1 %); R' -0.5…+6.4 % |
-| any structure | inductance, coupling, SRF, match, amplitude and phase balance | all three models within about 1 % of each other | | |
+| any structure | inductance, coupling, SRF, match, amplitude and phase balance | all models within about 1 % of each other | | |
 
 - **The surface model's loss error has no fixed sign.** It gives too little loss in thick conductors (coils on TopMetal1/TopMetal2) and too much in thin layers that carry current on one face (Metal1-Metal5 ground planes, MIM capacitor plates). On the MIM-loaded balun of the mesh convergence studies, both errors cancelled to 0.02 dB. So a surface model result is neither an upper nor a lower bound for the loss.
 - **Loss errors in dB hide the relative error.** 0.05 dB on a balun with 1.2 dB insertion loss is 4 % of its loss, 0.1 dB on 1.1 dB is 9 %. At a PA output, 0.1 dB is 2.3 % of the output power.
@@ -414,7 +416,7 @@ README](../more_examples/EM_temperature_coefficient/README.md) walks through
 hitting this with a 2 µm-wide test line and switching to the standard,
 much-wider `line_simple_viaport` structure instead. See also ["Limits of
 conductor loss calculation"](userguide_md_format/gds2palace_workflow_userguide.md#limits-of-conductor-loss-calculation).
-`settings['conductor_model'] = 'solve_inside'` (or `'solve_inside_skin'`) gives the
+`settings['conductor_model'] = 'hybrid'` (or `'solve_inside'`, `'solve_inside_skin'`) gives the
 correct DC/low-frequency resistance for any trace width.
 
 ### What boundary condition types are available?
@@ -437,7 +439,8 @@ good `refined_cellsize` starting point for most IHP SG13G2 models. With
 `conductor_model = 'solve_inside'` (conductors as volumes), the second order
 elements still follow the skin effect reasonably with 2 µm cells (loss up to
 about 18 % too high above 50 GHz for TopMetal2), and `'solve_inside_skin'` removes most
-of that error without a finer mesh.
+of that error without a finer mesh. `'hybrid'` (Palace only) keeps thick traces hollow and
+gets their loss from the trace width.
 
 ### Can I refine one layer more finely than the global mesh setting?
 

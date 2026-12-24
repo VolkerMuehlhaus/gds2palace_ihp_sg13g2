@@ -1,6 +1,7 @@
 """Build the Palace models of all study scripts (mesh + config.json), one after another, with one log per model in
 build_logs/. Models that already have a config.json are skipped, unless --rebuild is given (e.g. after a gds2palace
-update). Then builds the line models (lines/make_line_models.py).
+update). Then builds the line models (lines/make_line_models.py) and
+the made-up cases (synthetic/make_synthetic_models.py).
 Usage (palace venv, this folder):  python build_models.py [--rebuild] [name part ...]
 """
 import os
@@ -34,6 +35,11 @@ def main(parts):
                            cwd=os.path.join(HERE, 'lines'),
                            stdout=log, stderr=subprocess.STDOUT)
         print('lines done', flush=True)
+    if not parts or any('syn' in p for p in parts):
+        with open(os.path.join(LOGS, 'synthetic.log'), 'w') as log:
+            subprocess.run([sys.executable, 'make_synthetic_models.py'], cwd=os.path.join(HERE, 'synthetic'),
+                           stdout=log, stderr=subprocess.STDOUT)
+        print('synthetic done', flush=True)
 
 
 if __name__ == '__main__':

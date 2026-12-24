@@ -1,3 +1,6 @@
 build_logs/
 lines/gds/
+lines/table_parts/
+synthetic/gds/
+synthetic/stackup/
 __pycache__/

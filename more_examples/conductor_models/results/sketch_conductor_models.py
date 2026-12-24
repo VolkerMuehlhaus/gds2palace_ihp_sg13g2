@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Sketches of the three conductor models and of the two loss errors of the surface model, for README.md.
+"""Sketches of the conductor models, of how 'hybrid' treats a layout, and of the two loss errors of the surface model,
+for README.md.
 
 Cross sections to scale. Thickness and conductivity come from the stackup of the line models
 (lines/SG13G2_FEM_200um_passi3D.xml), the skin layer depths from gds2palace's skin_layer_depths(),
@@ -7,7 +8,8 @@ the surface impedance from the formula Palace uses for its Conductivity boundary
 Zs = (gamma/sigma) coth(gamma h/2) per face, and (gamma/sigma) coth(gamma h) with "External" (one face).
 Writes to results/plots/:
 
-  sketch_conductor_models.png       - 'surface', 'solve_inside', 'solve_inside_skin' on one TopMetal2 trace
+  sketch_conductor_models.png       - 'surface', 'hybrid', 'solve_inside', 'solve_inside_skin' on one TopMetal2 trace
+  sketch_hybrid.png                 - 'hybrid': impedance by local width, thin layers, planes
   sketch_surface_model_errors.png   - too little loss in a narrow thick trace, too much in a thin ground plane
 
     python sketch_conductor_models.py
@@ -24,7 +26,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyArrowPatch, Rectangle
 
-from gds2palace import stackup_reader
+from gds2palace import stackup_reader, util_surface_impedance
 from gds2palace.util_simulation_setup import skin_layer_depths
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,7 +40,7 @@ W_TRACE = 4.5               # one of the line widths of the study (um)
 W_NARROW = 2.01             # the narrowest line of the study (um)
 
 C = dict(metal="#e8a13c", metal_dark="#b86e0c", zs="#c62828", ox="#e3eaf1", cur="#1f5fbf", gnd="#9e9e9e",
-         mesh="#6d4c1d", txt="#222222")
+         mesh="#6d4c1d", txt="#222222", hyb="#b03a8c")
 
 # ---------------- data from the files ----------------
 with contextlib.redirect_stdout(io.StringIO()):
@@ -106,13 +108,13 @@ def save(fig, name):
 
 
 # =====================================================================================================
-# A. the three conductor models on one TopMetal2 trace
+# A. the conductor models on one TopMetal2 trace
 # =====================================================================================================
 def sketch_models():
     w, t = W_TRACE, T_TM2
-    fig, axs = plt.subplots(1, 3, figsize=(15, 4.6))
+    fig, axs = plt.subplots(1, 4, figsize=(19, 4.6))
     mesh_kw = dict(color=C["mesh"], lw=0.5, alpha=0.7)
-    titles = ("'surface' (default)", "'solve_inside'", "'solve_inside_skin'")
+    titles = ("'surface' (default)", "'hybrid'", "'solve_inside'", "'solve_inside_skin'")
     for ax, title in zip(axs, titles):
         ax.add_patch(Rectangle((-2.2, -1.6), w + 4.4, t + 3.2, fc=C["ox"], ec="none"))
         ax.set_xlim(-2.2, w + 2.2)
@@ -120,7 +122,7 @@ def sketch_models():
         ax.set_aspect("equal")
         ax.set_xticks([]); ax.set_yticks([])
         ax.set_title(title, fontsize=11, family="monospace")
-        ax.text(-2.0, t + 1.4, "oxide: meshed in all three models", fontsize=7.5, va="top", color="#555555")
+        ax.text(-2.0, t + 1.4, "oxide: meshed in all models", fontsize=7.5, va="top", color="#555555")
 
     # surface: hollow, Zs on every face
     ax = axs[0]
@@ -132,8 +134,19 @@ def sketch_models():
     ax.text(w / 2, t + 0.3, f"Zs = (γ/σ)·coth(γh/2), h = {t:g} µm", ha="center", va="bottom", fontsize=8.5,
             color=C["zs"])
 
-    # solve_inside: volume meshed with cells of about refined_cellsize
+    # hybrid: hollow, impedance for this width
     ax = axs[1]
+    ax.add_patch(Rectangle((0, 0), w, t, fc="white", ec="none", hatch="////", lw=0))
+    ax.add_patch(Rectangle((0, 0), w, t, fc="none", ec=C["hyb"], lw=4))
+    ax.text(w / 2, t / 2, "not meshed:\nno field inside", ha="center", va="center", fontsize=9,
+            bbox=dict(fc="white", ec="none", pad=1.5))
+    ax.text(w / 2, -0.35, "Zs on all four faces, together\nthe right resistance of this trace", ha="center", va="top",
+            fontsize=8.5, color=C["hyb"])
+    ax.text(w / 2, t + 0.3, f"Zs for w = {w:g} µm, h = {t:g} µm (table)", ha="center", va="bottom", fontsize=8.5,
+            color=C["hyb"])
+
+    # solve_inside: volume meshed with cells of about refined_cellsize
+    ax = axs[2]
     ax.add_patch(Rectangle((0, 0), w, t, fc=C["metal"], ec="k", lw=0.8))
     tri_grid(ax, 0, w, 0, t, CELL, **mesh_kw)
     ax.text(w / 2, -0.35, f"meshed as a volume, cells of about\nrefined_cellsize = {CELL:g} µm "
@@ -141,7 +154,7 @@ def sketch_models():
     ax.text(w / 2, t + 0.3, f"conductivity σ = {SIG_TM2 / 1e7:.2f}e7 S/m inside", ha="center", va="bottom", fontsize=8.5)
 
     # solve_inside_skin: volume plus nested cores at the skin layer depths
-    ax = axs[2]
+    ax = axs[3]
     ax.add_patch(Rectangle((0, 0), w, t, fc=C["metal"], ec="k", lw=0.8))
     for d in DEPTHS:
         ax.add_patch(Rectangle((d, d), w - 2 * d, t - 2 * d, fc="none", ec=C["metal_dark"], lw=0.7))
@@ -176,9 +189,68 @@ def sketch_models():
     dim_v(axs[0], -0.6, 0, t, f"{t:g} µm", side="left")
     axs[0].text(w / 2, t - 0.25, f"{w:g} µm", ha="center", va="top", fontsize=8.5,
                 bbox=dict(fc="white", ec="none", pad=1))
-    fig.suptitle(f"The three conductor models on a {w:g} µm wide TopMetal2 trace (cross section to scale, "
+    fig.suptitle(f"The conductor models on a {w:g} µm wide TopMetal2 trace (cross section to scale, "
                  "mesh schematic)", fontsize=12, y=0.93)
     save(fig, "sketch_conductor_models.png")
+
+
+# =====================================================================================================
+# how 'hybrid' treats a layout
+# =====================================================================================================
+def sketch_hybrid():
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+    fig, axs = plt.subplots(1, 3, figsize=(16, 4.9), gridspec_kw=dict(width_ratios=[1.15, 1, 1], wspace=0.2))
+    for ax in axs:
+        ax.set_xticks([]); ax.set_yticks([])
+        for s in ax.spines.values():
+            s.set_color("#cccccc")
+
+    # 1. a thick layer from above, colored by the width that gds2palace finds
+    ax = axs[0]
+    shape = unary_union([box(0, 0, 60, 60), box(60, 20, 150, 40), box(130, 20, 150, 110), box(150, 100, 230, 110)])
+    regions = sorted(util_surface_impedance.width_regions(shape), key=lambda r: r[0])
+    tints = ("#8e2a70", "#c76aab", "#ecc3df")
+    for (width, region), tint in zip(regions, tints):
+        for piece in getattr(region, "geoms", [region]):
+            ax.fill(*piece.exterior.xy, color=tint, lw=0)
+    ax.plot(*shape.exterior.xy, color="k", lw=0.8)
+    for text, xy, col in ((f"{regions[-1][0]:.0f} µm", (30, 30), "k"), (f"{regions[1][0]:.0f} µm", (100, 30), "white"),
+                          (f"{regions[0][0]:.0f} µm", (195, 118), "k")):
+        ax.text(*xy, text, ha="center", va="center", fontsize=9.5, color=col)
+    ax.set_xlim(-12, 242); ax.set_ylim(-20, 135); ax.set_aspect("equal")
+    ax.set_title("1. Thick traces: hollow, impedance by local width", fontsize=11, loc="left", weight="bold")
+    ax.set_xlabel("Layout from above. gds2palace finds the width at every\nplace, and each width gets its own surface impedance.", fontsize=9)
+
+    # 2. thin layer
+    ax = axs[1]
+    limit = util_surface_impedance.THIN_SKIN_DEPTHS
+    ax.set_facecolor(C["ox"])
+    ax.add_patch(Rectangle((3.6, 4), 2.8, 0.9, fc="white", ec=C["hyb"], lw=3, hatch="////"))
+    ax.add_patch(Rectangle((0.4, 1.4), 9.2, 0.45, fc=C["metal"], ec="k", lw=0.8))
+    tri_grid(ax, 0.4, 9.6, 1.4, 1.85, 0.45, color=C["mesh"], lw=0.5, alpha=0.7)
+    ax.text(5, 1.15, "thin ground plane or MIM plate: meshed", ha="center", va="top", fontsize=9)
+    ax.text(5, 5.15, "thick trace: hollow", ha="center", va="bottom", fontsize=9)
+    ax.set_xlim(0, 10); ax.set_ylim(0, 6.1)
+    ax.set_title("2. Thin layers: meshed inside", fontsize=11, loc="left", weight="bold")
+    ax.set_xlabel(f"Cross section. All layers thinner than {limit:g} skin depths\nat the highest frequency. Few cells, so it costs little.", fontsize=9)
+
+    # 3. thick plane
+    ax = axs[2]
+    ax.set_facecolor(C["ox"])
+    for x, z, w, h in ((3.6, 3.4, 2.8, 0.9), (0.4, 1.4, 9.2, 0.9)):
+        ax.add_patch(Rectangle((x, z), w, h, fc=C["metal"], ec="k", lw=0.8))
+        for d in (0.09, 0.22):
+            ax.add_patch(Rectangle((x + d, z + d), w - 2 * d, h - 2 * d, fc="none", ec=C["metal_dark"], lw=0.7))
+    dim_v(ax, 5, 2.3, 3.4, "d", side="right", fs=10)
+    dim_h(ax, 1.0, 0.4, 9.6, "w", above=False, fs=10)
+    ax.text(5, 4.5, "close to the plane: meshed too, if w > "
+            f"{util_surface_impedance.PLANE_RATIO:g} d", ha="center", va="bottom", fontsize=9)
+    ax.set_xlim(0, 10); ax.set_ylim(0, 6.1)
+    ax.set_title("3. Planes: meshed inside, with skin layers", fontsize=11, loc="left", weight="bold")
+    ax.set_xlabel(f"Cross section. Thick layers with metal more than {util_surface_impedance.PLANE_RATIO:g} times\n"
+                  "wider than its distance d to the metal along it.", fontsize=9)
+    save(fig, "sketch_hybrid.png")
 
 
 # =====================================================================================================
@@ -227,7 +299,7 @@ def sketch_errors():
             f"R' of the model / real R', TopMetal2 ({t:g} µm), DC:\n{ratios}\n\n"
             "Narrow traces suffer most. At high frequency, the\n"
             "missing current crowding at the corners keeps the\n"
-            "model's loss too low (README section 4).", fontsize=9, va="top", family="sans-serif")
+            "model's loss too low.", fontsize=9, va="top", family="sans-serif")
 
     # (b) thin ground plane with current on one face
     ax = fig.add_subplot(gs[1, 0:2])
@@ -286,4 +358,5 @@ if __name__ == "__main__":
     print(f"TopMetal2 {T_TM2:g} um, sigma {SIG_TM2:.3g}; skin layers at {FMAX / 1e9:g} GHz: {DEPTHS}; "
           f"no skin layers below {F_NO_SKIN / 1e9:.1f} GHz; Metal1 {T_M1:.2f} um, below {F_NO_SKIN_M1 / 1e12:.2f} THz")
     sketch_models()
+    sketch_hybrid()
     sketch_errors()

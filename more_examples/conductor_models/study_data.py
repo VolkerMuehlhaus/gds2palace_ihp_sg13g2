@@ -1,7 +1,9 @@
 """Shared helpers of the conductor model study: Palace results to scikit-rf networks, and the cost of a run.
 
-results/<model>/ holds port-S.csv, palace.json, run.log and config.json of each run (remote_runs.py collect).
+results/<model>/ holds port-S.csv, palace.json, config.json and cost.json of each run (remote_runs.py collect).
+cost.json is what the scripts need from Palace's run.log, which is not in the repository.
 """
+import json
 import os
 import re
 
@@ -28,9 +30,22 @@ def palace_network(name, folder=RESULTS):
     return rf.Network(frequency=rf.Frequency.from_f(a[:, 0], unit='GHz'), s=s, z0=50, name=name)
 
 
+def has_cost(name, folder=RESULTS):
+    """True if the run is there: its run.log or the cost.json made from it"""
+    return any(os.path.exists(os.path.join(folder, name, file)) for file in ('run.log', 'cost.json'))
+
+
 def cost(name, folder=RESULTS):
-    """unknowns (finest level), run time (min), peak memory (GB), GMRES iterations per solve, linear solves"""
-    log = open(os.path.join(folder, name, 'run.log'), errors='replace').read()
+    """unknowns (finest level), run time (min), peak memory (GB), GMRES iterations per solve, linear solves
+
+    From Palace's run.log, or without it from cost.json (the same values, written by write_cost())."""
+    path = os.path.join(folder, name, 'run.log')
+    if not os.path.exists(path):
+        values = json.load(open(os.path.join(folder, name, 'cost.json')))
+        if values['its_per_solve'] is None:
+            values['its_per_solve'] = np.nan
+        return values
+    log = open(path, errors='replace').read()
     unknowns = max(int(x) for x in re.findall(r'Level \d+ \(p = \d+\): (\d+) unknowns', log))
     total = float(re.findall(r'^Total\s+([\d.]+)\s', log, re.M)[-1])
     mem = re.search(r'Peak Memory.*?^Total\s+([\d.]+)([KMG])', log, re.M | re.S)
@@ -38,6 +53,16 @@ def cost(name, folder=RESULTS):
     its = [int(x) for x in re.findall(r'GMRES solver converged in (\d+) iterations', log)]
     return dict(unknowns=unknowns, minutes=total / 60, peak_gb=peak_gb,
                 its_per_solve=float(np.mean(its)) if its else np.nan, solves=len(its))
+
+
+def write_cost(name, folder=RESULTS):
+    """cost.json next to a run.log: its values, so that the analysis runs where the log is not (it is not in git)"""
+    values = cost(name, folder)
+    if np.isnan(values['its_per_solve']):
+        values['its_per_solve'] = None
+    with open(os.path.join(folder, name, 'cost.json'), 'w', newline='\n') as f:
+        json.dump(values, f, indent=1)
+        f.write('\n')
 
 
 def at(ntw, values, f_hz):

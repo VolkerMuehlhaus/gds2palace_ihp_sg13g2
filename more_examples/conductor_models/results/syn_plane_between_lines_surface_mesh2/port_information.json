@@ -1,0 +1,62 @@
+{
+    "ports": [
+        {
+            "portnumber": 1,
+            "Z0": 50,
+            "direction": "Z",
+            "length": 2.8000000000000114,
+            "width": 10.0,
+            "xmin": 0.0,
+            "xmax": 0.1,
+            "ymin": -5.0,
+            "ymax": 5.0,
+            "zmin": 192.3003,
+            "zmax": 195.1003,
+            "element": 1
+        },
+        {
+            "portnumber": 2,
+            "Z0": 50,
+            "direction": "Z",
+            "length": 2.8000000000000114,
+            "width": 10.0,
+            "xmin": 199.9,
+            "xmax": 200.0,
+            "ymin": -5.0,
+            "ymax": 5.0,
+            "zmin": 192.3003,
+            "zmax": 195.1003,
+            "element": 1
+        },
+        {
+            "portnumber": 3,
+            "Z0": 50,
+            "direction": "Z",
+            "length": 0.8503000000000043,
+            "width": 10.0,
+            "xmin": 0.0,
+            "xmax": 0.1,
+            "ymin": -5.0,
+            "ymax": 5.0,
+            "zmin": 189.45,
+            "zmax": 190.3003,
+            "element": 1
+        },
+        {
+            "portnumber": 4,
+            "Z0": 50,
+            "direction": "Z",
+            "length": 0.8503000000000043,
+            "width": 10.0,
+            "xmin": 199.9,
+            "xmax": 200.0,
+            "ymin": -5.0,
+            "ymax": 5.0,
+            "zmin": 189.45,
+            "zmax": 190.3003,
+            "element": 1
+        }
+    ],
+    "unit": 1e-06,
+    "name": "syn_plane_between_lines_surface_mesh2"
+}

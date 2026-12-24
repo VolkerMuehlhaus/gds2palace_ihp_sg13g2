@@ -53,7 +53,7 @@ def low_frequency_point (smallest_cellsize, unit):
     return f_MHz * 1e6
 
 # values of settings['conductor_model'] this version understands (checked by setupEM)
-CONDUCTOR_MODELS = ("surface", "solve_inside", "solve_inside_skin")
+CONDUCTOR_MODELS = ("surface", "hybrid", "solve_inside", "solve_inside_skin")
 
 import os
 import sys
@@ -70,6 +70,7 @@ from . import util_calibration
 from . import util_thermal_devices
 from . import util_gds_reader
 from . import util_mesh_repair
+from . import util_surface_impedance
 from .util_stackup_reader import PEC_MATERIAL_NAME, layer_text, thermal_conductivity_spec
 from . import util_stackup_reader
 
@@ -1926,6 +1927,7 @@ def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, mater
         Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC
     """
     Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC = [], [], [], []
+    lossy_dielectrics = []      # loss tangent in the stackup, which the Elmer model leaves out
 
     for item in physical_groups_3D:
         # items can be from via layer, filled/solid metal volume, or dielectric stackup
@@ -1954,6 +1956,8 @@ def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, mater
             material = _material_from_layer_or_dielectric_name(layername, metals_list, materials_list, dielectrics_list)
             if material is None:
                 continue
+            if metal is None and material.tand > 0 and material.name not in lossy_dielectrics:
+                lossy_dielectrics.append(material.name)
             # scaled via material gets its own name, e.g. TopVia2_x0.49
             Elmer_material = {'name': material.name if via_fill_factor == 1.0 else f'{material.name}_x{via_fill_factor:.2f}',
                               'permittivity': material.eps,
@@ -1963,6 +1967,10 @@ def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, mater
         # volumes are identified by physical group name (Use Mesh Names): the layer
         # name, or <layer>_x<fill factor> for a via layer split by fill_factor_correction
         Elmer_bodies.append({'name': groupname, 'material': Elmer_materials.index(Elmer_material) + 1})
+
+    if lossy_dielectrics:
+        print(f"WARNING: Elmer EM models leave out the dielectric loss tangent. It is set for: "
+              f"{', '.join(lossy_dielectrics)}. The loss of the model is too low; Palace uses the loss tangent.")
 
     for item in physical_groups_2D:
         # items can be from surface of metal conductor
@@ -2335,10 +2343,12 @@ def create_model (excite_ports, settings):
     #   'solve_inside_skin' volumes with thin layers along all faces (skin effect): about half the error of 'solve_inside',
     #                       at 1.4-2x its unknowns
     # (filled, skin layers) for each of CONDUCTOR_MODELS
-    conductor_presets = {'surface': (False, False), 'solve_inside': (True, False), 'solve_inside_skin': (True, True)}
+    #   'hybrid'            hollow like 'surface', but with an impedance by local trace width, which includes edges and side walls;
+    #                       thin layers and layers with a plane close to other metal are volumes. Palace only, see util_surface_impedance
+    conductor_presets = {'surface': (False, False), 'hybrid': (False, False), 'solve_inside': (True, False), 'solve_inside_skin': (True, True)}
     conductor_model = get_optional_setting(settings, 'conductor_model', None)
     if conductor_model is not None and conductor_model not in conductor_presets:
-        print(f"ERROR: settings['conductor_model'] must be 'surface', 'solve_inside' or 'solve_inside_skin', not {conductor_model!r}")
+        print(f"ERROR: settings['conductor_model'] must be 'surface', 'hybrid', 'solve_inside' or 'solve_inside_skin', not {conductor_model!r}")
         exit(1)
     if 'skin_layers' in settings:
         print("ERROR: settings['skin_layers'] was replaced by settings['conductor_model'] = 'solve_inside_skin'")
@@ -2498,6 +2508,33 @@ def create_model (excite_ports, settings):
         fmax = max(fmax, max(f_dump_list))
 
     wavelength_air = 3e8/fmax / unit
+
+    # hybrid: which layers are volumes. Thin ones, because the two faces of a thin layer act together (the current of a
+    # ground plane is on one face, that of a MIM plate goes through), and thick ones with a plane or beyond the range
+    # of the impedance table, with skin layers (plane_layers has both)
+    hybrid = conductor_model == 'hybrid' and not elmer_thermal
+    plane_layers = {}
+    if hybrid and elmer:
+        print("ERROR: settings['conductor_model'] = 'hybrid' is for Palace models only, use 'solve_inside' or 'solve_inside_skin'")
+        exit(1)
+    if hybrid:
+        filled_layers = util_surface_impedance.thin_layers(metals_list, materials_list, fmax, unit)
+        drawn = {str(poly.layernum) for poly in allpolygons.polygons}
+        print(f'Hybrid conductor model (experimental): layers meshed inside, thinner than {util_surface_impedance.THIN_SKIN_DEPTHS:g} '
+              f'skin depths at {fmax/1e9:g} GHz:',
+              ', '.join(m.name for m in metals_list.metals if m.name in filled_layers and str(m.layernum) in drawn) or 'none')
+        # the calibration lines of port walls are cut from the layout: they follow the decision for the whole model
+        plane_layers = settings.get('_plane_layers')
+        if plane_layers is None:
+            hollow = {m.name for m in metals_list.metals if m.is_metal and m.name not in filled_layers
+                      and not _is_pec_material(m.material)}
+            plane_layers = util_surface_impedance.inside_layers(
+                allpolygons, metals_list, materials_list, hollow, fmax, unit)
+            for _, note in util_surface_impedance.notes(allpolygons, metals_list, hollow - set(plane_layers)):
+                print(f"Note: conductor model 'hybrid': {note}")
+        for name, reason in plane_layers.items():
+            print(f'Hybrid conductor model: {name} meshed inside with skin layers, because {reason}')
+        filled_layers |= set(plane_layers)
     # max_cellsize = min((wavelength_air)/(math.sqrt(materials_list.eps_max)*cells_per_wavelength), meshsize_max)
     max_cellsize_air = wavelength_air/cells_per_wavelength
 
@@ -2624,9 +2661,12 @@ def create_model (excite_ports, settings):
     # add as volume
     metal_dimtags_created_3D, sheetlayer_dimtags, via_fill_factor_by_tag = add_metal_volumes (allpolygons, metals_list)
 
-    if skin_layers:
+    if skin_layers or plane_layers:
         # thin layers along all conductor faces: nested core volumes, split from the conductors by fragment() below
         depths_by_layer, notes_by_layer = skin_layer_depths(metals_list, materials_list, fmax, unit)
+        if plane_layers:
+            depths_by_layer = {name: d for name, d in depths_by_layer.items() if name in plane_layers}
+            notes_by_layer = {name: n for name, n in notes_by_layer.items() if name in plane_layers}
         metal_dimtags_created_3D.extend(add_conductor_skin_cores(allpolygons, metals_list, depths_by_layer, notes_by_layer))
 
 
@@ -4293,6 +4333,12 @@ def create_model (excite_ports, settings):
 
         # write meshed geometry
         gmsh.write(msh_name)
+        if hybrid:
+            print('Hybrid conductor model: surface impedance by local width')
+            util_surface_impedance.apply(
+                msh_name, config_name,
+                {g['grouptag']: g['layername'] for g in physical_groups_2D if metals_list.getbylayername(g['layername']) is not None},
+                metals_list, materials_list, allpolygons, unit, fmax)
         # show meshed model in gmsh GUI
         if not no_gui:
 
@@ -4348,6 +4394,8 @@ def create_model (excite_ports, settings):
                 print(f"Writing calibration standard {record['name']}: thru line of length {record['length']:g}")
                 standard, standard_ports = util_calibration.standard_settings(settings, group, record, factor, margin, air_around,
                                                                               boundary_condition)
+                if hybrid:
+                    standard['_plane_layers'] = plane_layers
                 create_model(standard_ports.all_active_excitations(), standard)
                 util_calibration.write_key(sim_path, record)
 

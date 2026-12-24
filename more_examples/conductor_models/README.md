@@ -1,153 +1,205 @@
-# Conductor models: accuracy and cost
+# Conductor models: which one to use, and why
 
-gds2palace v0.9.0 now offers three conductor models:
+`settings['conductor_model']` decides how gds2palace models the metals. It hardly matters for inductance, coupling, resonance and match. It matters a lot for loss: on the coils of this study, the peak Q differs by up to 30 % from one model to the next.
 
-```python
-settings['conductor_model'] = 'surface'            # default: surface impedance on all conductor faces
-settings['conductor_model'] = 'solve_inside'       # conductors meshed as volumes
-settings['conductor_model'] = 'solve_inside_skin'  # volumes with thin layers along the faces for the skin effect
-```
+This page starts with the recommendation. The next sections explain where the difference comes from, and then show the evidence, one step at a time.
 
-The new `solve_inside_skin` option is an extended filled metal model: additional mesh layers are created near all surfaces, to resolve the skin effect. The thickness of these skin layers is **independent** of `refined_cellsize`: it follows from the skin depth at the highest simulation frequency. Along the surface, the cells keep `refined_cellsize`.
+- [Which model should I use?](#which-model-should-i-use)
+- [1. The four models](#1-the-four-models)
+- [2. Why the surface model gets the loss wrong](#2-why-the-surface-model-gets-the-loss-wrong)
+- [3. How `'hybrid'` corrects this](#3-how-hybrid-corrects-this)
+- [4. Evidence, from a single line to complete baluns](#4-evidence-from-a-single-line-to-complete-baluns)
+- [5. Where `'hybrid'` reaches its limits](#5-where-hybrid-reaches-its-limits)
+- [6. What it costs](#6-what-it-costs)
+- [7. Do I have to repeat older simulations?](#7-do-i-have-to-repeat-older-simulations)
+- [How the study was run](#how-the-study-was-run)
+- [Files](#files)
 
-![The three conductor models on a TopMetal2 trace, cross sections to scale](results/plots/sketch_conductor_models.png)
+## Which model should I use?
 
-The surface model leaves the conductor hollow: the field stops at its faces. Every face, the side walls included, gets the surface impedance of a layer of the full metal thickness. The two volume models mesh the inside. `'solve_inside_skin'` adds two thin shells along all faces, at 0.4 and 1 skin depth at the highest frequency. A metal thinner than 4 skin depths gets none.
+`'hybrid'` is new in gds2palace 0.18.0 and experimental: this study is what it was checked on. Check a result that matters against `'solve_inside_skin'`.
 
-The new `conductor_model` replaces the previous `filled_metals` setting. Scripts with `filled_metals` still work: `False` is read as `'surface'`, `True` as `'solve_inside'`.
-
-____
-
-The study below reviews these conductor models for different test cases and answers two questions for a designer: how far off is each model in the numbers you use (Q, insertion loss, line loss), and what does it cost (run time, memory)?
-
-## Results at a glance
-
-| purpose | `settings['conductor_model']` |
+| you need | `settings['conductor_model']` |
 |---|---|
-| inductance, coupling, resonance, match and balance | `'surface'`, the fastest |
-| Q and insertion loss while designing | `'solve_inside'`: a few percent pessimistic, up to 1.8x the run time of `'surface'` |
-| Q and insertion loss, final numbers | `'solve_inside_skin'`: within about 3 % in Q and 0.05 dB in loss, 1.3-4.2x the run time |
+| inductance, coupling, resonance, match and balance | `'surface'` (the default), the fastest |
+| Q and insertion loss while designing | `'hybrid'`: close to the volume models, mostly 1.1-1.6x the run time of `'surface'` |
+| Q and insertion loss, final numbers | `'solve_inside_skin'`: the most accurate, and the most expensive |
+| loss of coplanar lines with a narrow gap | `'solve_inside_skin'` (see [section 5](#5-where-hybrid-reaches-its-limits)) |
+| Q and loss with Elmer as the solver | `'solve_inside'` or `'solve_inside_skin'`: `'hybrid'` is for Palace only (0.18 and newer) |
 
-![Error of each model against its run time, relative to the surface model of the same structure](results/plots/accuracy_vs_cost.png)
+![Error of the coil Q, error of the insertion loss and run time, one row per model](results/plots/overview.png)
 
-Each point is one run. Left: the peak Q of the coils, against the reference (for L6n2: against the measurement). Right: the largest insertion loss error of the two baluns in their band. The surface model is the fastest, but its coil Q is 18-30 % too high. `'solve_inside'` costs up to twice as much and is a few percent pessimistic. `'solve_inside_skin'` is close to the reference, at three to four times the cost of the surface model on most structures.
+Every row is one model, and every dot one structure: four coils (left), two baluns (middle), and all six (right). The numbers give the range. All runs use a 2 µm mesh. The reference is `'solve_inside_skin'` with a 1 µm mesh, for one of the coils (L6n2) the measurement.
 
-## What this means for results with the surface model
+The surface model is fast, but its coil Q is 22-30 % too high. `'hybrid'` is 1-3 % too low instead, for 0.6-1.6x the run time.
 
-The surface model is not wrong. It is the usual way to model good conductors in a 3D EM solver: HFSS, too, uses an impedance boundary for good conductors unless Solve Inside is switched on. Most results from earlier gds2palace models stay valid:
+For the insertion loss of the two baluns, the surface model looks good, too. On one of them this is luck: two errors with opposite signs cancel ([step 4](#step-4-baluns-with-both-errors-at-once)).
 
-- **Inductance, coupling, self-resonance, match, amplitude and phase balance** hardly depend on the conductor model. All three models agree within about 1 % in L and k, and the mesh convergence studies reached the same conclusions about mesh size with every conductor model.
-- **Insertion loss of baluns and matching networks** is off by 0.02-0.16 dB here. That is often within the design margin, but it matters where every tenth of a dB counts, e.g. at an LNA input or a PA output.
-- **Coil Q** is where the surface model is clearly off: 18-30 % too high at the peak, for coils with 2-8 µm traces on the thick top metals. This was a known limitation (see "Limits of conductor loss calculation" in the user's guide); this study puts numbers on it. A surface model Q of such a coil is an optimistic value, not a design value.
+## 1. The four models
 
-So earlier surface model results don't need to be redone for L, k, resonances or matching. Rerun them with `'solve_inside'` or `'solve_inside_skin'` where Q or loss sets a design decision, e.g. the phase noise of a VCO or the noise figure of an LNA.
+![The conductor models on a TopMetal2 trace, cross sections to scale](results/plots/sketch_conductor_models.png)
 
-## 1. How the study was run
+- **`'surface'`** leaves the metal hollow. Its faces get a surface impedance that stands for the metal behind them. This saves the many small cells that the skin effect would need.
+- **`'hybrid'`** also leaves thick traces hollow, but with a surface impedance that fits the width of each trace. Thin layers and planes are meshed inside.
+- **`'solve_inside'`** meshes the inside of all conductors, with cells of about `refined_cellsize`.
+- **`'solve_inside_skin'`** adds thin layers along all faces, where the skin effect puts the current. Their depth follows from the highest frequency, not from `refined_cellsize`. Metal thinner than 4 skin depths gets none.
 
-Six SG13G2 structures from earlier studies, each with its most accurate model as the reference:
+## 2. Why the surface model gets the loss wrong
 
-| structure | what we look at | reference |
-|---|---|---|
-| spiral inductor, 4 turns, 0-50 GHz | peak Q, L, R at 1 GHz | `'solve_inside_skin'` at 1 µm (inductor mesh study) |
-| transformer, 30 GHz | Q, L and k at 30 GHz, peak Q | `'solve_inside_skin'` at 1 µm (transformer mesh study) |
-| 2:1 balun, 1-50 GHz | peak Q, L, k, peak \|Sdd21\| | `'solve_inside_skin'` at 1 µm (2:1 balun mesh study) |
-| D-band balun, 140-170 GHz | insertion loss, match, balance | `'solve_inside_skin'` at 1 µm (D-band balun mesh study) |
-| MIM-loaded balun, 17-22 GHz | insertion loss, match | `'solve_inside_skin'` at 1 µm (MIM balun mesh study) |
-| L6n2 inductor, measured | L, peak Q, SRF | the measurement |
-| straight TopMetal2 lines, 2-20 µm wide | line resistance R', attenuation in dB/mm | 2D calculation of R' (`lines/peec2d.py`), filled metals at 0.25 µm for the attenuation |
-
-The structures and their setups, including the size of the simulation box, are those of the mesh convergence studies (`../mesh_convergence/`) and of the L6n2 v5 study (`../measured_vs_simulated/more_accurate_models_L6n2_v5/`). The box boundary is 50-200 µm from the layout, 400 µm for L6n2. Only the conductor model and, for a few runs, the mesh size change. All runs except the references use a 2 µm mesh (`refined_cellsize`), plus `'solve_inside_skin'` at a coarser mesh where the gaps allow it.
-
-All runs, including the references, used models from gds2palace 0.10.6 or 0.10.7 and Palace 0.20.0 on the same machine (hpz2, AMD Ryzen AI Max+ 395), with 16 MPI processes, one run at a time. So their run times can be compared with each other.
-
-The references are the 1 µm models of the mesh convergence studies and the line models of the earlier line study, solved again for this study, so that every comparison is between runs of the same Palace version. The gds2palace version made no difference to the results.
-
-### Palace version and the absorbing boundary
-
-An earlier version of this report used Palace 0.18 and smaller boxes (the spiral inductor's boundary was 20 µm from the coil). With Palace 0.19, that small box gave about 5 % more peak Q on the same mesh. This is not a change in how Palace calculates conductor loss: Palace 0.19 changed the second-order absorbing boundary, which then sat in the coil's near field.
-
-We checked this on the same meshes. With a first-order absorbing boundary or a PEC box, both Palace versions give identical results. With the boundary 350 µm or more from the coil (two coils of `../ground_cutout_inductor/`), the versions differ by less than 1 % in peak Q. The coils of this study now use the larger boxes of their mesh studies.
-
-The comparison of the conductor models is not affected either way: all runs and references of a structure use the same box and the same Palace version.
-
-The results shown here are from Palace 0.20, solved on the meshes of the Palace 0.19 runs. The accuracy figures of this report are the same with both versions. Palace 0.20 solved most of these models 1.6-2.2x faster, the two L6n2 models at about the same speed, and all with 35-45 % less memory.
-
-## 2. Coils: the surface model gives too much Q
-
-![Q of the coils against frequency for the conductor models](results/plots/coil_q.png)
-
-On all three coils, the surface model's Q is far above the reference: +24 % for the spiral inductor, +30 % for the transformer primary, +22 % for the balun primary, at the peak. The reason is the current crowding at the edges and corners of the thick top metal traces. A surface impedance per face cannot describe it (see "Accuracy at high frequency" in the gds2palace user's guide).
-
-The two volume models agree with the reference much better, and both are slightly pessimistic. `'solve_inside'` is 4-8 % low in peak Q. Its 2 µm cells are too thick to follow the current decay into the metal at high frequency. `'solve_inside_skin'` is 2-3 % low: the thin layers at the surface resolve the skin effect.
-
-Inductance and coupling hardly depend on the conductor model: all models are within about 1 % of the reference.
-
-
-## 3. Thin layers: the surface model's second error
-
-![Insertion loss of the two baluns for the conductor models](results/plots/balun_il.png)
-
-The surface model has a second error, of the opposite sign. A thin layer that carries its current on one face only, like a MIM capacitor plate or a ground plane under a line, gets up to twice its real loss.
+A surface impedance is exact for one case: a wide, flat metal sheet with the same current on both faces. Two common situations are different, and their errors have opposite signs.
 
 ![The two loss errors of the surface model, cross sections to scale](results/plots/sketch_surface_model_errors.png)
 
-Part (b) of the sketch shows why. Palace gives each face of a conductor of thickness h the surface impedance Zs = (γ/σ)·coth(γh/2). It assumes that both faces share the current. At low frequency, this is 2/(σh) per face, twice the sheet resistance. A ground plane carries the return current only on the face toward the line, so that face alone gets twice the real resistance. The factor stays close to 2 while the layer is thin against the skin depth: for Metal1, 1.9 at 50 GHz and 1.7 at 100 GHz; for the MIM plate, 2 everywhere. Part (a) belongs to section 4.
+**(a) Too little loss in thick traces.** At low frequency, the current fills the whole cross section. The surface model lets all four faces conduct as if each were a wide sheet, the side walls too, so the trace looks wider than it is. At high frequency, the real current crowds into the edges and corners, which adds loss. The surface model doesn't know about that either.
 
-The MIM-loaded balun has both errors: too little loss in its coils, too much in its MIM plates. Here they cancel, and the surface model is within 0.02 dB of the reference. This cancellation depends on the layout, so it can't be relied on for other structures.
+**(b) Too much loss in thin layers with current on one face.** The return current in a ground plane is on the face toward the line. The surface model expects half of it on the other face, so the plane gets up to twice its real resistance. The same happens in the plates of a MIM capacitor.
 
+So the surface model can be too optimistic or too pessimistic, and on a complete circuit, the two errors can add up or cancel. Its loss is neither an upper nor a lower limit.
 
-On the D-band balun, without MIM capacitors, the surface model is 0.06 dB optimistic, `'solve_inside'` 0.16 dB pessimistic, and `'solve_inside_skin'` within 0.02 dB. For both baluns, `'solve_inside_skin'` is within 0.05 dB of the reference.
+## 3. How `'hybrid'` corrects this
 
-## 4. Straight lines: how the error depends on the trace width
+![How the hybrid model treats thick traces, thin layers and planes](results/plots/sketch_hybrid.png)
+
+**1. Thick traces get an impedance for their width.** The impedance is chosen so that all four faces together have the resistance of a real trace with this width and thickness, from DC to high frequency. It comes from a table of 2D field calculations (`lines/make_impedance_table.py`). The table only knows ratios, width to thickness and thickness to skin depth. That makes it valid for every non-magnetic metal and every thickness, not only for the aluminium layers of SG13G2. gds2palace finds the width from the layout, at every place of a layer.
+
+**2. Thin layers are meshed inside.** For layers thinner than 2.5 skin depths at the highest frequency, no impedance on hollow faces is right for every current. Meshing them inside is, and with few cells across the thickness it costs little.
+
+**3. Thick planes are meshed inside, too.** A thick layer can also be a ground plane with its current on one face. gds2palace looks for metal that is more than 3 times wider than its distance to the metal above or below that it runs along. Such a layer gets the mesh of `'solve_inside_skin'`. So does a layer that is more than 100 skin depths thick at the highest frequency, where the table ends.
+
+There is nothing to set. The model script prints what it found, here for the MIM-loaded balun:
+
+```
+Hybrid conductor model: layers meshed inside, thinner than 2.5 skin depths at 22 GHz: Metal3, Metal4, Metal5, MIM
+Hybrid conductor model: surface impedance by local width
+  TopMetal1: width 3.78, 480 triangles
+  TopMetal1: width 7, 12090 triangles
+  ...
+```
+
+## 4. Evidence, from a single line to complete baluns
+
+### Step 1: one trace on its own
 
 ![Line resistance of the conductor models against the 2D calculation, for four trace widths](results/plots/lines_R.png)
 
-The lines run over an ideal ground, so only the TopMetal2 strip has loss. This isolates the error of the thick conductor. The grey band marks ±5 %, the accuracy of this comparison (a 3D line on a finite ground plate against a 2D calculation on an infinite one).
+These straight TopMetal2 lines run over an ideal ground, so only the trace has loss. That isolates error (a). The black line is a separate 2D calculation of the resistance; the grey band marks ±5 %, about the accuracy of this comparison.
 
-The surface model is too low at every width. At low frequency, its side walls make the trace look wider than it is, so a narrow trace has far too little resistance: 40 % of the real value for the 2 µm line at 1 GHz. Part (a) of the sketch in section 3 shows the reason. While the current fills the whole cross section, the four faces conduct in parallel, as if the trace were w + t wide. That gives w/(w + t) of the real resistance, 40 % for the 2 µm line. At 50-150 GHz, it is still 7-22 % low, more for narrow traces.
+The surface model has too little resistance at every width. The 2 µm trace is the worst: 40 % of the real value at 1 GHz, because a trace that is narrower than it is thick has more side wall than top. `'hybrid'` stays within 7 % at all widths, from 1 to 150 GHz, almost as good as `'solve_inside_skin'`. `'solve_inside'` is right at low frequency and up to 16 % high at 30-150 GHz, because 2 µm cells are too large for the skin effect.
 
-`'solve_inside'` is right at low frequency, and up to 16 % high at 30-100 GHz. `'solve_inside_skin'` stays within the ±5 % band, except for the 2 µm line at 150 GHz (5.4 % high). In S21, its attenuation is within 0.03 dB/mm of the converged filled model.
+### Step 2: coils
 
-For the 10 and 20 µm lines, `'solve_inside_skin'` at a 5 µm mesh is within about 8 % (the largest deviations at 5-20 GHz), and even faster than the surface model at 2 µm: a coarser mesh is allowed where the trace is wider than the cells.
+![Q of the coils against frequency for the conductor models](results/plots/coil_q.png)
 
-## 5. Against the measurement: L6n2
+Coils are made of such traces, so error (a) decides their Q. The surface model gives 22-30 % too much at the peak. With `'hybrid'`, the curves lie on those of `'solve_inside_skin'`, 1-3 % below the reference. The turns are only 2-5 µm apart here, and the impedance of a single trace still works.
+
+Inductance and coupling are within about 1 % for all models.
+
+### Step 3: against a measurement
 
 ![Differential Q of L6n2 for the conductor models and the measurement](results/plots/l6n2_q.png)
 
-L6n2 is a 4-turn inductor with peak Q at 5 GHz, simulated with the setup of the L6n2 v5 study (conformal passivation, via merging with fill factor correction, 400 µm margin, 800 µm air). The surface model's peak Q is 29 % above the measurement. `'solve_inside'` is 2 % below it, and within about 2 % in inductance and SRF. In the v5 study, the same model at a 1 µm mesh comes within 1 % of the measured peak Q.
+L6n2 is a measured inductor with 4 turns. The surface model's peak Q is 29 % above the measurement, `'hybrid'` 2.5 % and `'solve_inside'` 2 % below it. Inductance and self-resonance are within about 2 % for all models. (`'solve_inside_skin'` builds the same model as `'solve_inside'` here: up to 14 GHz, no layer is thicker than 4 skin depths.)
 
-`'solve_inside_skin'` builds the same model as `'solve_inside'` here. The sweep ends at 14 GHz, where the 3 µm TopMetal2 is just under 4 skin depths thick, so gds2palace adds no skin layers. At low GHz frequencies, `'solve_inside'` is already close to converged.
+The stackup matters as much as the conductor model here: this one includes the conformal passivation, see the [L6n2 v5 study](../measured_vs_simulated/more_accurate_models_L6n2_v5/README.md).
 
-## 6. Cost
+### Step 4: baluns, with both errors at once
 
-Run time and peak memory relative to the surface model of the same structure, at the same 2 µm mesh:
+![Insertion loss of the two baluns for the conductor models](results/plots/balun_il.png)
 
-| structure | surface model | `'solve_inside'` | `'solve_inside_skin'` |
-|---|---|---|---|
-| spiral inductor | 0.4 min, 4.1 GB | 1.3x, 1.2x | 3.6x, 2.4x |
-| transformer | 0.7 min, 3.3 GB | 1.6x, 1.2x | 3.9x, 2.2x |
-| 2:1 balun | 1.4 min, 7.4 GB | 1.8x, 1.3x | 3.5x, 2.2x |
-| D-band balun | 0.3 min, 2.9 GB | 1.6x, 1.3x | 4.2x, 2.4x |
-| MIM-loaded balun | 2.2 min, 8.1 GB | 0.9x, 1.3x | 1.3x, 1.8x |
-| L6n2 | 2.8 min, 12.7 GB | 1.4x, 1.2x | (same model) |
-| lines, 2-20 µm | 0.4 min, 2.9-3.1 GB | 1.1x, 1.0-1.1x | 1.6-2.0x, 1.3-1.5x |
+The **MIM-loaded balun** has thick coil traces and thin MIM plates. The surface model is within 0.02 dB of the reference, but by luck: too little loss in the coils and too much in the MIM plates cancel. Another layout with the same parts can come out differently. `'hybrid'` treats both correctly and is 0.07 dB high, between the two volume models.
 
-The cost follows the number of unknowns. Skin layers add thin cells along all faces of the thick metals, which doubles the unknowns of a coil model. The volume models also need a few more solver iterations per frequency (27-37 instead of 19-22 in the baluns and the transformer). Where only one layer gets skin layers, as TopMetal2 in the 22 GHz MIM balun, they cost much less.
+The **D-band balun** has only thin planes and thick traces. The surface model is 0.06 dB low, `'hybrid'` 0.09 dB high. This is an effect of the 2 µm mesh, as with `'solve_inside'` (0.16 dB): with a 1 µm mesh, `'hybrid'` is within 0.02 dB.
+
+### Step 5: other metals, planes and neighbours
+
+The structures above are all from SG13G2. To see whether `'hybrid'` also works elsewhere, we made up some cases: copper coils, 3 and 6 µm thick, and lines close to planes and to other lines.
+
+![Error of the resistance against frequency for the made-up cases](results/plots/synthetic_R.png)
+
+- **Copper coils.** The peak Q is 14 % too high (3 µm thick) and 10 % too high (6 µm) with the surface model, and 3 % too low with `'hybrid'` in both cases. So the table also works for copper and for thicker metal.
+- **A line over a Metal1 ground plane** shows error (b): the thin plane makes the surface model up to 48 % too lossy. `'hybrid'` meshes Metal1 inside and stays within 6 %.
+- **A line over a thick plane, and a thick plane between two lines.** Here the plane rule is at work: `'hybrid'` meshes the plane and the wide line inside, and is within about 2 %. The surface model is between 18 % too low and 21 % too high, depending on frequency.
+- **Two lines on top of each other.** These lines are too narrow for the plane rule, so they stay hollow. `'hybrid'` is at most 9 % too high in resistance, the surface model 11-33 % too low. With opposite currents, the inductance of `'hybrid'` is 10 % too high at 0.5 GHz and right from about 5 GHz.
+- **A coplanar line with a 3 µm gap** is the case that `'hybrid'` doesn't cover, see section 5.
+
+### Step 6: port walls
+
+Ports on a [port wall](../../doc/userguide_md_format/gds2palace_workflow_userguide.md#port-walls) are calibrated with two short lines that gds2palace cuts out of the layout and simulates as models of their own. They must have the same loss as the line in the model, or the calibration is wrong. So they use the same conductor model, and the same layers are meshed inside.
+
+The last two panels of the figure above check this, with the 200 µm line after de-embedding. With `'hybrid'`, its resistance is within 6 % of the reference over an ideal ground, where the line is hollow, and within 2 % over a thick plane, where line and plane are meshed inside. That is about the same as without port walls.
+
+## 5. Where `'hybrid'` reaches its limits
+
+**Coplanar lines with a narrow gap.** The table describes a trace on its own. Next to other metal on the same layer, the current moves to the edge that faces it, and `'hybrid'` doesn't know that. For the line with a 3 µm gap to the ground beside it, the resistance is 19 % too low at 0.5 GHz, 8 % at 5-10 GHz, and within 3 % from 40 GHz. The surface model is 8-34 % too low. Use `'solve_inside_skin'` for such lines. The model script prints a note when a trace has metal at least 3 times wider beside it on the same layer, closer than its own width and along 5 widths. The turns of a coil have neighbours of their own width and get no note.
+
+**Wide metal just below the plane limit.** The rule for planes switches at a width of 3 times the distance. Metal a little narrower than that stays hollow. In the 2D calculations made for this rule, its loss is then up to about 11 % off. The model script prints a note for metal from 2 times the distance up to the limit.
+
+**Range of the table.** It was calculated for widths from 0.25 to 500 times the thickness, and for metal up to 20 skin depths thick. Up to 100 skin depths it follows the trend of the calculated values, and there it ends: a layer that is thicker at the highest frequency is meshed inside with skin layers, like a plane. For 35 µm copper on a board, this means calculated values up to 1.4 GHz, the trend up to 36 GHz, and widths up to 17 mm. A trace narrower than 0.25 times its thickness is taken turned by 90 degrees, which is the same trace. Metal wider than 500 times its thickness gets the values of the widest entry.
+
+**Surface roughness and magnetic metals.** The table is for smooth, non-magnetic metal. The extra loss of rough copper on a board, or of a nickel plating, is not included.
+
+**A fine mesh is still needed.** `'hybrid'` corrects the impedance, not the mesh. The cells must not be larger than the smallest gap or trace width, as for all models.
+
+**Palace only.** The boundary condition needs Palace 0.18 or newer. For Elmer models, the script stops with an error.
+
+## 6. What it costs
+
+Run time and peak memory compared with the surface model of the same structure, at the same 2 µm mesh:
+
+| structure | `'surface'` | `'hybrid'` | `'solve_inside'` | `'solve_inside_skin'` |
+|---|---|---|---|---|
+| spiral inductor | 0.4 min, 4.1 GB | 1.1x, 1.0x | 1.3x, 1.2x | 3.6x, 2.4x |
+| transformer | 0.7 min, 3.3 GB | 1.3x, 1.1x | 1.6x, 1.2x | 3.9x, 2.2x |
+| 2:1 balun | 1.4 min, 7.4 GB | 1.3x, 1.2x | 1.8x, 1.4x | 3.5x, 2.2x |
+| D-band balun | 0.3 min, 2.9 GB | 1.6x, 1.2x | 1.6x, 1.3x | 4.2x, 2.4x |
+| MIM-loaded balun | 2.3 min, 8.2 GB | 0.7x, 1.1x | 0.9x, 1.3x | 1.2x, 1.8x |
+| L6n2 | 2.9 min, 12.6 GB | 0.6x, 1.0x | 1.4x, 1.2x | (same model) |
+| lines, 2-20 µm | 0.4-0.5 min, 2.9-3.1 GB | 0.9-1.3x, 1.0x | 1.1x, 1.0-1.1x | 1.6-2.0x, 1.3-1.5x |
+
+`'hybrid'` has about as many unknowns as `'surface'`, because only the thin layers get cells inside. It needs a few more solver iterations, which gives 1.1-1.6x the run time on most structures. On the MIM-loaded balun and L6n2 it was even faster than the surface model. For L6n2 that is partly chance: the frequency sweep needed 10 solves instead of 16 here, but 27 (and 4.9 minutes) in an earlier run of the same model. So take these factors as a rough guide.
+
+These factors are for structures where the thick metal is traces. A thick layer that is meshed inside (point 3 in section 3: a plane, or metal beyond the table) gets the cells of `'solve_inside_skin'`, and the model costs accordingly. Example: the board filter `workflow/palace_pcb_lowpass.py`, copper on both sides of a board, has about 3 times the mesh cells of its surface model with `'hybrid'`. It was not run in this study.
+
+`'solve_inside'` costs up to 1.8x, `'solve_inside_skin'` 1.2-4.2x the run time. Skin layers double the unknowns of a coil model, because they add thin cells along all faces of the thick metals:
 
 ![Mesh of the transformer with 'solve_inside_skin' at a 2 µm mesh, cross-section through the TopMetal2 (top) and TopMetal1 (bottom) traces](results/plots/mesh_skin.png)
 
-The cross-section through the transformer shows where the extra unknowns come from. Each trace has a ring of thin cells along all its faces, the skin layers. Inside the trace and along its surface, the cells keep the normal size.
+A coarser mesh can pay back the cost, but only where traces and gaps are wide enough. The spiral inductor (5 µm gaps) with skin layers at 5 µm was 5 % low in Q, at 1.3x the run time of the surface model at 2 µm. The MIM balun with skin layers at 3 µm was within 0.08 dB, at 0.9x. Where traces are 2 µm apart, the mesh must stay at 2 µm for every conductor model.
 
-A coarser mesh can pay back the cost, but only where the mesh is not limited by small gaps. The spiral inductor (5 µm gaps) with skin layers at 5 µm was 5 % low in Q, at 1.3x the run time of the surface model at 2 µm. The MIM balun with skin layers at 3 µm was within 0.08 dB, at 0.9x. Where traces are 2 µm apart, the mesh must stay at 2 µm for every conductor model (see the mesh convergence studies).
+## 7. Do I have to repeat older simulations?
 
-## 7. Conclusions
+Mostly not. `'surface'` is the default of gds2palace, and the usual way to model good conductors in a 3D EM solver: HFSS, too, uses an impedance boundary unless Solve Inside is switched on.
 
-1. **The surface model remains the fast choice for most of the design work.** Inductance, coupling, resonances, match and balance agree with the volume models within about 1 %. Its weak point is loss: coil Q is 18-30 % too high on every coil here, and thin layers with current on one face can get up to twice their loss. On a complete circuit, the two loss errors can add up or cancel.
-2. **`'solve_inside'` is a good working choice for Q and loss.** It is a few percent pessimistic at a 2 µm mesh, and costs up to 1.8x the run time of the surface model.
-3. **`'solve_inside_skin'` gives final numbers.** It was within about 3 % in Q and 0.05 dB in loss on every structure, at 1.3-4.2x the run time and up to 2.4x the memory of the surface model.
-4. **The stackup matters as much as the conductor model** when comparing with a measurement: see the L6n2 v5 study for the effect of conformal passivation.
+- **Inductance, coupling, self-resonance, match, amplitude and phase balance** are fine. All models agree within about 1 % in L and k.
+- **Insertion loss** of the baluns here is off by 0.02-0.16 dB. That matters where every tenth of a dB counts, e.g. at an LNA input or a PA output.
+- **Coil Q** from the surface model is an optimistic value, not a design value. Repeat the simulation with `'hybrid'` where Q sets a design decision, e.g. the phase noise of a VCO.
 
-These results come from six SG13G2 structures. Other layouts can show other numbers, but the pattern (surface too high in coil Q, `'solve_inside'` slightly low, `'solve_inside_skin'` close) was the same on all of them.
+## How the study was run
+
+Six SG13G2 structures from earlier studies, straight lines, and the made-up cases, each with its most accurate model as the reference:
+
+| structure | what we look at | reference |
+|---|---|---|
+| spiral inductor, 4 turns, 0-50 GHz | peak Q, L, R at 1 GHz | `'solve_inside_skin'` at 1 µm |
+| transformer, 30 GHz | Q, L and k at 30 GHz, peak Q | `'solve_inside_skin'` at 1 µm |
+| 2:1 balun, 1-50 GHz | peak Q, L, k, peak \|Sdd21\| | `'solve_inside_skin'` at 1 µm |
+| D-band balun, 140-170 GHz | insertion loss, match, balance | `'solve_inside_skin'` at 1 µm |
+| MIM-loaded balun, 17-22 GHz | insertion loss, match | `'solve_inside_skin'` at 1 µm |
+| L6n2 inductor | L, peak Q, SRF | the measurement |
+| straight TopMetal2 lines, 2-20 µm wide | line resistance R', attenuation in dB/mm | 2D calculation of R' (`lines/peec2d.py`), filled metals at 0.25 µm for the attenuation |
+| made-up cases | R, L, peak Q of the coils | `'solve_inside_skin'` at 1 µm |
+
+**Models.** The structures and their setups, including the size of the simulation box, are those of the [mesh convergence studies](../mesh_convergence/README.md) and of the L6n2 v5 study. Only the conductor model and, for a few runs, the mesh size change. All runs except the references use a 2 µm mesh (`refined_cellsize`).
+
+**Solver.** All runs, references included, used Palace 0.20.0 on the same machine (hpz2, AMD Ryzen AI Max+ 395) with 16 MPI processes, one run at a time. So their run times can be compared. The `'hybrid'` models and the made-up cases come from gds2palace 0.18.0, the other models from 0.10.6 and 0.10.7. The version made no difference to the results where we checked it.
+
+**Palace 0.18.** `'hybrid'` needs the `RationalImpedance` boundary, which Palace has from 0.18.0. As a check, the 500 pH coil of `workflow/inductor_500pH_2port.py` was run with `'hybrid'` and with `'surface'` on Palace 0.18.0 and 0.20.0. The two versions differ a little, in the same way for both models (Q at 40 GHz 2.8 % and 3.2 % lower with 0.18.0), so this is not from the new boundary. `'hybrid'` lowers the Q of the surface model at 40 GHz by 15 % in both versions.
+
+**De-embedding.** The inductor, the transformer, the D-band balun and the 2:1 balun are port de-embedded before the comparison (as `combine_extend_snp.py` does), references included. The MIM balun is compared without de-embedding, as in its mesh study.
+
+**Box size and Palace version.** An earlier version of this report used Palace 0.18 and smaller boxes. With Palace 0.19, a boundary only 20 µm from the spiral inductor gave about 5 % more peak Q on the same mesh. The reason is a change of the second-order absorbing boundary, not of the conductor loss: with a first-order boundary or a PEC box, both versions give identical results, and with the boundary 350 µm or more from the coil they differ by less than 1 %. The coils now use larger boxes. The comparison of the conductor models is not affected, because all runs of a structure use the same box and the same Palace version. Palace 0.20 gives the same accuracy figures as 0.19.
+
+These results come from a limited number of structures. Other layouts can show other numbers.
 
 ## Files
 
@@ -156,10 +208,9 @@ These results come from six SG13G2 structures. Other layouts can show other numb
 | `make_variants.py` | writes the model scripts of the coil and balun structures and of L6n2 from their base scripts |
 | `inductor/`, `transformer/`, `balun2x1/`, `dband_balun/`, `mim_balun/`, `l6n2/` | model scripts, one per conductor model (`python <script> nogui`) |
 | `lines/make_line_models.py`, `lines/peec2d.py`, `lines/reference/` | straight line models, the 2D reference calculation, and the reference runs (filled 0.25 µm, ideal conductors) |
+| `lines/make_impedance_table.py`, `lines/fem2d.py` | the 2D calculation behind the impedance table of `'hybrid'` |
+| `synthetic/make_synthetic_models.py` | the made-up cases, port walls included |
 | `build_models.py`, `remote_runs.py` | build all models; upload, run (one at a time, 16 processes) and collect on the simulation machine |
-| `study_data.py`, `analyze.py`, `analyze_lines.py`, `analyze_l6n2.py` | accuracy against the references and cost; `results/tables.md` has all numbers |
-| `plots.py` | the figures of this README |
-| `results/sketch_conductor_models.py` | the two sketches (`sketch_*.png`), from the line models' stackup and gds2palace's skin layer depths |
-| `results/` | Palace results of every run (`port-S.csv`, `palace.json`, `run.log`, `config.json`, `port_information.json`), tables and plots |
-
-The references are the `*_solve_inside_skin_mesh1` models (1 µm mesh) in the structure folders, and the line models in `lines/reference/`. The results of the inductor, the transformer and the D-band and 2:1 baluns are port de-embedded before the comparison (as `combine_extend_snp.py` does), references included. The MIM balun results are compared without de-embedding, as in its mesh study.
+| `study_data.py`, `analyze.py`, `analyze_lines.py`, `analyze_l6n2.py`, `analyze_synthetic.py` | accuracy against the references and cost; [`results/tables.md`](results/tables.md) has all numbers |
+| `plots.py`, `results/sketch_conductor_models.py` | the figures and the sketches of this page |
+| `results/` | results of every run (`port-S.csv`, `palace.json`, `config.json`, `port_information.json`, and `cost.json`: unknowns, run time, memory and solver iterations from Palace's log), tables and plots |

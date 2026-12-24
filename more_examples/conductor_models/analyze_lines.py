@@ -26,7 +26,7 @@ import peec2d                  # noqa: E402
 
 SIGMA, T, H = 30.3e6, 3.0, 195.1003 - 183.87          # TopMetal2, height of its bottom above SUBGND (um)
 DL = (M.LENGTHS[1] - M.LENGTHS[0]) * 1e-6
-LABELS = {'surface_mesh2': 'surface', 'solve_inside_mesh2': 'solve_inside', 'solve_inside_skin_mesh2': 'solve_inside_skin',
+LABELS = {'surface_mesh2': 'surface', 'hybrid_mesh2': 'hybrid', 'solve_inside_mesh2': 'solve_inside', 'solve_inside_skin_mesh2': 'solve_inside_skin',
           'solve_inside_skin_mesh5': 'solve_inside_skin, 5 um'}
 
 
