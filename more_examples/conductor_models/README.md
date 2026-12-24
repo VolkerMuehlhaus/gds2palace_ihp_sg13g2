@@ -128,9 +128,9 @@ The last two panels of the figure above check this, with the 200 µm line after 
 
 ## 5. Where `'hybrid'` reaches its limits
 
-**Coplanar lines with a narrow gap.** The table describes a trace on its own. Next to other metal on the same layer, the current moves to the edge that faces it, and `'hybrid'` doesn't know that. For the line with a 3 µm gap to the ground beside it, the resistance is 19 % too low at 0.5 GHz, 8 % at 5-10 GHz, and within 3 % from 40 GHz. The surface model is 8-34 % too low. Use `'solve_inside_skin'` for such lines.
+**Coplanar lines with a narrow gap.** The table describes a trace on its own. Next to other metal on the same layer, the current moves to the edge that faces it, and `'hybrid'` doesn't know that. For the line with a 3 µm gap to the ground beside it, the resistance is 19 % too low at 0.5 GHz, 8 % at 5-10 GHz, and within 3 % from 40 GHz. The surface model is 8-34 % too low. Use `'solve_inside_skin'` for such lines. The model script prints a note when a trace has metal at least 3 times wider beside it on the same layer, closer than its own width and along 5 widths. The turns of a coil have neighbours of their own width and get no note.
 
-**Wide metal just below the plane limit.** The rule for planes switches at a width of 3 times the distance. Metal a little narrower than that stays hollow. In the 2D calculations made for this rule, its loss is then up to about 11 % off.
+**Wide metal just below the plane limit.** The rule for planes switches at a width of 3 times the distance. Metal a little narrower than that stays hollow. In the 2D calculations made for this rule, its loss is then up to about 11 % off. The model script prints a note for metal from 2 times the distance up to the limit.
 
 **Range of the table.** It was calculated for widths from 0.25 to 500 times the thickness, and for metal up to 20 skin depths thick. Up to 100 skin depths it follows the trend of the calculated values, and there it ends: a layer that is thicker at the highest frequency is meshed inside with skin layers, like a plane. For 35 µm copper on a board, this means calculated values up to 1.4 GHz, the trend up to 36 GHz, and widths up to 17 mm. A trace narrower than 0.25 times its thickness is taken turned by 90 degrees, which is the same trace. Metal wider than 500 times its thickness gets the values of the widest entry.
 
@@ -155,6 +155,8 @@ Run time and peak memory compared with the surface model of the same structure, 
 | lines, 2-20 µm | 0.4-0.5 min, 2.9-3.1 GB | 0.9-1.3x, 1.0x | 1.1x, 1.0-1.1x | 1.6-2.0x, 1.3-1.5x |
 
 `'hybrid'` has about as many unknowns as `'surface'`, because only the thin layers get cells inside. It needs a few more solver iterations, which gives 1.1-1.6x the run time on most structures. On the MIM-loaded balun and L6n2 it was even faster than the surface model. For L6n2 that is partly chance: the frequency sweep needed 10 solves instead of 16 here, but 27 (and 4.9 minutes) in an earlier run of the same model. So take these factors as a rough guide.
+
+These factors are for structures where the thick metal is traces. A thick layer that is meshed inside (point 3 in section 3: a plane, or metal beyond the table) gets the cells of `'solve_inside_skin'`, and the model costs accordingly. Example: the board filter `workflow/palace_pcb_lowpass.py`, copper on both sides of a board, has about 3 times the mesh cells of its surface model with `'hybrid'`. It was not run in this study.
 
 `'solve_inside'` costs up to 1.8x, `'solve_inside_skin'` 1.2-4.2x the run time. Skin layers double the unknowns of a coil model, because they add thin cells along all faces of the thick metals:
 
@@ -189,6 +191,8 @@ Six SG13G2 structures from earlier studies, straight lines, and the made-up case
 
 **Solver.** All runs, references included, used Palace 0.20.0 on the same machine (hpz2, AMD Ryzen AI Max+ 395) with 16 MPI processes, one run at a time. So their run times can be compared. The `'hybrid'` models and the made-up cases come from gds2palace 0.18.0, the other models from 0.10.6 and 0.10.7. The version made no difference to the results where we checked it.
 
+**Palace 0.18.** `'hybrid'` needs the `RationalImpedance` boundary, which Palace has from 0.18.0. As a check, the 500 pH coil of `workflow/inductor_500pH_2port.py` was run with `'hybrid'` and with `'surface'` on Palace 0.18.0 and 0.20.0. The two versions differ a little, in the same way for both models (Q at 40 GHz 2.8 % and 3.2 % lower with 0.18.0), so this is not from the new boundary. `'hybrid'` lowers the Q of the surface model at 40 GHz by 15 % in both versions.
+
 **De-embedding.** The inductor, the transformer, the D-band balun and the 2:1 balun are port de-embedded before the comparison (as `combine_extend_snp.py` does), references included. The MIM balun is compared without de-embedding, as in its mesh study.
 
 **Box size and Palace version.** An earlier version of this report used Palace 0.18 and smaller boxes. With Palace 0.19, a boundary only 20 µm from the spiral inductor gave about 5 % more peak Q on the same mesh. The reason is a change of the second-order absorbing boundary, not of the conductor loss: with a first-order boundary or a PEC box, both versions give identical results, and with the boundary 350 µm or more from the coil they differ by less than 1 %. The coils now use larger boxes. The comparison of the conductor models is not affected, because all runs of a structure use the same box and the same Palace version. Palace 0.20 gives the same accuracy figures as 0.19.
@@ -207,4 +211,4 @@ These results come from a limited number of structures. Other layouts can show o
 | `build_models.py`, `remote_runs.py` | build all models; upload, run (one at a time, 16 processes) and collect on the simulation machine |
 | `study_data.py`, `analyze.py`, `analyze_lines.py`, `analyze_l6n2.py`, `analyze_synthetic.py` | accuracy against the references and cost; [`results/tables.md`](results/tables.md) has all numbers |
 | `plots.py`, `results/sketch_conductor_models.py` | the figures and the sketches of this page |
-| `results/` | results of every run (`port-S.csv`, `palace.json`, `config.json`, `port_information.json`), tables and plots |
+| `results/` | results of every run (`port-S.csv`, `palace.json`, `config.json`, `port_information.json`, and `cost.json`: unknowns, run time, memory and solver iterations from Palace's log), tables and plots |

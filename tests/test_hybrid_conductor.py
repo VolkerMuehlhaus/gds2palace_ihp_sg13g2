@@ -335,12 +335,89 @@ def test_planes(rectangles, planes):
     assert set(hybrid.plane_layers(ap, metals, {'Top', 'Low'})) == planes
 
 
+# ---- notes: what the model does not cover ----
+
+GROUND_FRAME_FAR = [(-120, -120, 120, -70, 1), (-120, 70, 120, 120, 1), (-120, -120, -70, 120, 1), (70, -120, 120, 120, 1)]
+GROUND_FRAME_CLOSE = [(-100, -100, 100, -52, 1), (-100, 52, 100, 100, 1), (-100, -100, -52, 100, 1), (52, -100, 100, 100, 1)]
+
+
+@pytest.mark.parametrize('rectangles, found', [
+    (LINE + [(0, 8, 200, 58, 1)], (10, 3)),
+    (LINE + [(0, 8, 200, 58, 1), (0, -58, 200, -8, 1)], (10, 3)),
+    (LINE + [(0, 8, 200, 58, 1), (0, -58, 200, -8, 1), (200, -58, 250, 58, 1)], (10, 3)),
+    (LINE + [(0, 14, 200, 64, 1)], (10, 9)),
+    (LINE + [(0, 16, 200, 66, 1)], None),
+    (LINE + [(0, 8, 200, 33, 1)], None),
+    ([(0, -5, 40, 5, 1), (0, 8, 200, 58, 1)], None),
+    (LINE + [(0, 8, 200, 18, 1)], None),
+    ([(0, 0, 200, 2, 1), (0, 3.5, 200, 11.5, 1)], (2, 1.5)),
+    ([(0, 0, 200, 2, 1), (0, 3.5, 200, 8.5, 1)], None),
+    (LINE + [(200, -40, 280, 40, 1)], None),
+    (coil(5, 2, 4, 1), None),
+    (coil(8, 2, 3, 1), None),
+    (coil(5, 2, 3, 1) + GROUND_FRAME_FAR, None),
+    (coil(5, 2, 3, 1) + GROUND_FRAME_CLOSE, (5, 3)),
+], ids=['coplanar line', 'grounds on both sides', 'shorted coplanar stub', 'gap just below the width',
+        'gap wider than the line', 'neighbour 2.5 times as wide', 'only 4 widths long', 'two equal lines',
+        'narrow line beside a 4 times wider one', 'narrow line beside a 2.5 times wider one', 'line into a pad',
+        'coil 5/2', 'coil 8/2', 'coil in a ground frame', 'coil close to a ground frame'])
+def test_trace_with_much_wider_metal_beside_it(rectangles, found):
+    """a trace gets a note when metal at least 3 times wider runs along it for 5 widths, closer than its width"""
+    metals, _ = stack()
+    ap = all_polygons_list()
+    for r in rectangles:
+        ap.add_rectangle(*r)
+    result = hybrid.beside_wide_metal(ap, metals, {'Top'})
+    if found is None:
+        assert result == {}
+    else:
+        assert result['Top'] == pytest.approx(found, rel=0.03)
+
+
+def test_no_neighbour_note_for_layers_that_are_not_asked_for():
+    metals, _ = stack()
+    ap = all_polygons_list()
+    for r in LINE + [(0, 8, 200, 58, 1)]:
+        ap.add_rectangle(*r)
+    assert hybrid.beside_wide_metal(ap, metals, {'Low'}) == {}
+
+
+@pytest.mark.parametrize('width, plane, note', [(4, False, False), (6.5, False, True), (8, False, True), (9, True, False)],
+                         ids=['1.4 times the distance', '2.3 times', '2.9 times', '3.2 times: a plane'])
+def test_metal_just_below_the_plane_limit_gets_a_note(width, plane, note):
+    """Top is 2.8 above Low: from 2 to 3 times the distance it stays hollow, with a note"""
+    metals, _ = stack()
+    ap = all_polygons_list()
+    ap.add_rectangle(0, -width / 2, 200, width / 2, 1)
+    ap.add_rectangle(*PLANE[0])
+    planes = hybrid.plane_layers(ap, metals, {'Top'})
+    assert bool(planes) == plane
+    notes = hybrid.notes(ap, metals, {'Top'} - set(planes))
+    assert len(notes) == (1 if note else 0)
+    if note:
+        layer, text = notes[0]
+        assert layer == 'Top' and text.startswith('Top has metal that is close to a plane') and 'from Low' in text
+
+
+def test_notes_say_what_to_do():
+    metals, _ = stack()
+    ap = all_polygons_list()
+    for r in LINE + [(0, 8, 200, 58, 1)]:
+        ap.add_rectangle(*r)
+    (layer, note), = hybrid.notes(ap, metals, {'Top'})
+    assert layer == 'Top' and note.startswith('Top has a trace 10 wide with much wider metal 3 beside it') and "'solve_inside_skin'" in note
+    assert hybrid.notes(ap, metals, set()) == []
+
+
 # ---- model files ----
 
-def line_model(folder, conductor_model, plane=False, port_walls=False, create=simulation_setup.create_palace, **extra):
+def line_model(folder, conductor_model, plane=False, port_walls=False, create=simulation_setup.create_palace,
+               ground_beside=False, **extra):
     """100 um TopMetal2 line 10 um wide, over TopMetal1 (plane=True) or over the ideal ground SUBGND"""
     ap = all_polygons_list()
     ap.add_rectangle(0, -5, 100, 5, TM2)
+    if ground_beside:
+        ap.add_rectangle(0, -45, 100, -8, TM2)                  # as in a coplanar line with a 3 um gap
     if plane:
         ap.add_rectangle(0, -40, 100, 40, TM1)
     else:
@@ -400,6 +477,17 @@ def test_model_files(tmp_path, capsys):
     assert len(used) == len(set(used)) and set(triangles) <= set(used)
     log = capsys.readouterr().out
     assert 'Metal1' in log.split('skin depths at 50 GHz:')[1].split('\n')[0]
+    assert "Note: conductor model 'hybrid':" not in log
+
+
+def test_model_script_says_what_hybrid_does_not_cover(tmp_path, capsys):
+    line_model(tmp_path, 'hybrid', ground_beside=True)
+    log = capsys.readouterr().out
+    note, = [line for line in log.split('\n') if line.startswith("Note: conductor model 'hybrid':")]
+    assert 'TopMetal2 has a trace 10 wide with much wider metal 3 beside it' in note
+    boundaries, names, _ = read_model(tmp_path / 'config.json')         # the model is built all the same
+    widths = sorted(float(names[b['Attributes'][0]].split('_')[-1]) for b in boundaries['RationalImpedance'])
+    assert widths == [pytest.approx(10, rel=0.03), pytest.approx(37, rel=0.03)]
 
 
 def test_surface_is_as_before(tmp_path):

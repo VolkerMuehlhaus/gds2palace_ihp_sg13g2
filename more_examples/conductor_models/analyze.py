@@ -122,7 +122,7 @@ def analyze_structure(folder):
     rows = []
     for label, suffix in MODELS:
         name = f'{PREFIX[folder]}_{suffix}'
-        if not os.path.exists(os.path.join(D.RESULTS, name, 'run.log')):
+        if not D.has_cost(name):
             continue
         ntw = run_network(name, deembed)
         m = merits(S, ntw)

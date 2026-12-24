@@ -120,7 +120,7 @@ def fig_coil_q():
         ax.plot(ref.f[sel] / 1e9, get(ref)[key][sel], color=INK, linewidth=2.2, label='reference (skin layers, 1 um)')
         for label, suffix in A.MODELS:
             name = f'{A.PREFIX[folder]}_{suffix}'
-            if label not in STYLE or ',' in label or not os.path.exists(os.path.join(D.RESULTS, name, 'run.log')):
+            if label not in STYLE or ',' in label or not D.has_cost(name):
                 continue
             ntw = A.run_network(name, deembed)
             sel = ntw.f <= fmax
@@ -150,7 +150,7 @@ def fig_balun_il():
         ax.plot(ref.f[sel] / 1e9, mod.merits(ref)['IL'][sel], color=INK, linewidth=2.2, label='reference (skin layers, 1 um)')
         for label, suffix in A.MODELS:
             name = f'{A.PREFIX[folder]}_{suffix}'
-            if label not in STYLE or ',' in label or not os.path.exists(os.path.join(D.RESULTS, name, 'run.log')):
+            if label not in STYLE or ',' in label or not D.has_cost(name):
                 continue
             ntw = A.run_network(name, deembed)
             sel = (ntw.f >= band[0]) & (ntw.f <= band[1])
@@ -203,7 +203,7 @@ def fig_l6n2():
     sel = meas.f <= 12e9
     ax.plot(meas.f[sel] / 1e9, zq(meas)[sel], color=INK, linewidth=2.2, label='measured')
     for label, name in L6.MODELS:
-        if label not in STYLE or not os.path.exists(os.path.join(D.RESULTS, name, 'run.log')):
+        if label not in STYLE or not D.has_cost(name):
             continue
         ntw = D.palace_network(name)
         sel = ntw.f <= 12e9

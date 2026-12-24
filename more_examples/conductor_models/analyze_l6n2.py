@@ -37,7 +37,7 @@ def analyze():
     for label, fname in V3_RUNS:
         rows.append({'model': label, **merits(rf.Network(os.path.join(V3, 'results', fname)))})
     for label, name in MODELS:
-        if os.path.exists(os.path.join(D.RESULTS, name, 'run.log')):
+        if D.has_cost(name):
             rows.append({'model': label, 'name': name, **merits(D.palace_network(name)), **D.cost(name)})
     for r in rows:
         for k in meas:

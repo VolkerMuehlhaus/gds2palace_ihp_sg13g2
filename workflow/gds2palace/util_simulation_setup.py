@@ -2530,6 +2530,8 @@ def create_model (excite_ports, settings):
                       and not _is_pec_material(m.material)}
             plane_layers = util_surface_impedance.inside_layers(
                 allpolygons, metals_list, materials_list, hollow, fmax, unit)
+            for _, note in util_surface_impedance.notes(allpolygons, metals_list, hollow - set(plane_layers)):
+                print(f"Note: conductor model 'hybrid': {note}")
         for name, reason in plane_layers.items():
             print(f'Hybrid conductor model: {name} meshed inside with skin layers, because {reason}')
         filled_layers |= set(plane_layers)

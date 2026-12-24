@@ -6,7 +6,8 @@
                                        refused while another run is active
   python remote_runs.py queue <after> <lane>   start <lane> once lane <after> has finished
   python remote_runs.py status    show progress.log
-  python remote_runs.py collect   copy run.log, palace.json, port-S.csv and config.json of finished runs to results/
+  python remote_runs.py collect   copy run.log, palace.json, port-S.csv and config.json of finished runs to results/,
+                                  and write cost.json from each run.log (run.log itself is not in git)
 
 The run order is fixed: one structure after another, and within a structure surface, hybrid, solve_inside,
 solve_inside_skin, coarse solve_inside_skin, so that the models of one structure run back to back under the same
@@ -24,6 +25,8 @@ import shutil
 import subprocess
 import sys
 import tarfile
+
+import study_data
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOST = 'hpz2'
@@ -125,6 +128,10 @@ def collect():
                     name = m.name.split('/')[2][:-5]
                     os.makedirs(os.path.join(out, name), exist_ok=True)
                     open(os.path.join(out, name, os.path.basename(m.name)), 'wb').write(t.extractfile(m).read())
+    for d in done:                                         # what the analysis needs from run.log
+        name = d.rsplit('/', 1)[1][:-5]
+        if os.path.exists(os.path.join(out, name, 'run.log')):
+            study_data.write_cost(name, out)
     # port geometry of each model, for the port de-embedding (written by gds2palace next to config.json)
     for folder in FOLDERS:
         pm = os.path.join(HERE, folder, 'palace_model')

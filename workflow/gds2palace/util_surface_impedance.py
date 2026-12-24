@@ -32,7 +32,7 @@ thickness: surface_data/surface_impedance.json, made by more_examples/conductor_
 Palace needs version 0.18 or newer for it (boundary RationalImpedance).
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 import json
 import math
@@ -53,6 +53,9 @@ MIN_SQUARES = 0.5           # a width class needs this much metal, in squares (l
 
 PLANE_RATIO = 3.0           # metal this many times wider than its distance to other metal above or below: a plane
 ALONG = 5.0                 # ... if they run along each other for this many widths (less: only a crossing)
+NEAR_PLANE_RATIO = 2.0      # from this ratio up to PLANE_RATIO the metal stays hollow, with a note: its loss is less accurate
+BESIDE_RATIO = 3.0          # a trace with metal this many times wider beside it on the same layer, closer than its own
+                            # width and along ALONG widths, gets a note: its current is pulled to that side
 
 _table = None
 
@@ -217,12 +220,13 @@ def _without_small_holes (shape, width):
                         for p in _pieces(shape)])
 
 
-def plane_layers (allpolygons, metals_list, names):
+def plane_layers (allpolygons, metals_list, names, ratio=PLANE_RATIO):
     """Layers with metal that is wide against its distance to other metal above or below: a plane, or a wide trace close
     to one. There the current is on one face, and the impedance of a single trace is wrong.
 
     Args:
         names: conductor layers to look at
+        ratio: width to distance from which metal counts
 
     Returns: {layer name: reason}
     """
@@ -232,7 +236,7 @@ def plane_layers (allpolygons, metals_list, names):
     for metal in metals_list.metals:
         if metal.name not in names or shapes[metal.name].is_empty:
             continue
-        worst = PLANE_RATIO
+        worst = ratio
         for other in metals_list.metals:
             if other.name == metal.name or shapes.get(other.name, Polygon()).is_empty:
                 continue
@@ -277,6 +281,65 @@ def inside_layers (allpolygons, metals_list, materials_list, names, fmax, unit):
             found[metal.name] = (f'it is {thick[metal.name]:.0f} skin depths thick at {fmax / 1e9:g} GHz '
                                  f'(the impedance table ends at {MAX_SKIN_DEPTHS:g})')
     return found
+
+
+def beside_wide_metal (allpolygons, metals_list, names):
+    """Traces with much wider metal close beside them on the same layer, e.g. a coplanar line with a narrow gap. Their
+    current is pulled to the edge that faces this metal, which the impedance of a trace on its own doesn't know.
+    The turns of a coil are not found: their neighbours are as wide as they are.
+
+    Args:
+        names: hollow conductor layers
+
+    Returns: {layer name: (width of the trace, its distance to the wider metal)}, the closest one of each layer
+    """
+    found = {}
+    for metal in metals_list.metals:
+        if metal.name not in names:
+            continue
+        shape = _layer_shape(allpolygons, metal.layernum).buffer(1e-3, join_style='mitre').buffer(-1e-3, join_style='mitre')
+        if shape.is_empty:
+            continue
+        widths, regions = layer_regions(allpolygons, metal.layernum)
+        closest = 1.0
+        for width in np.unique(widths):
+            wide = _opening(shape, BESIDE_RATIO * width)
+            if wide.is_empty:
+                break                                       # no metal that wide: none for the wider traces either
+            reach = wide.buffer(2 * width)
+            for k in np.where(widths == width)[0]:
+                beside = regions[k].intersection(reach)
+                # where a trace ends in wide metal, it is also close to it: that part doesn't count
+                joint = regions[k].buffer(1e-3 * width).intersection(wide)
+                if not joint.is_empty:
+                    beside = beside.difference(joint.buffer(2.5 * width))
+                if beside.area < ALONG * width ** 2:
+                    continue
+                gap = min((p.distance(wide) for p in _pieces(beside) if p.area >= width ** 2), default=width)
+                if gap / width < closest:
+                    closest = gap / width
+                    found[metal.name] = (float(width), float(gap))
+    return found
+
+
+def notes (allpolygons, metals_list, names):
+    """What the model does not cover, for the hollow layers.
+
+    Args:
+        names: conductor layers that stay hollow (not thin, no plane)
+
+    Returns: [(layer name, one line of text)]
+    """
+    result = []
+    for name, reason in plane_layers(allpolygons, metals_list, names, NEAR_PLANE_RATIO).items():
+        result.append((name, f'{name} has metal that is close to a plane ({reason}), but below the limit of {PLANE_RATIO:g} '
+                      f"times the distance: it stays hollow, and its loss is less accurate. Compare with "
+                      f"'solve_inside_skin' if this loss matters."))
+    for name, (width, gap) in beside_wide_metal(allpolygons, metals_list, names).items():
+        result.append((name, f'{name} has a trace {width:.3g} wide with much wider metal {gap:.3g} beside it, as in a coplanar '
+                      f"line. The current is pulled to that side, and the loss of this trace comes out too low. Use "
+                      f"'solve_inside_skin' if this loss matters."))
+    return result
 
 
 def layer_regions (allpolygons, layernum):
