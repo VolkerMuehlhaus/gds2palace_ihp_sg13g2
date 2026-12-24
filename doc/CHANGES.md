@@ -30,6 +30,11 @@ Each dated section below lists the new features first, then changed behaviour, t
 **Conductor model `'hybrid'`: realistic Q and loss for somewhat more run time than the surface model**  
 `settings['conductor_model'] = 'hybrid'` keeps thick conductors hollow, as the default `'surface'` does, but gives each trace a surface impedance that fits its width and thickness, for any metal. Thin layers (ground planes, MIM plates) and thick planes close to other metal are meshed inside. The model script prints which layers and widths it found. For coplanar lines with a narrow gap, `'solve_inside_skin'` remains the right choice. Needs Palace 0.18 or newer; not for Elmer. The default is still `'surface'`. See [Surface impedance by trace width](userguide_md_format/gds2palace_workflow_userguide.md#surface-impedance-by-trace-width-hybrid) and the study [`more_examples/conductor_models`](../more_examples/conductor_models/README.md).
 
+### Changed
+
+**Elmer EM models: warning for dielectrics with a loss tangent**  
+Elmer EM models leave out `DielectricLossTangent`, until now without a message. The model script now prints a warning with the names of the materials. The IHP stackups have no loss tangent. All differences between the two solvers are listed in [EM model limitations with Elmer](EM_model_limitations_Elmer.md).
+
 ## From 23 December 2026 (installers only, no new version)
 
 ### Fixes

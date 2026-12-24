@@ -2,7 +2,7 @@
 
 Volker Mühlhaus,volker@muehlhaus.com
 ---
-Document version: 2026-12-23
+Document version: 2026-12-24
 
 ## Contents
 [What's New](#whats-new)  
@@ -1225,7 +1225,7 @@ With a loss tangent of 0.01 in all SiO2 layers, the simulation closes about 60 %
 
 Some dielectric loss seems to be real: a loss tangent of about 0.015 in SiO2 explains most of the measured line loss from 20 to 110 GHz. This value is fitted to one line on one wafer, measured in 2014. It is not a process value, and the measurement can't tell dielectric loss from other losses that grow with frequency. So the supplied XML stackup files stay lossless.
 
-To see how much dielectric loss matters for your design, set `DielectricLossTangent` of the SiO2 material in a copy of the XML stackup file, e.g. to 0.015, and compare the result with the lossless one. Palace uses the loss tangent; the Elmer EM output does not.
+To see how much dielectric loss matters for your design, set `DielectricLossTangent` of the SiO2 material in a copy of the XML stackup file, e.g. to 0.015, and compare the result with the lossless one. Palace uses the loss tangent; the Elmer EM output leaves it out, with a warning.
 
 ## Advanced topics 
 
@@ -1357,7 +1357,8 @@ settings['ELMER_MPI_THREADS'] = 8   # partition mesh and solve using 8 MPI proce
 
 A few other Palace features are not yet available in the Elmer EM flow:
 
-- **Sheet resistor layers** (`Type="sheet"` metal paired with a `Resistor` material, as used for on-chip resistors) are not yet supported for Elmer EM output: they are left out of the model.
+- The **dielectric loss tangent** (`DielectricLossTangent`) is left out, with a warning, so the dielectrics are lossless.
+- The conductor model **`'hybrid'`** is Palace only.
 - **Multielement ports** (several shapes on one port layer), **tube ports** (a via port shape with area) and **port walls** are Palace only.
 - The **surface conductor model** (the default) gets the impedance of a thick conductor in Elmer, without the metal thickness. Use `'solve_inside'` when the conductor loss matters.
 - **FEM order 3** runs as order 2, with a warning.
