@@ -9,7 +9,6 @@ The main new features of the last months, with the version that brought them:
 - **Stackups for IHP's default chip height of 300 µm**, with a **breaking change**: the SG13CMOS5L and IntM4TM2 stackup files have new names (0.17.0)
 - **Conductor model `'hybrid'`** for Palace: Q and loss of coils and baluns close to that of the volume models, for somewhat more run time than the surface model (0.18.0)
 - **Stackup format 4.0**: thermal-only layers (a thin film resistor as a sheet for EM and a body with a heat source for thermal simulations), temperature coefficients of metals and resistors, the kinds of simulation a stackup is made for (FDTD, FEM for EM, FEM for thermal), and thermal conductivity tables in °C (0.18.0)
-- **Heat sources of the dies in an assembly**: each die's thermal export placed in the assembly and merged into one thermal map (0.16.0)
 - **Assemblies of chips**: each chip exactly as large as drawn, chips that are not in the layout left out, and a stackup of IHP's IntM4TM2 interposer (0.15.0)
 - **Coarse device models in thermal simulations**: a whole chip meshed coarsely, with the temperature of each transistor (0.14.0)
 - **Fill factor correction for vias merged by gds_prepare_for_EM**, which now stores each merged via's fill factor (0.13.3)
