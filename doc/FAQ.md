@@ -334,7 +334,7 @@ which ran all models on one machine, one run at a time; on straight lines, the
 volume models cost less (1.0–1.1× and 1.4–2.0×). `'surface'` is fine for inductance,
 coupling, match and balance, which hardly depend on the conductor model. For
 Q and loss, use `'hybrid'` while designing and `'solve_inside_skin'` for final
-numbers. `'hybrid'` runs with Palace only (0.18 or newer), and is not for coplanar lines with a
+numbers. `'hybrid'` is new and still experimental, runs with Palace only (0.18 or newer), and is not for coplanar lines with a
 narrow gap: its impedance is that of a single trace without neighbours. The surface model has three known errors: too little loss in thick
 conductors (side walls at low frequency, edges and corners at high
 frequency), and up to twice the loss in thin layers that carry current on

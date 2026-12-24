@@ -7,7 +7,7 @@ This is an (incomplete) list of changes and new features.
 The main new features of the last months, with the version that brought them:
 
 - **Stackups for IHP's default chip height of 300 µm**, with a **breaking change**: the SG13CMOS5L and IntM4TM2 stackup files have new names (0.17.0)
-- **Conductor model `'hybrid'`** for Palace: Q and loss of coils and baluns close to that of the volume models, for somewhat more run time than the surface model (0.18.0)
+- **Conductor model `'hybrid'`** for Palace (experimental): Q and loss of coils and baluns close to that of the volume models, for somewhat more run time than the surface model (0.18.0)
 - **Stackup format 4.0**: thermal-only layers (a thin film resistor as a sheet for EM and a body with a heat source for thermal simulations), temperature coefficients of metals and resistors, the kinds of simulation a stackup is made for (FDTD, FEM for EM, FEM for thermal), and thermal conductivity tables in °C (0.18.0)
 - **Assemblies of chips**: each chip exactly as large as drawn, chips that are not in the layout left out, and a stackup of IHP's IntM4TM2 interposer (0.15.0)
 - **Coarse device models in thermal simulations**: a whole chip meshed coarsely, with the temperature of each transistor (0.14.0)
@@ -27,8 +27,8 @@ Each dated section below lists the new features first, then changed behaviour, t
 
 ### New
 
-**Conductor model `'hybrid'`: realistic Q and loss for somewhat more run time than the surface model**  
-`settings['conductor_model'] = 'hybrid'` keeps thick conductors hollow, as the default `'surface'` does, but gives each trace a surface impedance that fits its width and thickness, for any metal. Thin layers (ground planes, MIM plates) and thick planes close to other metal are meshed inside. The model script prints which layers and widths it found. For coplanar lines with a narrow gap, `'solve_inside_skin'` remains the right choice: the model script prints a note where it finds such a trace, or metal just below the limit for a plane. Needs Palace 0.18 or newer; not for Elmer. The default is still `'surface'`. See [Surface impedance by trace width](userguide_md_format/gds2palace_workflow_userguide.md#surface-impedance-by-trace-width-hybrid) and the study [`more_examples/conductor_models`](../more_examples/conductor_models/README.md).
+**Conductor model `'hybrid'` (experimental): realistic Q and loss for somewhat more run time than the surface model**  
+`settings['conductor_model'] = 'hybrid'` keeps thick conductors hollow, as the default `'surface'` does, but gives each trace a surface impedance that fits its width and thickness, for any metal. Thin layers (ground planes, MIM plates) and thick planes close to other metal are meshed inside. The model script prints which layers and widths it found. For coplanar lines with a narrow gap, `'solve_inside_skin'` remains the right choice: the model script prints a note where it finds such a trace, or metal just below the limit for a plane. Needs Palace 0.18 or newer; not for Elmer. The default is still `'surface'`. `'hybrid'` is experimental: it was checked on the lines, coils, transformers and baluns of the study, and its rules may still change. See [Surface impedance by trace width](userguide_md_format/gds2palace_workflow_userguide.md#surface-impedance-by-trace-width-hybrid) and the study [`more_examples/conductor_models`](../more_examples/conductor_models/README.md).
 
 ### Changed
 

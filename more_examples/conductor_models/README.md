@@ -17,6 +17,8 @@ This page starts with the recommendation. The next sections explain where the di
 
 ## Which model should I use?
 
+`'hybrid'` is new in gds2palace 0.18.0 and experimental: this study is what it was checked on. Check a result that matters against `'solve_inside_skin'`.
+
 | you need | `settings['conductor_model']` |
 |---|---|
 | inductance, coupling, resonance, match and balance | `'surface'` (the default), the fastest |

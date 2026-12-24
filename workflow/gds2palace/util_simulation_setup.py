@@ -2520,7 +2520,7 @@ def create_model (excite_ports, settings):
     if hybrid:
         filled_layers = util_surface_impedance.thin_layers(metals_list, materials_list, fmax, unit)
         drawn = {str(poly.layernum) for poly in allpolygons.polygons}
-        print(f'Hybrid conductor model: layers meshed inside, thinner than {util_surface_impedance.THIN_SKIN_DEPTHS:g} '
+        print(f'Hybrid conductor model (experimental): layers meshed inside, thinner than {util_surface_impedance.THIN_SKIN_DEPTHS:g} '
               f'skin depths at {fmax/1e9:g} GHz:',
               ', '.join(m.name for m in metals_list.metals if m.name in filled_layers and str(m.layernum) in drawn) or 'none')
         # the calibration lines of port walls are cut from the layout: they follow the decision for the whole model
