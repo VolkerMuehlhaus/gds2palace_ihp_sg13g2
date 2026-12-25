@@ -31,7 +31,7 @@ or PATH) and is skipped without it.
 | `test_stacked_edges.py` | Elmer thermal: finding conductor edges of several layers on one line (axis-parallel, 45° and any angle, with rounded end points), which get a finer mesh |
 | `test_mesh_repair.py` | Repairs of the 3D mesh (`util_mesh_repair.py`): a surface node that lies exactly on a triangle edge is moved into the triangle, and the saved 1D and 2D mesh is restored unchanged for a further 3D attempt |
 | `test_stackup_reader.py` | Stackup reader edge cases: sheets by numeric Zmin/Zmax, negative Substrate Offset, sorted table points, unique layer names |
-| `test_elmer_loss_tangent.py` | Elmer EM models leave out the dielectric loss tangent, with a warning; Palace models use it |
+| `test_elmer_loss_tangent.py` | Loss tangent of dielectrics, of the stack and drawn: Elmer EM models write it as imaginary permittivity, Palace models as `LossTan`, both without the conductivity of the material |
 | `test_elmer_order.py` | Elmer EM models: FEM order 3 runs as order 2, with a warning |
 | `test_palace_runs.py` | Stored reference meshes solved with the installed Palace, compared with stored results (marker `palace`) |
 | `test_shared_outlines.py` | Conformal passivation: TopMetal2 and the oxide made around it keep the same outline, without gaps and overlaps, also with holes and slanted edges; shapes that only touch themselves are repaired |

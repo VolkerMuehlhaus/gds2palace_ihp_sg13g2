@@ -128,6 +128,9 @@ def write_elmer_physics_file (unit,
 
                 item = f'Material {n+1}\n   name = string "{materialname}"\n'
                 item = item + f"   relative permittivity = {permittivity}\n"
+                if "permittivity_im" in material:
+                    # positive means loss: VectorHelmholtz uses the time factor exp(-i omega t)
+                    item = item + f"   relative permittivity im = {material['permittivity_im']}\n"
                 item = item + f"   electric conductivity = {conductivity}\n"
                 item = item + f"   relative permeability = {permeability}\n"
                 item = item + "End\n"

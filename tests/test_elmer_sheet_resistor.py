@@ -17,15 +17,17 @@ STACKUP = utilities.get_stackup_path('SG13G2_FEM_300um.xml')
 TM2, M1, RSIL, RHIGH = 134, 8, 314, 312
 
 
-def create(tmp_path, creator, stackup=STACKUP):
+def create(tmp_path, creator, stackup=STACKUP, shapes=()):
     """a TopMetal2 line over a Metal1 plane with a via port at each end, and two resistor sheets next to it;
-    preview only, no meshing. Returns the model folder."""
+    preview only, no meshing. shapes: more rectangles (x1, y1, x2, y2, layer). Returns the model folder."""
     materials, dielectrics, metals = stackup_reader.read_substrate(stackup)
     ap = all_polygons_list()
     ap.add_rectangle(0, -10, 200, 10, TM2)
     ap.add_rectangle(-20, -40, 220, 40, M1)
     ap.add_rectangle(20, 60, 40, 70, RSIL)
     ap.add_rectangle(60, 60, 80, 70, RHIGH)
+    for shape in shapes:
+        ap.add_rectangle(*shape)
     ap.add_rectangle(0, -10, 0, 10, 201)
     ap.add_rectangle(200, -10, 200, 10, 202)
     ports = simulation_setup.all_simulation_ports()
