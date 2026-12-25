@@ -1144,7 +1144,7 @@ The table below sums up the four models. The errors are for a 2 µm mesh, compar
 | Peak Q of coils on TopMetal1/2 | 18-30 % too high | 1-3 % too low | 4-8 % too low | 2-3 % too low |
 | Insertion loss (baluns) | 0.02-0.15 dB too low | 0.07-0.09 dB too high | 0.03-0.15 dB too high | up to 0.05 dB too high |
 | Unknowns at the same mesh | 1x | up to 1.1x | about 1.2x | 1.75-2.5x |
-| Run time at the same mesh | 1x | 0.6-1.6x (more with thick ground planes) | 1.15-1.9x | 1.8-4.2x |
+| Run time at the same mesh | 1x | 0.7-1.4x (more with thick ground planes) | 1.15-1.9x | 1.8-4.2x |
 
 The Q errors are for the peak Q of coils with 2-8 µm traces. Below the peak, the surface model is even more optimistic: 24-37 % at half the peak frequency. Coils with wider traces were not tested. Their error is probably smaller, because the side walls and edges carry a smaller part of the current.
 
