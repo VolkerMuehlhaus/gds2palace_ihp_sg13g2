@@ -1927,7 +1927,6 @@ def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, mater
         Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC
     """
     Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC = [], [], [], []
-    lossy_dielectrics = []      # loss tangent in the stackup, which the Elmer model leaves out
 
     for item in physical_groups_3D:
         # items can be from via layer, filled/solid metal volume, or dielectric stackup
@@ -1956,21 +1955,20 @@ def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, mater
             material = _material_from_layer_or_dielectric_name(layername, metals_list, materials_list, dielectrics_list)
             if material is None:
                 continue
-            if metal is None and material.tand > 0 and material.name not in lossy_dielectrics:
-                lossy_dielectrics.append(material.name)
             # scaled via material gets its own name, e.g. TopVia2_x0.49
             Elmer_material = {'name': material.name if via_fill_factor == 1.0 else f'{material.name}_x{via_fill_factor:.2f}',
                               'permittivity': material.eps,
                               'conductivity': material.sigma * via_fill_factor}
+            # loss tangent of a dielectric (of the stack or drawn): imaginary part of the permittivity.
+            # As for Palace, a material with a loss tangent doesn't get its conductivity too
+            if (metal is None or metal.is_dielectric) and material.tand > 0:
+                Elmer_material['permittivity_im'] = material.eps * material.tand
+                Elmer_material['conductivity'] = 0.0
         if Elmer_material not in Elmer_materials:
             Elmer_materials.append(Elmer_material)
         # volumes are identified by physical group name (Use Mesh Names): the layer
         # name, or <layer>_x<fill factor> for a via layer split by fill_factor_correction
         Elmer_bodies.append({'name': groupname, 'material': Elmer_materials.index(Elmer_material) + 1})
-
-    if lossy_dielectrics:
-        print(f"WARNING: Elmer EM models leave out the dielectric loss tangent. It is set for: "
-              f"{', '.join(lossy_dielectrics)}. The loss of the model is too low; Palace uses the loss tangent.")
 
     for item in physical_groups_2D:
         # items can be from surface of metal conductor
@@ -3460,7 +3458,7 @@ def create_model (excite_ports, settings):
             Palace_material['Attributes'] = [grouptag]
             Palace_material['Permittivity'] = material.eps
 
-            if metal is not None:
+            if metal is not None and not metal.is_dielectric:
                 if metal.is_via:
                     # anisotropic conductivity so that merged via array don't carry (much) xy current,
                     # scaled by the fill factor of merged via arrays (1.0 unless fill_factor_correction)
@@ -3470,6 +3468,7 @@ def create_model (excite_ports, settings):
                 else:    
                     Palace_material['Conductivity']=material.sigma
             else:
+                # dielectric of the stack or drawn layer with Type="dielectric"
                 if material.tand > 0:
                     # regular dielectric: loss tangent only (was lost in the mesh redesign, 94985ac)
                     Palace_material['LossTan']=material.tand

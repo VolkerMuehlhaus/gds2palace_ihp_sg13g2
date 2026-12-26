@@ -12,7 +12,7 @@ gds2palace builds EM models for two solvers from the same layout, stackup and mo
 | Conductor models `'solve_inside'`, `'solve_inside_skin'` | yes | yes |
 | Sheet resistors (`Type="sheet"`, Resistor material) | yes | yes, with gds2palace 0.17.1 and newer (section 3) |
 | PEC layers (`Material="PEC"`) | yes | yes |
-| Dielectric loss tangent (`DielectricLossTangent`) | yes | **no**: left out, with a warning (section 9) |
+| Dielectric loss tangent (`DielectricLossTangent`) | yes | yes, with gds2palace 0.18.0 and newer (section 9) |
 | Conductivity of vias | sideways a tenth of the vertical value | the same in all directions (section 10) |
 | Via ports and in-plane ports | yes | yes |
 | Multielement ports (several shapes on one port layer) | yes | **no**: the model stops with an error |
@@ -128,9 +128,11 @@ Mesh elements with zero volume (flat tetrahedra, e.g. in a thin dielectric betwe
 
 ## 9. Dielectric loss
 
-`DielectricLossTangent` of a material is left out of Elmer models, so all dielectrics are lossless there, and the loss of the model is too low. gds2palace prints a warning with the names of the materials (0.18.0 and newer; before, there was no message). Palace uses the loss tangent.
+Both solvers use the `DielectricLossTangent` of the dielectrics, also of drawn layers with `Type="dielectric"`. Elmer models get it as `relative permittivity im` = permittivity × loss tangent (0.18.0 and newer; before, it was left out without a message).
 
-The IHP stackups that come with gds2palace have no loss tangent, so nothing is missing with them. The loss of the silicon substrate comes from its conductivity, which both solvers use.
+A dielectric with both a loss tangent and a conductivity gets only the loss tangent, in Palace and Elmer models.
+
+The IHP stackups that come with gds2palace have no loss tangent. The loss of the silicon substrate comes from its conductivity, which both solvers use.
 
 ## 10. Vias
 
