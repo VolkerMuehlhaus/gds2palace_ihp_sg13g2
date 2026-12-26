@@ -23,35 +23,12 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-## From 25 December 2026 (0.18.0)
-
-### New
-
-**Elmer EM models: dielectric loss tangent**  
-Elmer EM models now use `DielectricLossTangent`, as Palace models do. Until now, they left it out without a message. The IHP stackups have no loss tangent, so their results don't change. All differences between the two solvers are listed in [EM model limitations with Elmer](EM_model_limitations_Elmer.md).
-
-### Fixes
-
-**Loss tangent of drawn dielectric layers**  
-Layers with `Type="dielectric"` were simulated without the loss tangent of their material, also with Palace. This matters if you set a loss tangent for SiO2 in a copy of a `_passi3D` stackup: the oxide around TopMetal2 stayed lossless.
-
-## From 23 December 2026 (0.18.0)
+## From 26 December 2026 (0.18.0)
 
 ### New
 
 **Conductor model `'hybrid'` (experimental): realistic Q and loss for somewhat more run time than the surface model**  
 `settings['conductor_model'] = 'hybrid'` keeps thick conductors hollow, as the default `'surface'` does, but gives each trace a surface impedance that fits its width and thickness, for any metal. Thin layers (ground planes, MIM plates) and thick planes close to other metal are meshed inside. The model script prints which layers and widths it found. For coplanar lines with a narrow gap, `'solve_inside_skin'` remains the right choice: the model script prints a note where it finds such a trace, or metal just below the limit for a plane. Needs Palace 0.18 or newer; not for Elmer. The default is still `'surface'`. `'hybrid'` is experimental: it was checked on the lines, coils, transformers and baluns of the study, and its rules may still change. See [Surface impedance by trace width](userguide_md_format/gds2palace_workflow_userguide.md#surface-impedance-by-trace-width-hybrid) and the study [`more_examples/conductor_models`](../more_examples/conductor_models/README.md).
-
-## From 23 December 2026 (installers only, no new version)
-
-### Fixes
-
-**Palace installed by the install scripts did not start: "not enough slots available"**  
-On computers with hyper-threading, the install scripts for Windows and Linux wrote twice the number of cores into `run_palace`, and Palace from the container refused to start. They now take the real cores. If you have this problem, run the install script again, or change the number in `run_palace`. For one run: `PALACE_NP=8 ./run_sim`, with the number of real cores.
-
-## From 21 December 2026 (0.18.0)
-
-### New
 
 **Layers for thermal models only**  
 A stackup layer can now have `Type="thermal"` (stackup format 4.0). Such a layer is part of Elmer thermal models only, as a body that can take a heat source; Palace, Elmer EM and openEMS models leave it out, also where shapes are drawn. It may use the same GDS layer as an EM layer: a thin film resistor can then be a resistive sheet in EM models and a body with a heat source in thermal models. See [Thermal-only layers](XML_stackup_format/XML_stackup_format.md#thermal-only-layers). The stackups that come with gds2palace don't use it yet. Older versions of gds2palace warn when they read a stackup of format 4.0.
@@ -65,7 +42,8 @@ A material can give `TC1`, `TC2`, `TNom` and the valid range `TMin`..`TMax` (°C
 **Thermal conductivity tables in °C**  
 `<Table TemperatureUnit="C">` gives the temperatures of a table in °C. A table without it stays in kelvin, so existing tables keep their meaning, also when copied into another file. gds2palace 0.17 and older read the numbers as kelvin, with a warning. See [Tables](XML_stackup_format/XML_stackup_format.md#tables-thermal-conductivity).
 
-## From 19 December 2026 (0.18.0)
+**Elmer EM models: dielectric loss tangent**  
+Elmer EM models now use `DielectricLossTangent`, as Palace models do. Until now, they left it out without a message. The IHP stackups have no loss tangent, so their results don't change. All differences between the two solvers are listed in [EM model limitations with Elmer](EM_model_limitations_Elmer.md).
 
 ### Changed
 
@@ -74,11 +52,21 @@ With gmsh 5, gds2palace now meshes on several processor cores, up to 8. The butl
 
 ### Fixes
 
+**Loss tangent of drawn dielectric layers**  
+Layers with `Type="dielectric"` were simulated without the loss tangent of their material, also with Palace. This matters if you set a loss tangent for SiO2 in a copy of a `_passi3D` stackup: the oxide around TopMetal2 stayed lossless.
+
 **Conformal passivation: "touches another conductor layer" without a reason**  
 With the `_passi3D` stackups, a layout with holes and slanted edges on TopMetal2, e.g. a butler matrix, stopped with the message "Polygon on conductor layer TopMetal2 touches another conductor layer". TopMetal2 and the oxide made around it now have exactly the same outline. Models without the message could have air gaps of less than 1 nm there, and get a simpler mesh now.
 
 **No more warning "could not auto-repair" for a shape that only touches itself**  
 Such a shape is taken apart into its pieces, and stays the same.
+
+## From 23 December 2026 (installers only, no new version)
+
+### Fixes
+
+**Palace installed by the install scripts did not start: "not enough slots available"**  
+On computers with hyper-threading, the install scripts for Windows and Linux wrote twice the number of cores into `run_palace`, and Palace from the container refused to start. They now take the real cores. If you have this problem, run the install script again, or change the number in `run_palace`. For one run: `PALACE_NP=8 ./run_sim`, with the number of real cores.
 
 ## From 18 December 2026 (0.17.1)
 
