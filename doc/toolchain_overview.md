@@ -79,20 +79,36 @@ for each round the versions released or current at that time. Newer versions of 
 usually work with the rest too: each package names the oldest versions of the other tools
 it needs, so pip doesn't install a combination that is too old.
 
-| Tool | Round 2026-12c (21 December 2026) | Round 2026-12b (19 December 2026) | Round 2026-12 (14 December 2026) |
-|---|---|---|---|
-| gds2palace | 0.17.1 | 0.17.1 | 0.16.0 |
-| setupEM (with setupThermal) | 0.27.0 | 0.27.0 | 0.26.0 |
-| gds2palace_mcp | 0.11.4 | 0.11.4 | 0.11.4 |
-| gds_prepare_for_EM | 1.10.1 | 1.10.1 | 1.10.1 |
-| gds_viewer | 0.3.0 | 0.3.0 | 0.3.0 |
-| plot_snp | 0.1.0 | 0.1.0 | 0.1.0 |
-| snp2le | 0.2.2 | 0.2.2 | 0.2.2 |
-| chiplet_xml_composer | 0.6.0 | 0.6.0 | 0.6.0 |
-| klayout_em_export | 0.9.1 | 0.9.1 | 0.9.1 |
-| gds2openEMS | 0.11.0 | 0.10.0 | 0.10.0 |
-| lumpedmodel | 1.1 | 1.1 | 1.1 |
-| gmsh, the mesher (pip installs it with gds2palace) | 5.0.0 | 5.0.0 | 4.15.2 |
+| Tool | Round 2026-12d (26 December 2026) | Round 2026-12c (21 December 2026) | Round 2026-12b (19 December 2026) | Round 2026-12 (14 December 2026) |
+|---|---|---|---|---|
+| gds2palace | 0.18.0 | 0.17.1 | 0.17.1 | 0.16.0 |
+| setupEM (with setupThermal) | 0.28.0 | 0.27.0 | 0.27.0 | 0.26.0 |
+| gds2palace_mcp | 0.11.4 | 0.11.4 | 0.11.4 | 0.11.4 |
+| gds_prepare_for_EM | 1.10.1 | 1.10.1 | 1.10.1 | 1.10.1 |
+| gds_viewer | 0.3.0 | 0.3.0 | 0.3.0 | 0.3.0 |
+| plot_snp | 0.1.0 | 0.1.0 | 0.1.0 | 0.1.0 |
+| snp2le | 0.2.2 | 0.2.2 | 0.2.2 | 0.2.2 |
+| chiplet_xml_composer | 0.6.0 | 0.6.0 | 0.6.0 | 0.6.0 |
+| klayout_em_export | 0.9.1 | 0.9.1 | 0.9.1 | 0.9.1 |
+| gds2openEMS | 0.12.0 | 0.11.0 | 0.10.0 | 0.10.0 |
+| lumpedmodel | 1.1 | 1.1 | 1.1 | 1.1 |
+| gmsh, the mesher (pip installs it with gds2palace) | 5.0.0 | 5.0.0 | 5.0.0 | 4.15.2 |
+
+How round 2026-12d was tested: gds2palace 0.18.0, gds2openEMS 0.12.0 and setupEM 0.28.0 are new.
+They were installed together with gds2palace_mcp, gds_prepare_for_EM, gds_viewer, plot_snp and
+snp2le from PyPI into one new Python 3.13 environment on Windows, with chiplet_xml_composer from
+its repository. This time openEMS and gds2openEMS were in the same environment too. pip found no
+conflicts, and the tests of these tools passed, except for these:
+
+- Two tests of gds2palace_mcp 0.11.4 name stackup files from before gds2palace 0.17.0; with the
+  tests of its main branch, all pass.
+- One test of chiplet_xml_composer 0.6.0 needs the example files of a repository clone.
+- One test of chiplet_xml_composer 0.6.0 reports that it doesn't know the attribute `Simulators` of
+  stackup format 4.0. When a die's stackup has this attribute, the composer leaves it out of the
+  combined stackup and says so in a warning. The model is not affected.
+
+plot_snp has no tests of its own; it plotted a Touchstone file in this environment. The KLayout
+plug-in and lumpedmodel are unchanged and were tested when they were released.
 
 How round 2026-12c was tested: only gds2openEMS is new. It was installed from PyPI into a new
 Python 3.13 environment on Windows, after the openEMS Python modules of the openEMS package;
