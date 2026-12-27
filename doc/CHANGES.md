@@ -23,6 +23,13 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
+## From 27 December 2026 (not released yet)
+
+### Fixes
+
+**Installation on RHEL 8, Rocky 8 and AlmaLinux 8**  
+gds2palace and setupEM didn't start there after a new installation ("version `GLIBCXX_3.4.26' not found"): pip installs gmsh 5, which needs a newer Linux. The Linux installer now installs gmsh 4 on these systems, with any version of gds2palace. If you have this problem: `python -m pip install "gmsh<5"` in the venv. `check_system_libs` names this remedy; before, it named a missing library that doesn't exist.
+
 ## From 26 December 2026 (0.18.0)
 
 ### New
