@@ -499,6 +499,19 @@ if [ -n "${GDS2PALACE_WHEEL:-}" ]; then
   # for testing this installer with an unreleased gds2palace: path of a wheel file
   pip install --quiet --force-reinstall --no-deps "$GDS2PALACE_WHEEL"
 fi
+
+# gmsh 5 needs a newer C++ runtime (GLIBCXX_3.4.26) than RHEL 8 has, but pip installs it there. gmsh 4 works.
+gmsh_too_new() {
+  local lib
+  for lib in "$VENV_DIR"/lib/libgmsh*.so*; do
+    [ -f "$lib" ] && ldd "$lib" 2>&1 | grep "version .* not found" >/dev/null && return 0
+  done
+  return 1
+}
+if gmsh_too_new; then
+  info "This Linux is too old for the newest gmsh (the mesher). Installing gmsh 4 instead."
+  pip install --quiet "gmsh<5" || warn "gmsh 4 could not be installed. Try: $VENV_DIR/bin/python -m pip install \"gmsh<5\""
+fi
 ok "setupEM installed: $(python -c 'import setupEM; print(getattr(setupEM, "__version__", "unknown"))' 2>/dev/null || echo 'installed')"
 ok "gds2palace installed: $(python -c 'import gds2palace; print(getattr(gds2palace, "__version__", "unknown"))' 2>/dev/null || echo 'installed')"
 
@@ -514,7 +527,7 @@ if [ -n "$GDS2PALACE_SCRIPTS" ] && [ -f "$GDS2PALACE_SCRIPTS/check_system_libs.p
   SYSLIBS_RC=$?
   set -e
   if [ "$SYSLIBS_RC" = 3 ]; then
-    warn "gds2palace cannot generate models on this machine until the mesher libraries above are installed."
+    warn "gds2palace cannot generate models on this machine until the problem with the mesher above is solved."
   fi
 fi
 

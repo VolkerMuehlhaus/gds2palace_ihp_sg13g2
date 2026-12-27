@@ -131,6 +131,10 @@ Everything that runs in your home folder: gds2palace, setupEM and Palace as the 
 
 `python -m gds2palace.scripts.check_system_libs` lists missing libraries at any time.
 
+**"version `GLIBCXX_3.4.26' not found" on RHEL 8, Rocky 8 or AlmaLinux 8**
+
+gmsh 5 needs a newer Linux. The script installs gmsh 4 there. If you installed before this was added, or without the script: `python -m pip install "gmsh<5"` in the venv.
+
 **Activating the venv says `Bad : modifier in $` or `Badly placed ()'s`.**
 
 Your shell is tcsh or csh (common on RHEL servers; `echo $SHELL` tells). Use `source ~/venv/palace/bin/activate.csh` instead of `activate`. You don't need to activate the venv in a new terminal anyway: the script puts it on your `PATH` in `~/.tcshrc` or `~/.cshrc`. If you installed before this was added, add the line yourself: `setenv PATH "$HOME/venv/palace/bin:${PATH}"`.

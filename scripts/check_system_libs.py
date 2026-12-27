@@ -7,6 +7,8 @@ Two groups, both found with `ldd` (no display needed, well under a second):
   the host even without a window: libGL, libGLU, libX11, libXcursor, libXext, libXfixes, libXft,
   libXinerama, libXrender, fontconfig, libgomp. Without them `import gmsh` fails and gds2palace cannot
   generate a model on this machine. Required.
+  gmsh 5 also needs a newer C++ runtime (libstdc++) than RHEL 8 and its relatives have. No package of
+  the distribution helps there, but gmsh 4 does: `pip install "gmsh<5"`.
 - The setupEM window. PySide6 brings Qt, but its xcb platform plugin loads about 25 X11 libraries
   from the host (libxcb and its helpers, libxkbcommon, libX11, libGL, dbus, fontconfig, freetype,
   glib). A server account may lack a few, most often the libxcb helpers that Qt 6.5 and newer require
@@ -30,7 +32,9 @@ import shutil
 import subprocess
 import sys
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
+
+OLDER_GMSH = "gmsh<5"       # for pip: works with the C++ runtime of RHEL 8 (gmsh 5.0.0 needs GLIBCXX_3.4.26, from GCC 9)
 
 # soname -> (Debian/Ubuntu package, RHEL/Rocky/Fedora package)
 PACKAGES = {
@@ -126,23 +130,42 @@ def gmsh_library():
     return None
 
 
-def missing_libraries(targets, lib_dir=None):
-    """Sonames that ldd reports as not found for the given shared objects. None when ldd is missing."""
+def ldd_lines(targets, lib_dir=None):
+    """The "not found" lines of ldd for the given shared objects. None when ldd is missing."""
     ldd = shutil.which("ldd")
     if ldd is None:
         return None
     env = dict(os.environ)
     if lib_dir:
         env["LD_LIBRARY_PATH"] = lib_dir + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-    missing = set()
+    lines = []
     for t in targets:
         if not t or not os.path.isfile(t):
             continue
         proc = subprocess.run([ldd, t], capture_output=True, text=True, env=env)
-        for line in proc.stdout.splitlines():
-            if "not found" in line:
-                missing.add(line.split()[0])
-    return sorted(missing)
+        lines += [line.strip() for line in (proc.stdout + "\n" + proc.stderr).splitlines() if "not found" in line]
+    return lines
+
+
+# ldd has two kinds of "not found":
+#   libGLU.so.1 => not found
+#   /venv/lib/libgmsh.so.5.0: /lib64/libstdc++.so.6: version `GLIBCXX_3.4.26' not found (required by ...)
+TOO_OLD = re.compile(r"(\S+): version [`']([^`']+)' not found")
+
+
+def missing_libraries(targets, lib_dir=None):
+    """Sonames that are not on this machine, for the given shared objects. None when ldd is missing."""
+    lines = ldd_lines(targets, lib_dir)
+    if lines is None:
+        return None
+    return sorted({line.split()[0] for line in lines if re.search(r"=>\s*not found", line)})
+
+
+def too_old_libraries(targets, lib_dir=None):
+    """Libraries that are there, but older than the given shared objects need: ["libstdc++.so.6 without GLIBCXX_3.4.26"].
+    No package installs them: the program has to be an older one."""
+    found = [TOO_OLD.search(line) for line in ldd_lines(targets, lib_dir) or []]
+    return sorted({f"{os.path.basename(m.group(1))} without {m.group(2)}" for m in found if m})
 
 
 def install_command(missing, family):
@@ -179,8 +202,15 @@ def report(quiet=False):
             print("Mesher libraries: gmsh is not installed in this Python, nothing to check.")
     else:
         missing = missing_libraries([gmsh_lib])
+        too_old = too_old_libraries([gmsh_lib])
+        if too_old:
+            code = 3
+            print("Mesher libraries: this Linux is too old for the installed version of gmsh, the mesher of gds2palace:")
+            print("   " + ", ".join(too_old))
+            print("   An older gmsh works, no administrator is needed:")
+            print(f'      "{sys.executable}" -m pip install "{OLDER_GMSH}"')
         if not missing:
-            if not quiet:
+            if not quiet and not too_old:
                 print("Mesher libraries: all system libraries that gmsh (the mesher of gds2palace) needs are present.")
         else:
             code = 3
