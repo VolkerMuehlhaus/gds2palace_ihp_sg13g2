@@ -3410,7 +3410,8 @@ def create_model (excite_ports, settings):
         solver["Linear"]["EstimatorTol"] = 1e-2
 
     solver['Driven'] = allsamples
-    print(f"Palace linear solver: ComplexCoarseSolve={complex_coarse_solve}, MaxIts={solver_maxits}, Tol={solver_tol:g}")
+    if not elmer_thermal:
+        print(f"Palace linear solver: ComplexCoarseSolve={complex_coarse_solve}, MaxIts={solver_maxits}, Tol={solver_tol:g}")
 
 
     config_data['Solver'] = solver
@@ -3512,6 +3513,10 @@ def create_model (excite_ports, settings):
         # items can be from surface of metal conductor
         layername, groupname, grouptag = item.values()
 
+        if is_heat_source(layername):
+            # surface of a heat source in a thermal model: not a layer of the stackup, nothing to look up
+            continue
+
         metal = metals_list.getbylayername(layername)
 
         if metal is not None and _is_pec_material(metal.material):
@@ -3568,7 +3573,7 @@ def create_model (excite_ports, settings):
                     print(f'Invalid surface found, layer {metal}, physical group {grouptag}')
         else:    
             # this should not happen!
-            print(f'No material found for this conductor: {layername} {group_name}')
+            print(f'No material found for this conductor: {layername} {groupname}')
 
 
 
