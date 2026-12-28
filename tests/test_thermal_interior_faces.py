@@ -50,10 +50,14 @@ def settings_for(tmp_path):
             "allpolygons": polygons, "sim_path": sim_path, "model_basename": "resistor"}
 
 
-def test_contact_through_poly_heads_is_accepted(tmp_path):
+def test_contact_through_poly_heads_is_accepted(tmp_path, capsys):
     settings = settings_for(tmp_path)
     try:
         simulation_setup.create_elmer_thermal(settings)      # exit(101) before: "touches another conductor layer"
     finally:
         if gmsh.isInitialized():
             gmsh.finalize()
+    # the log of a thermal model: a heat source is no conductor of the stackup, and Palace isn't used
+    log = capsys.readouterr().out
+    assert "No material found" not in log
+    assert "Palace linear solver" not in log

@@ -33,6 +33,9 @@ The `_deembedded` files were wrong for ports much wider than long, such as a por
 **Installation on RHEL 8, Rocky 8 and AlmaLinux 8**  
 gds2palace and setupEM didn't start there after a new installation ("version `GLIBCXX_3.4.26' not found"): pip installs gmsh 5, which needs a newer Linux. The Linux installer now installs gmsh 4 on these systems, with any version of gds2palace. If you have this problem: `python -m pip install "gmsh<5"` in the venv. `check_system_libs` names this remedy; before, it named a missing library that doesn't exist.
 
+**Thermal models: misleading messages in the log**  
+The log of a thermal model said "No material found for this conductor: source_202 ..." for each piece of a heat source, although nothing was missing, and showed Palace's solver settings, which such a model doesn't use. Both are gone. The model and its result are the same as before.
+
 ## From 26 December 2026 (0.18.0)
 
 ### New
