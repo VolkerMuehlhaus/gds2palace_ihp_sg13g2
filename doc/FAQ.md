@@ -203,8 +203,10 @@ walls" in [the user's guide](userguide_md_format/gds2palace_workflow_userguide.m
 
 Ports inside the layout get an estimate instead: `combine_extend_snp.py`
 calculates the port's series inductance from its size and removes it. That is
-a geometric correction, not a calibration; for a via port in the de-embedding
-study it was about 45 % too low. Tube ports are not de-embedded: they stand
+a geometric correction, not a calibration: it doesn't know the way of the
+return current. For a via port in the de-embedding study it was about 45 % too
+low (with the formula used until 0.18.0, which for such ports is close to
+today's). Tube ports are not de-embedded: they stand
 for a conductor, and its inductance belongs to the result.
 
 The `_deembedded` Touchstone file says in its first lines which method was

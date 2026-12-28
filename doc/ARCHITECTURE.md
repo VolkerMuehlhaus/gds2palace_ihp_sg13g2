@@ -985,14 +985,19 @@ package it is also `python -m gds2palace.scripts.combine_extend_snp`.
    (`_standard_folder_of()`).
    Without port walls, `port_deembedding()`:
    if `port_information.json` gave port `length`/`width`, computes a parasitic series inductance
-   per port using a flat-ribbon-inductor formula credited to F.E. Terman's *Radio Engineers
-   Handbook* (1945):
+   per port: the partial self-inductance of a flat strip with uniform current, for any ratio of
+   length to width (A. E. Ruehli, *IBM Journal of Research and Development*, vol. 16, 1972):
    ```python
    def flat_strip_inductance(length, width, thickness, unit):
+       u = length / (width + thickness)
        return 2e-7 * length * unit * (
-           math.log(2*length/(width+thickness)) + 0.5 + 0.2235*(width+thickness)/length
+           math.asinh(u) + u*math.asinh(1/u) + (u**3 + 1 - (1 + u*u)**1.5) / (3*u)
        )
    ```
+   Until December 2026 this was Terman's formula for a long ribbon, which is right for narrow strips
+   only: 3 times too large for a port 10 times wider than long, 80 times at 50. The result then had a
+   negative inductance at such ports, which made circuit models of it unstable. The formula has no
+   return path, so the value stays an estimate.
    (`thickness=0` always — "Palace ports are 2D sheets with no thickness"). The elements of a
    multielement port are in parallel, so their inductances are combined in parallel. It then puts a
    *negative* series inductor of that value in front of each port, as a scikit-rf `Circuit` with
