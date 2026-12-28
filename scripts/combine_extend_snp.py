@@ -41,6 +41,8 @@
 #   (S21 and S12 off by the square root of the ports' width/length ratio); it is now converted to power waves
 # updated 18-Dec-2026: ports of unequal impedance: the _dc and _deembedded files were not written (Python error
 #   from scikit-rf); they now have one impedance per port in the option line, as the main file
+# updated 28-Dec-2026: estimated port inductance: exact formula for a flat strip. The old one was only right for narrow
+#   ports and far too large for ports much wider than long (width 10 x length: 3 times)
 
 import os, re, sys, json, math
 import skrf as rf
@@ -395,10 +397,14 @@ def extrapolate_to_DC (snp_filename):
 
 def flat_strip_inductance(length, width, thickness, unit):
     """
-       Flat Wire Inductor Calculator
-       The original for this equation is by F.E. Terman and can be found in the Radio Engineers Handbook, McGraw-Hill, New York, 1945.
+       Partial self-inductance in H of a flat strip with uniform current, for any ratio of length to width:
+       A. E. Ruehli, "Inductance Calculations in a Complex Integrated Circuit Environment", IBM Journal of Research and
+       Development, vol. 16, no. 5, pp. 470-481, 1972 (strip without thickness; a small one is added to the width).
+       Until December 2026: Terman's formula for a long ribbon, 0.5 + 0.2235*width/length instead of the terms below.
+       It is right for narrow strips only: 3 times too large for width = 10 x length, 80 times for 50 x length.
     """
-    return 2e-7* length * unit * (math.log(2*length/(width+thickness)) + 0.5 + 0.2235*(width+thickness)/length)
+    u = length / (width + thickness)
+    return 2e-7 * length * unit * (math.asinh(u) + u * math.asinh(1/u) + (u**3 + 1 - (1 + u*u)**1.5) / (3*u))
 
 
 
@@ -860,13 +866,14 @@ def _standard_folder_of(found_filename, port_info_data):
     return None
 
 
-__version__ = "1.9"      # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
+__version__ = "1.10"     # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
                          # 1.4: line loss of port walls linear in sqrt(f) between the standards' frequencies (0.10.6)
                          # 1.5: _dc file keeps the simulated frequency points, no resampling (0.10.7)
                          # 1.6: line L and C of port walls also from the standards between fmax/100 and fmax/20 (0.11.1)
                          # 1.7: tube ports are not de-embedded (0.12.0)
                          # 1.8: Elmer results with ports of unequal size or impedance as power waves (0.17.1)
                          # 1.9: _dc and _deembedded files for ports of unequal impedance (0.17.1)
+                         # 1.10: estimated inductance of wide ports (28 Dec 2026)
                          # printed at the start so a log shows which copy ran
 
 

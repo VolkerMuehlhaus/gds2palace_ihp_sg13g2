@@ -27,6 +27,9 @@ Each dated section below lists the new features first, then changed behaviour, t
 
 ### Fixes
 
+**Too much inductance removed at wide ports**  
+The `_deembedded` files were wrong for ports much wider than long, such as a port across a wide ground edge or a wide MIM capacitor. The formula for the port inductance was made for narrow strips: 3 times too large for a port 10 times wider than long, 13 times at 20, 80 times at 50. The de-embedded result then had a negative inductance at the port, and circuit models made from it could be unstable. `combine_extend_snp.py` now uses the exact formula for a flat strip. For ports up to 3 times wider than long, the value changes by 8 % or less. Not affected: the files without `_deembedded` in the name, and ports at port walls, which are calibrated. To correct an existing result, no new simulation is needed: run `python -m gds2palace.scripts.combine_extend_snp` in the model's `_data` folder, in the venv of the new version. (`combine_snp` and `run_sim` use the script stored in the model folder, which is the old one there until the model is generated again.)
+
 **Installation on RHEL 8, Rocky 8 and AlmaLinux 8**  
 gds2palace and setupEM didn't start there after a new installation ("version `GLIBCXX_3.4.26' not found"): pip installs gmsh 5, which needs a newer Linux. The Linux installer now installs gmsh 4 on these systems, with any version of gds2palace. If you have this problem: `python -m pip install "gmsh<5"` in the venv. `check_system_libs` names this remedy; before, it named a missing library that doesn't exist.
 
