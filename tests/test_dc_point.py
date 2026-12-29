@@ -63,6 +63,7 @@ def test_dc_file(tmp_path):
     assert out_name == str(tmp_path / 'model_do82.41_dc.s2p') and os.path.isfile(out_name)
     out = rf.Network(out_name)
     assert out.f[0] == 0 and np.allclose(out.f[1:], F_SWEEP) and len(out.f) == len(F_SWEEP) + 1
+    assert open(out_name).readline() == '!DC point added by extrapolation\n'
 
 
 def test_no_dc_file_without_low_frequency_data(tmp_path):

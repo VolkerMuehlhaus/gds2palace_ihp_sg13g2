@@ -323,7 +323,10 @@ def write_touchstone(ntwk, out_filename, skrf_comment):
     scikit-rf writes one reference impedance only and refuses a network with unequal port impedances, unless it
     may renormalize it. The file is then written with the S-parameters as they are, and the option line gets one
     impedance per port ("# HZ S DB R 50 100"), as in the main file that this script writes: all files of a model
-    keep each port's own impedance. scikit-rf reads such a line back with one impedance per port."""
+    keep each port's own impedance. scikit-rf reads such a line back with one impedance per port.
+
+    Text for the first lines of the file goes into ntwk.comments. skrf_comment only switches scikit-rf's own line
+    ("Created with skrf ...") on or off: a text given there is not written."""
     z0 = ntwk.z0[0]
     if np.allclose(ntwk.z0, z0[0]):
         ntwk.write_touchstone(out_filename, skrf_comment=skrf_comment, form='db', write_noise=True)
@@ -381,7 +384,8 @@ def extrapolate_to_DC (snp_filename):
             # makes it mistake that trailing fragment for an existing extension,
             # silently writing the file with no extension at all
             out_filename = filename + '_dc' + file_extension
-            write_touchstone(extrapolated, out_filename, skrf_comment='DC point added by extrapolation')
+            extrapolated.comments = 'DC point added by extrapolation'
+            write_touchstone(extrapolated, out_filename, skrf_comment=True)
             returnval = out_filename
             print('Created file with DC extrapolation: ', out_filename,'\n')
         else:
@@ -451,16 +455,20 @@ def port_deembedding (snp_filename, port_info_available, port_info_data):
         dut = ntwk.copy()
         dut.name = 'dut'
         connections = []
+        lines = []      # what was done at each port, for the first lines of the file (as in calibrated_deembedding)
         for n in range(N):
             if str(n+1) in Lport:
                 L = -Lport[str(n+1)]
                 print(f'Cascading L= {L*1e12:.2f} pH at port {n+1}')
+                lines.append(f'port {n+1}: estimated port inductance {-L*1e12:.3g} pH')
             elif str(n+1) in tube_ports:
                 L = 0.0
                 print(f'Port {n+1} is a tube port that stands for a conductor, port not de-embedded')
+                lines.append(f'port {n+1}: not de-embedded (tube port, stands for a conductor)')
             else:
                 L = 0.0
                 print(f'No geometry data for port {n+1}, port not de-embedded')
+                lines.append(f'port {n+1}: not de-embedded (no port geometry data)')
             inductor = media.inductor(L=L, name=f'L{n+1}')
             port = Circuit.Port(freq, name=f'P{n+1}', z0=dut.z0[:, n])
             connections += [[(port, 0), (inductor, 0)], [(inductor, 1), (dut, n)]]
@@ -471,7 +479,8 @@ def port_deembedding (snp_filename, port_info_available, port_info_data):
         # extrapolate_to_DC() for why relying on write_touchstone()'s own extension
         # auto-detection is unsafe here
         out_filename = filename + '_deembedded' + file_extension
-        write_touchstone(ntwk, out_filename, skrf_comment='De-embedded by adding negative series L at ports')
+        ntwk.comments = '\n'.join(lines)
+        write_touchstone(ntwk, out_filename, skrf_comment=True)
         print('Created file with de-embedding (cascaded negative port L): ', out_filename,'\n')
     else:
         print('Skipping port de-embedding, not port geometry information available')    
@@ -775,9 +784,13 @@ def _error_network(f, N, port_info, groups_cal, unit):
         for p in group['ports']:
             method[p] = f"calibrated at port wall {group['side']}, reference plane {where}"
     estimated = {}
+    tube_ports = set()      # stand for a real conductor: their inductance belongs to the result and is not removed
     for port in port_info.get('ports', []):
         p = port.get('portnumber')
         if p is None or p in method or p > N or port.get('length') is None or port.get('width') is None:
+            continue
+        if port.get('tube', False):
+            tube_ports.add(p)
             continue
         L = flat_strip_inductance(port['length'], port['width'], 0, unit)
         # the elements of a multielement port are in parallel
@@ -788,6 +801,8 @@ def _error_network(f, N, port_info, groups_cal, unit):
         k = p - 1
         Se[:, k, k], Se[:, k, N + k], Se[:, N + k, k], Se[:, N + k, N + k] = e[:, 0, 0], e[:, 0, 1], e[:, 1, 0], e[:, 1, 1]
         method[p] = f'estimated port inductance {L * 1e12:.3g} pH'
+    for p in tube_ports:
+        method.setdefault(p, 'not de-embedded (tube port, stands for a conductor)')
     lines = [f'port {p}: {method.get(p, "not de-embedded (no port geometry data)")}' for p in range(1, N + 1)]
     return Se, lines
 
@@ -866,7 +881,7 @@ def _standard_folder_of(found_filename, port_info_data):
     return None
 
 
-__version__ = "1.10"     # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
+__version__ = "1.11"     # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
                          # 1.4: line loss of port walls linear in sqrt(f) between the standards' frequencies (0.10.6)
                          # 1.5: _dc file keeps the simulated frequency points, no resampling (0.10.7)
                          # 1.6: line L and C of port walls also from the standards between fmax/100 and fmax/20 (0.11.1)
@@ -874,6 +889,8 @@ __version__ = "1.10"     # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1
                          # 1.8: Elmer results with ports of unequal size or impedance as power waves (0.17.1)
                          # 1.9: _dc and _deembedded files for ports of unequal impedance (0.17.1)
                          # 1.10: estimated inductance of wide ports (28 Dec 2026)
+                         # 1.11: the _deembedded file names the method per port also without port walls; tube ports are
+                         # not de-embedded in models with port walls either (29 Dec 2026)
                          # printed at the start so a log shows which copy ran
 
 

@@ -978,7 +978,7 @@ package it is also `python -m gds2palace.scripts.combine_extend_snp`.
    a frequency below fmax/100, the model's lowest one, only the series resistance is used, and the same for a
    point between fmax/100 and fmax/20 whose capacitances and inductance don't agree with the point at fmax/20). One
    2N-port error network at 50 ohm holds the calibrated blocks of all walls (plus `expm(A s)` of the
-   line for a reference plane shift) and the estimated inductance of the other ports; it is removed in
+   line for a reference plane shift) and the estimated inductance of the other ports, except tube ports; it is removed in
    the S domain (`deembed_s`). Writes `_deembedded.s<N>p` with one `!` comment line per port and
    `<basename>_deembedding.json`. The maths is a copy of `test_data/port_deembedding_study/soc_deembed.py`;
    tests in `tests/test_deembedding.py`. The standards' own result folders are skipped
@@ -1002,7 +1002,7 @@ package it is also `python -m gds2palace.scripts.combine_extend_snp`.
    multielement port are in parallel, so their inductances are combined in parallel. It then puts a
    *negative* series inductor of that value in front of each port, as a scikit-rf `Circuit` with
    explicit, named connections (external port n — `media.inductor` — DUT port n), and writes the
-   result as `<basename>_deembedded.s<N>p`. Tube ports, and ports without geometry data, get no
+   result as `<basename>_deembedded.s<N>p`, with one `!` comment line per port, as with port walls. Tube ports, and ports without geometry data, get no
    inductor (a tube port stands for a real conductor whose inductance belongs to the result).
    Applied to both the plain and (if present) the `_dc`-extrapolated file.
    With `"deembedding": "none"` in `port_information.json` (`settings['deembedding'] = 'none'`),
