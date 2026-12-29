@@ -189,6 +189,33 @@ def test_interior_port_gets_the_estimated_inductance(tmp_path):
     assert '!port 2: estimated port inductance' in text and 'Terman' not in text
 
 
+def test_interior_tube_port_keeps_its_inductance(tmp_path):
+    """a tube port stands for a conductor: nothing is removed there, and the ports at the wall are calibrated as before"""
+    sim, S_dut = make_case(tmp_path, interior=True)
+    path = sim / 'port_information.json'
+    info = json.loads(path.read_text())
+    wall = info['ports'].pop(1)
+    info['ports'] += [dict(wall, element=k, tube=True) for k in (1, 2, 3, 4)]
+    path.write_text(json.dumps(info))
+    run_combine(sim)
+
+    # expected: the device with the inductance that make_case put in series at port 2
+    L = ce.flat_strip_inductance(1.0, 10.0, 0, UNIT)
+    e = ce.t2s(ce.series_t((1j * 2 * np.pi * F_DEV * L)[:, None, None]))
+    Se = np.zeros((len(F_DEV), 6, 6), dtype=complex)
+    for k in (0, 2):
+        Se[:, k, 3 + k] = Se[:, 3 + k, k] = 1
+    Se[:, 1, 1], Se[:, 1, 4], Se[:, 4, 1], Se[:, 4, 4] = e[:, 0, 0], e[:, 0, 1], e[:, 1, 0], e[:, 1, 1]
+    expected = embed(S_dut, Se)
+    out_name = sim / 'output' / 'dev' / 'dev_deembedded.s3p'
+    out = rf.Network(str(out_name))
+    assert np.max(np.abs(out.s - expected)) < 1e-6
+    assert np.max(np.abs(expected - S_dut)) > 1e-4           # the inductance is seen in the data
+    lines = out_name.read_text().splitlines()
+    assert lines[1] == '!port 2: not de-embedded (tube port, stands for a conductor)'
+    assert lines[0].startswith('!port 1: calibrated') and lines[2].startswith('!port 3: calibrated')
+
+
 def strip_by_integration(length, width, n=20000):
     """The same inductance from its definition, uniform current in a strip without thickness: mu0 / (4 pi width^2) times
     the integral of 1/distance over all pairs of points. Along the strip in closed form, across it numerically."""

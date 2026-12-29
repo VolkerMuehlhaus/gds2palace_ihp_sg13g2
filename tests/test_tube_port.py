@@ -99,3 +99,24 @@ def test_tube_port_is_not_deembedded(tmp_path, capsys):
     ce.port_deembedding(name, True, {'unit': 1e-6, 'ports': [dict(wall, portnumber=2, element=1)]})
     only_port2 = rf.Network(str(tmp_path / 'thru_deembedded.s2p'))
     assert np.allclose(result.s, only_port2.s) and abs(result.s[-1, 0, 0]) > 1e-4
+
+
+@pytest.mark.parametrize('z0', [50, [50, 50, 100]])
+def test_deembedded_file_says_what_was_done_at_each_port(tmp_path, z0):
+    """without port walls too: one line per port at the start of the file, also with unequal port impedances"""
+    f = rf.Frequency(1, 50, 6, unit='GHz')
+    s = np.zeros((6, 3, 3), dtype=complex)
+    s[:, 0, 1] = s[:, 1, 0] = 1
+    name = str(tmp_path / 'net.s3p')
+    ce.write_touchstone(rf.Network(frequency=f, s=s, z0=z0), name, skrf_comment=True)
+    face = dict(direction='Z', length=10.0, width=16.0)
+    # port 1: a tube, port 2: a sheet, port 3: not in the port information
+    ce.port_deembedding(name, True, {'unit': 1e-6, 'ports': [dict(face, portnumber=1, element=k, tube=True)
+                                                             for k in (1, 2, 3, 4)] + [dict(face, portnumber=2)]})
+    out_name = str(tmp_path / 'net_deembedded.s3p')
+    picohenry = ce.flat_strip_inductance(10.0, 16.0, 0, 1e-6) * 1e12
+    assert open(out_name).read().splitlines()[:3] == [
+        '!port 1: not de-embedded (tube port, stands for a conductor)',
+        f'!port 2: estimated port inductance {picohenry:.3g} pH',
+        '!port 3: not de-embedded (no port geometry data)']
+    assert np.allclose(rf.Network(out_name).z0, z0)
