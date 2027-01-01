@@ -146,7 +146,7 @@ they end on, here a plate on layer 146 between the two metals:
 ```
 
 Via array merging (`merge_polygon_size`) and the fill factor correction work on these layers as on drawn via layers
-(in versions after gds2palace 0.18.0). The operands are always the single vias, and merging does not connect the
+(gds2palace 0.18.1 and newer). The operands are always the single vias, and merging does not connect the
 vias on two different plates.
 
 ## Self-touching ("keyhole") polygon results
