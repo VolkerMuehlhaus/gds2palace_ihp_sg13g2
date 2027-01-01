@@ -27,6 +27,7 @@ or PATH) and is skipped without it.
 | `test_low_frequency_point.py` | The frequency that replaces fstart = 0: 10 MHz, higher for a very fine mesh |
 | `test_dc_point.py` | The `_dc` file of `combine_extend_snp.py`: a 0 Hz point in front of the unchanged simulated data |
 | `test_via_merge_ring.py` | Via array merging keeps a ring of vias around an opening (a guard ring) whole |
+| `test_derived_vias.py` | Vias on derived layers (on a plate, and the rest): merged per plate, fill factors, all datatypes of an operand, the note about datatypes not read |
 | `test_stored_fill_factor.py` | Via fill factor stored on vias merged before reading (gds_prepare_for_EM 1.10.0 and newer): read, used without merging, weighted when merged again at run time |
 | `test_stacked_edges.py` | Elmer thermal: finding conductor edges of several layers on one line (axis-parallel, 45° and any angle, with rounded end points), which get a finer mesh |
 | `test_mesh_repair.py` | Repairs of the 3D mesh (`util_mesh_repair.py`): a surface node that lies exactly on a triangle edge is moved into the triangle, and the saved 1D and 2D mesh is restored unchanged for a further 3D attempt |
