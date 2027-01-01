@@ -25,6 +25,11 @@ Each dated section below lists the new features first, then changed behaviour, t
 
 ## From 27 December 2026 (not released yet)
 
+### New
+
+**Stackup files can name MoM solvers**  
+`MOM` is a new name in `<Stackup Simulators="...">`, for a stackup that also fits planar method of moments solvers of other tools. gds2palace makes no MoM models. gds2palace 0.18.0 prints a warning that it doesn't know the name, and reads the file as before. See [XML stackup format](XML_stackup_format/XML_stackup_format.md).
+
 ### Fixes
 
 **Via array merging for vias on derived layers**  

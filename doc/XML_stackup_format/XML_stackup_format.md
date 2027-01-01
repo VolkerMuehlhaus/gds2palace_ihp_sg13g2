@@ -49,15 +49,19 @@ for (schemaVersion 4.0, stackup reader 1.12.0), separated by spaces or commas, i
 |---|---|---|
 | `FDTD` | FDTD, EM models | openEMS (gds2openEMS) |
 | `FEM_EM` | FEM, EM models | Palace, Elmer as EM solver |
+| `MOM` | method of moments, EM models (stackup reader 1.12.1) | planar EM solvers of other tools |
 | `FEM_thermal` | FEM, thermal models | Elmer thermal models |
 
 The kind, not the simulator, decides what a stackup must look like: an FDTD stackup models some layers differently
-from a FEM stackup (MIM dielectric, conductors), and a thermal model needs the thermal conductivities. A model of
+from a FEM stackup (MIM dielectric, conductors), a MoM solver needs dielectrics that are flat and extend sideways
+without limit, and a thermal model needs the thermal conductivities. A model of
 another kind is still built, with a warning, because the designer chooses the stackup:
 
 ```
 WARNING: the stackup is made for FDTD, not for FEM (EM) models: results may be wrong or the model may not mesh
 ```
+
+Reader 1.12.0 prints a warning that it doesn't know `MOM`, and reads the file as before.
 
 Without the attribute, nothing is checked. The attribute is in `metals_list.simulators` (a list, or None).
 

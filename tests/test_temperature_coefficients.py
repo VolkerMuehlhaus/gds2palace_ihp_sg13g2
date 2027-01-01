@@ -116,6 +116,10 @@ def test_simulators(capsys):
     assert metals.without_thermal_layers().simulators == ["FEM_EM", "FDTD"]
     _, _, metals = parse(simulators='Simulators="FEM_thermal"')
     assert "made for FEM (thermal), not for FDTD models" in stackup_reader.simulator_note(metals, "openems")
+    _, _, metals = parse(simulators='Simulators="mom FEM_EM"')           # MoM: a name for solvers of other tools
+    assert metals.simulators == ["MOM", "FEM_EM"] and capsys.readouterr().out == ""
+    assert stackup_reader.simulator_note(metals, "palace") is None
+    assert "made for MoM, FEM (EM), not for FDTD models" in stackup_reader.simulator_note(metals, "openems")
     _, _, metals = parse()
     assert metals.simulators is None and stackup_reader.simulator_note(metals, "FEM_EM") is None
     _, _, metals = parse(simulators='Simulators="FEM_EM palace"')        # simulator names are not kinds
