@@ -79,20 +79,30 @@ for each round the versions released or current at that time. Newer versions of 
 usually work with the rest too: each package names the oldest versions of the other tools
 it needs, so pip doesn't install a combination that is too old.
 
-| Tool | Round 2026-12d (26 December 2026) | Round 2026-12c (21 December 2026) | Round 2026-12b (19 December 2026) | Round 2026-12 (14 December 2026) |
-|---|---|---|---|---|
-| gds2palace | 0.18.0 | 0.17.1 | 0.17.1 | 0.16.0 |
-| setupEM (with setupThermal) | 0.28.0 | 0.27.0 | 0.27.0 | 0.26.0 |
-| gds2palace_mcp | 0.11.4 | 0.11.4 | 0.11.4 | 0.11.4 |
-| gds_prepare_for_EM | 1.10.1 | 1.10.1 | 1.10.1 | 1.10.1 |
-| gds_viewer | 0.3.0 | 0.3.0 | 0.3.0 | 0.3.0 |
-| plot_snp | 0.1.0 | 0.1.0 | 0.1.0 | 0.1.0 |
-| snp2le | 0.2.2 | 0.2.2 | 0.2.2 | 0.2.2 |
-| chiplet_xml_composer | 0.7.0 | 0.6.0 | 0.6.0 | 0.6.0 |
-| klayout_em_export | 0.9.1 | 0.9.1 | 0.9.1 | 0.9.1 |
-| gds2openEMS | 0.12.0 | 0.11.0 | 0.10.0 | 0.10.0 |
-| lumpedmodel | 1.1 | 1.1 | 1.1 | 1.1 |
-| gmsh, the mesher (pip installs it with gds2palace) | 5.0.0 | 5.0.0 | 5.0.0 | 4.15.2 |
+| Tool | Round 2027-01 (1 January 2027) | Round 2026-12d (26 December 2026) | Round 2026-12c (21 December 2026) | Round 2026-12b (19 December 2026) | Round 2026-12 (14 December 2026) |
+|---|---|---|---|---|---|
+| gds2palace | 0.18.1 | 0.18.0 | 0.17.1 | 0.17.1 | 0.16.0 |
+| setupEM (with setupThermal) | 0.28.1 | 0.28.0 | 0.27.0 | 0.27.0 | 0.26.0 |
+| gds2palace_mcp | 0.11.4 | 0.11.4 | 0.11.4 | 0.11.4 | 0.11.4 |
+| gds_prepare_for_EM | 1.10.1 | 1.10.1 | 1.10.1 | 1.10.1 | 1.10.1 |
+| gds_viewer | 0.3.1 | 0.3.0 | 0.3.0 | 0.3.0 | 0.3.0 |
+| plot_snp | 0.1.0 | 0.1.0 | 0.1.0 | 0.1.0 | 0.1.0 |
+| snp2le | 0.2.2 | 0.2.2 | 0.2.2 | 0.2.2 | 0.2.2 |
+| chiplet_xml_composer | 0.7.0 | 0.7.0 | 0.6.0 | 0.6.0 | 0.6.0 |
+| klayout_em_export | 0.10.0 | 0.9.1 | 0.9.1 | 0.9.1 | 0.9.1 |
+| gds2openEMS | 0.13.0 | 0.12.0 | 0.11.0 | 0.10.0 | 0.10.0 |
+| lumpedmodel | 1.1 | 1.1 | 1.1 | 1.1 | 1.1 |
+| gmsh, the mesher (pip installs it with gds2palace) | 5.0.0 | 5.0.0 | 5.0.0 | 5.0.0 | 4.15.2 |
+
+How round 2027-01 was tested: gds2palace 0.18.1, gds2openEMS 0.13.0 and setupEM 0.28.1 are new.
+They were installed together with gds2palace_mcp, gds_prepare_for_EM, gds_viewer, plot_snp and
+snp2le from PyPI, and chiplet_xml_composer from its repository, into one new Python 3.13
+environment on Windows, with openEMS. pip found no conflicts, and the tests of these tools passed,
+except for two tests of gds2palace_mcp 0.11.4 that name stackup files from before gds2palace
+0.17.0. Ten tests of setupEM and one of chiplet_xml_composer need files of a repository clone, and
+passed with them. On Linux, the tests of the three new versions passed too, and small Palace and
+Elmer models were solved. plot_snp has no tests of its own; it read a Touchstone file in this
+environment. The KLayout plug-in and lumpedmodel were tested when they were released.
 
 How round 2026-12d was tested: gds2palace 0.18.0, gds2openEMS 0.12.0 and setupEM 0.28.0 are new.
 They were installed together with gds2palace_mcp, gds_prepare_for_EM, gds_viewer, plot_snp and
