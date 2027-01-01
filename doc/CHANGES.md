@@ -27,6 +27,15 @@ Each dated section below lists the new features first, then changed behaviour, t
 
 ### Fixes
 
+**Via array merging for vias on derived layers**  
+A stackup can split the drawn vias of a layer with derived layers, e.g. into those that end on a resistor or a MIM capacitor plate and the rest. `merge_polygon_size` had no effect on such layers, so every via was meshed on its own, and the fill factor correction didn't work for them. Now they are merged like drawn via layers, never across two plates, and keep a fill factor stored by gds_prepare_for_EM. Of the stackups that come with gds2palace, this concerns Via4 and VTFR in `IntM4TM2_FEM_300um.xml`: models with arrays of these vias now have fewer, larger vias. As on all merged via layers, set `settings['fill_factor_correction'] = True` if the via resistance matters.
+
+**Derived layers from a layer with several datatypes**  
+If `purposelist` had more than one datatype, a derived layer used only the last one drawn on a layer that is also in the stackup. It now uses all of them.
+
+**Misleading note "in the file but not read"**  
+`read_gds()` printed this note also for shapes that a derived layer uses. It no longer does.
+
 **Too much inductance removed at wide ports**  
 The `_deembedded` files were wrong for ports much wider than long, such as a port across a wide ground edge or a wide MIM capacitor. The formula for the port inductance was made for narrow strips: 3 times too large for a port 10 times wider than long, 13 times at 20, 80 times at 50. The de-embedded result then had a negative inductance at the port, and circuit models made from it could be unstable. `combine_extend_snp.py` now uses the exact formula for a flat strip. For ports up to 3 times wider than long, the value changes by 8 % or less. Not affected: the files without `_deembedded` in the name, and ports at port walls, which are calibrated. To correct an existing result, no new simulation is needed: run `python -m gds2palace.scripts.combine_extend_snp` in the model's `_data` folder, in the venv of the new version. (`combine_snp` and `run_sim` use the script stored in the model folder, which is the old one there until the model is generated again.)
 

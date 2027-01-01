@@ -459,6 +459,9 @@ utilities.create_run_script(sim_path)
      operations and `SIZE`, in dependency order) from the raw layer polygons. An operand with a
      `Datatype` is a layer id and is read from that datatype. With
      `derived_layers=None` (the normal call), they come from `metals_list.derived_layers`.
+     A derived layer that is a via layer in the stackup goes through step 3, too (`_merge_layer_vias()`),
+     always starting from unmerged vias. The note about datatypes that were not read comes after this
+     step, because the operands count as read.
   5. The dielectric bounding boxes from `gds_boundary_layers`.
   6. `_repair_malformed_polygons()`: self-intersecting polygons on layers meshed as solids (stackup
      metals and vias, dielectric boundary layers, derived layers — not port or marker layers) are
