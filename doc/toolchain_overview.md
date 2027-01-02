@@ -90,17 +90,19 @@ it needs, so pip doesn't install a combination that is too old.
 | snp2le | 0.3.0 | 0.2.2 | 0.2.2 | 0.2.2 | 0.2.2 | 0.2.2 |
 | chiplet_xml_composer | 0.7.0 | 0.7.0 | 0.7.0 | 0.6.0 | 0.6.0 | 0.6.0 |
 | klayout_em_export | 0.11.0 | 0.10.0 | 0.9.1 | 0.9.1 | 0.9.1 | 0.9.1 |
-| gds2openEMS | 0.13.0 | 0.13.0 | 0.12.0 | 0.11.0 | 0.10.0 | 0.10.0 |
+| gds2openEMS | 0.13.1 | 0.13.0 | 0.12.0 | 0.11.0 | 0.10.0 | 0.10.0 |
 | lumpedmodel | 1.1 | 1.1 | 1.1 | 1.1 | 1.1 | 1.1 |
 | gmsh, the mesher (pip installs it with gds2palace) | 5.0.0 | 5.0.0 | 5.0.0 | 5.0.0 | 5.0.0 | 4.15.2 |
 
-How round 2027-01b was tested: setupEM 0.28.2, snp2le 0.3.0 and klayout_em_export 0.11.0 are new.
+How round 2027-01b was tested: setupEM 0.28.2, gds2openEMS 0.13.1, snp2le 0.3.0 and
+klayout_em_export 0.11.0 are new.
 setupEM and snp2le were installed together with gds2palace, gds2palace_mcp, gds_prepare_for_EM,
 gds_viewer and plot_snp from PyPI, and chiplet_xml_composer from its repository, into one new
 Python 3.13 environment on Windows. pip found no conflicts, and the tests of setupEM,
 gds2palace_mcp and chiplet_xml_composer passed, except for one test of gds2palace_mcp 0.11.4 that
-names stackup files from before gds2palace 0.17.0. The other tools are unchanged since round
-2027-01 and their tests were not run again; gds2openEMS was not in this environment. The KLayout
+names stackup files from before gds2palace 0.17.0. gds2openEMS was installed from PyPI into another
+new environment, together with openEMS: no conflicts, all its tests passed, and a model was solved.
+The other tools are unchanged since round 2027-01 and their tests were not run again. The KLayout
 plug-in was tested when it was released.
 
 How round 2027-01 was tested: gds2palace 0.18.1, gds2openEMS 0.13.0 and setupEM 0.28.1 are new.
